@@ -2055,3 +2055,175 @@ def test_height_measure_undoes_vertical_exaggeration(ran):
     r = ran["height_exaggerated"]
     assert r["live"] == "Height 25 m up"
     assert r["name"] == "Height 25 m up"
+
+
+# --- KML with time, network links and photo overlays (Task B20) -----------------
+
+KML_LIVE_PRELUDE = r"""
+  var LOADS = [];
+  var NEXT = null;
+  Cesium.KmlDataSource = { load: function (data, opts) {
+    LOADS.push({ type: data.type, head: data.parts ? String(data.parts[0]).slice(0, 5) : null,
+      camera: !!opts.camera, canvas: !!opts.canvas, clamp: opts.clampToGround });
+    var ds = new Cesium.CustomDataSource('kml');
+    ds.refreshEvent = new Cesium.Evt(); ds.errorEvent = new Cesium.Evt(); ds.unsupportedNodeEvent = new Cesium.Evt();
+    if (NEXT) NEXT(ds);
+    return Promise.resolve(ds);
+  } };
+  var SET = [], SPEED = [];
+  window.timeState = { live: true, windowHours: 24, windowStart: null };
+  window.setClockDate = function (d) { SET.push(d.toISOString()); };
+  window.setClockSpeed = function (x) { SPEED.push(x); };
+  window.updateTimeDisplay = function () {};
+  function prop(p) { return p && typeof p.getValue === 'function' ? p.getValue() : p; }
+  function rowsOf(e) { var o = {}; prop(e.properties.detail_rows).forEach(function (r) { o[r[0]] = r[1]; }); return o; }
+"""
+
+PLAIN_KML = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Gate</name>'
+             '<description><![CDATA[<TimeSpan> in a description is only text]]></description>'
+             '<Point><coordinates>2.35,48.85</coordinates></Point></Placemark></Document></kml>')
+TIME_KML = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Day 1</name>'
+            '<TimeSpan><begin>2026-01-01</begin><end>2026-01-02</end></TimeSpan>'
+            '<Point><coordinates>7.1,46.2</coordinates></Point></Placemark></Document></kml>')
+LINK_KML = ('<kml xmlns="http://www.opengis.net/kml/2.2"><NetworkLink><name>Quakes</name><Link>'
+            '<href>https://example.org/quakes.kml</href><refreshMode>onInterval</refreshMode>'
+            '<refreshInterval>300</refreshInterval></Link></NetworkLink></kml>')
+def fill(template, values):
+    """Put each %(name)s placeholder's value into a JS scenario template."""
+    for k, v in values.items():
+        template = template.replace("%(" + k + ")s", v)
+    return template
+
+
+PHOTO_KML = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+             '<PhotoOverlay><name>Summit view</name><description>From the cairn</description>'
+             '<Camera><longitude>7.66</longitude><latitude>45.98</latitude><altitude>4480</altitude>'
+             '<heading>40</heading><tilt>90</tilt><roll>0</roll></Camera>'
+             '<Icon><href>https://example.org/summit.jpg</href></Icon>'
+             '<Point><coordinates>7.658,45.976,4478</coordinates></Point></PhotoOverlay>'
+             '<PhotoOverlay><name>Plain http</name><Icon><href>http://example.org/x.jpg</href></Icon>'
+             '<Point><coordinates>7.6,45.9</coordinates></Point></PhotoOverlay>'
+             '</Document></kml>')
+
+scenario("kml_live_pure", fill(r"""
+  var M = window.SDAMapTools;
+  return {
+    plain: M.kmlNeedsDataSource(%(plain)s),
+    time: M.kmlNeedsDataSource(%(time)s),
+    link: M.kmlNeedsDataSource(%(link)s),
+    photo: M.kmlNeedsDataSource(%(photo)s),
+    track: M.kmlNeedsDataSource('<kml><Placemark><gx:Track><when>2026-01-01T00:00:00Z</when></gx:Track></Placemark></kml>'),
+    stamp: M.kmlNeedsDataSource('<kml><Placemark><TimeStamp><when>2026</when></TimeStamp></Placemark></kml>'),
+    commented: M.kmlNeedsDataSource('<kml><!-- <NetworkLink> --><Placemark/></kml>'),
+    speeds: [M.kmlPlaySpeed(0), M.kmlPlaySpeed(60000), M.kmlPlaySpeed(3600000), M.kmlPlaySpeed(172800000),
+      M.kmlPlaySpeed(365 * 86400000)],
+    photos: M.kmlPhotoOverlays(%(photo)s)
+  };
+""", {"plain": json.dumps(PLAIN_KML), "time": json.dumps(TIME_KML), "link": json.dumps(LINK_KML),
+       "photo": json.dumps(PHOTO_KML)}))
+
+scenario("kml_time_ui", fill(KML_LIVE_PRELUDE + r"""
+  NEXT = function (ds) {
+    ds.entities.add({ name: 'Day 1', point: {}, description: '<b>Camp</b> one',
+      availability: { start: Date.parse('2026-01-01T00:00:00Z'), stop: Date.parse('2026-01-02T00:00:00Z') },
+      kml: { extendedData: { elev: { displayName: 'Elevation', value: '1200' } } } });
+    ds.entities.add({ name: 'Folder' });
+    ds.clock = { startTime: Date.parse('2026-01-01T00:00:00Z'), stopTime: Date.parse('2026-01-03T00:00:00Z') };
+  };
+  var s = start();
+  var mt = s.mt;
+  var plain = mt.importText(%(plain)s, 'plain.kml');
+  var loadsAfterPlain = LOADS.length;
+  var res = mt.importText(%(time)s, 'trip.kml');
+  var layer = await res.ready;
+  var ds = s.ctx.viewer.dataSources.list[s.ctx.viewer.dataSources.list.length - 1];
+  var day = ds.entities.values[0], folder = ds.entities.values[1];
+  var out = { plainAdded: plain.added, loadsAfterPlain: loadsAfterPlain, res: { dataSource: res.dataSource, reasons: res.reasons },
+    load: LOADS[0], layer: layer, type: prop(day.properties.type), rows: rowsOf(day), folderProps: folder.properties || null,
+    set: SET.slice(), speed: SPEED.slice(), live: window.timeState.live, hours: window.timeState.windowHours,
+    status: mt.ui.status.textContent, listed: mt.kmlLayers().map(function (l) { return l.name; }),
+    drawings: window.SDAMapTools.drawings().length };
+  byClass(s.ctx.mount, 'mt-x').filter(function (b) { return b.title === 'Remove trip.kml'; })[0].click();
+  out.afterRemove = { hours: window.timeState.windowHours, speed: SPEED[SPEED.length - 1],
+    gone: s.ctx.viewer.dataSources.list.indexOf(ds) < 0, listed: mt.kmlLayers().length };
+  return out;
+""", {"plain": json.dumps(PLAIN_KML), "time": json.dumps(TIME_KML)}))
+
+scenario("kml_network_link", fill(KML_LIVE_PRELUDE + r"""
+  var DS = null;
+  NEXT = function (ds) { DS = ds; };
+  var s = start();
+  var mt = s.mt;
+  var layer = await mt.importText(%(link)s, 'quakes.kml').ready;
+  var before = mt.ui.status.textContent;
+  DS.entities.add({ name: 'M 4.1', point: {} });
+  DS.refreshEvent.raise(DS, 'https://example.org/quakes.kml');
+  var quake = DS.entities.values[0];
+  var refreshed = mt.ui.status.textContent;
+  DS.errorEvent.raise(DS, new Error('404'));
+  return { layer: layer, before: before, refreshed: refreshed, failed: mt.ui.status.textContent,
+    type: prop(quake.properties.type), rows: rowsOf(quake), set: SET.length };
+""", {"link": json.dumps(LINK_KML)}))
+
+scenario("kml_photo_overlay", fill(KML_LIVE_PRELUDE + r"""
+  var s = start();
+  var mt = s.mt;
+  var layer = await mt.importText(%(photo)s, 'photos.kml').ready;
+  var ds = s.ctx.viewer.dataSources.list[s.ctx.viewer.dataSources.list.length - 1];
+  var shots = ds.entities.values;
+  return { layer: layer, n: shots.length, billboard: shots[0].billboard ? shots[0].billboard.image : null,
+    noBillboard: !shots[1].billboard, type: prop(shots[0].properties.type), rows: rowsOf(shots[0]),
+    status: mt.ui.status.textContent };
+""", {"photo": json.dumps(PHOTO_KML)}))
+
+
+def test_kml_live_detection_and_speed(ran):
+    r = ran["kml_live_pure"]
+    assert r["plain"] == {"needs": False, "reasons": []}
+    assert r["time"] == {"needs": True, "reasons": ["time"]}
+    assert r["link"] == {"needs": True, "reasons": ["network link"]}
+    assert r["photo"] == {"needs": True, "reasons": ["photo overlay"]}
+    assert r["track"]["reasons"] == ["time"] and r["stamp"]["reasons"] == ["time"]
+    assert r["commented"]["needs"] is False
+    assert r["speeds"] == [1, 1, 100, 5000, 1000000]
+    assert r["photos"][0]["name"] == "Summit view" and r["photos"][0]["href"] == "https://example.org/summit.jpg"
+    assert r["photos"][0]["lon"] == 7.658 and r["photos"][0]["heading"] == 40
+    assert r["photos"][0]["description"] == "From the cairn"
+
+
+def test_kml_with_timespan_uses_kmldatasource(ran):
+    r = ran["kml_time_ui"]
+    # Plain KML stays on maptools' own reader; the time KML goes to KmlDataSource.
+    assert r["plainAdded"] == 1 and r["loadsAfterPlain"] == 0 and r["drawings"] == 1
+    assert r["res"] == {"dataSource": True, "reasons": ["time"]}
+    assert r["load"] == {"type": "application/vnd.google-earth.kml+xml", "head": "<kml ", "camera": True,
+                         "canvas": True, "clamp": True}
+    assert r["layer"]["features"] == 1 and r["layer"]["clock"]["speed"] == 5000
+    # The page time bar spans the file's time and plays it.
+    assert r["set"] == ["2026-01-01T00:00:00.000Z"] and r["speed"] == [5000]
+    assert r["live"] is False and r["hours"] == 48
+    # Every drawn entity says what it is; folders without graphics are left alone.
+    assert r["type"] == "KML placemark" and r["folderProps"] is None
+    assert r["rows"]["LAYER"] == "trip.kml"
+    assert r["rows"]["TIME"] == "2026-01-01 00:00:00Z to 2026-01-02 00:00:00Z"
+    assert r["rows"]["DESCRIPTION"] == "Camp one" and r["rows"]["ELEVATION"] == "1200"
+    assert "on the time bar at 5000x" in r["status"] and r["listed"] == ["trip.kml"]
+    assert r["afterRemove"] == {"hours": 24, "speed": 1, "gone": True, "listed": 0}
+
+
+def test_kml_network_link_refreshes_and_labels(ran):
+    r = ran["kml_network_link"]
+    assert r["layer"]["links"] == 1 and r["layer"]["clock"] is None and r["set"] == 0
+    assert "1 network link refreshing as the file asks" in r["before"]
+    assert r["refreshed"] == "Network link refreshed in quakes.kml: https://example.org/quakes.kml."
+    assert r["failed"] == "A network link in quakes.kml failed: 404."
+    assert r["type"] == "KML placemark" and r["rows"]["TIME"] == "always shown"
+
+
+def test_kml_photo_overlay_drawn_as_photo(ran):
+    r = ran["kml_photo_overlay"]
+    assert r["layer"]["photos"] == 2 and r["n"] == 2
+    assert r["billboard"] == "https://example.org/summit.jpg" and r["noBillboard"] is True
+    assert r["type"] == "KML photo overlay"
+    assert r["rows"]["PHOTO"] == "https://example.org/summit.jpg" and r["rows"]["DESCRIPTION"] == "From the cairn"
+    assert "2 photo overlays shown as photos at their points" in r["status"]

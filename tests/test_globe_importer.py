@@ -646,3 +646,34 @@ def test_vendored_readers_parse_fixtures(tmp_path):
     assert t["kano_3857.tif"]["keys"]["ProjectedCSTypeGeoKey"] == 3857
     assert t["utm_32632.tif"]["keys"]["ProjectedCSTypeGeoKey"] == 32632
     assert r["kmz"] == ["doc.kml"] and r["kml"] is True
+
+
+# ---------------------------------------------------------------- KML with time goes to Map tools (B20)
+
+TIME_KML = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Day 1</name>'
+            '<TimeSpan><begin>2026-01-01</begin><end>2026-01-02</end></TimeSpan>'
+            '<Point><coordinates>7.1,46.2</coordinates></Point></Placemark></Document></kml>')
+
+scenario("kml_time_handed_to_maptools", r"""
+var CALLS = [];
+SDAMapTools.instance = function () { return {}; };
+SDAMapTools.loadKml = function (src, name) {
+  CALLS.push({ name: name, text: typeof src === 'string' ? src.slice(0, 4) : (src && src.type) });
+  return Promise.resolve({ id: 'k1', name: name, features: 1 });
+};
+SDAImporter.init(ctx);
+var src = %s;
+var bytes = new Uint8Array(src.length);
+for (var i = 0; i < src.length; i++) bytes[i] = src.charCodeAt(i);
+var live = await SDAImporter.importBytes('trip.kml', bytes);
+var plain = await SDAImporter.importBytes('places.kml', FX['places.kml']);
+return { live: live, calls: CALLS, plainKind: plain.kind, plainFeatures: plain.features };
+""".replace("%s", json.dumps(TIME_KML)))
+
+
+def test_kml_with_time_goes_to_maptools_and_plain_kml_stays(ran):
+    r = value(ran, "kml_time_handed_to_maptools")
+    assert r["live"]["handedTo"] == "maptools" and r["live"]["live"] == ["time"]
+    assert r["calls"] == [{"name": "trip.kml", "text": "<kml"}]
+    assert "live KML layer" in r["live"]["status"]
+    assert r["plainKind"] == "kml" and r["plainFeatures"] == 4
