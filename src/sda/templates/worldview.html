@@ -885,6 +885,8 @@
 
   <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
   <div id="ext-maptools"></div>
+  <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
+  <div id="ext-terrainviz"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -1220,6 +1222,7 @@
 <script src="static/js/spaceweather.js"></script>
 <script src="static/js/weather.js"></script>
 <script src="static/js/maptools.js"></script>
+<script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
 <script src="static/js/maritime.js"></script>
 <script src="static/js/intel.js"></script>
@@ -1595,6 +1598,7 @@ var EXTENSIONS = [
   { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },
   { global: 'SDAWeather', mount: 'ext-weather' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
+  { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
   { global: 'SDAIntel', mount: 'ext-intel' },
