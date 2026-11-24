@@ -996,6 +996,8 @@
   <div id="ext-maritime"></div>
   <!-- Ship particulars, destination, ETA estimate, inferred port calls, port boards (vesselcard.js) -->
   <div id="ext-vesselcard"></div>
+  <!-- Marine: waves, swell, currents, sea temperature, tides, OpenSeaMap, NOAA charts, vessel density (marine.js) -->
+  <div id="ext-marine"></div>
   <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
   <div id="ext-intel"></div>
   <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
@@ -1305,6 +1307,7 @@
 <script src="static/js/peakfinder.js"></script>
 <script src="static/js/maritime.js"></script>
 <script src="static/js/vesselcard.js"></script>
+<script src="static/js/marine.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
 <script src="static/js/aircraftcard.js"></script>
@@ -1745,6 +1748,7 @@ var EXTENSIONS = [
   { global: 'SDACadastre', mount: 'ext-cadastre' },
   { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
   { global: 'SDAAvWx', mount: 'ext-avwx' },
+  { global: 'SDAMarine', mount: 'ext-marine' },
   { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' }
 ];
 

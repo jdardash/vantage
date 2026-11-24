@@ -1,0 +1,132 @@
+[
+{
+"alternativeName": "Leaf Basin, LEAF BASIN, Lac Aux Feuilles",
+"chsRegionCode": "CNA",
+"code": "04315",
+"id": "5cebf1dd3d0f4a073c4bb8c3",
+"latitude": 58.733333,
+"longitude": -69.833333,
+"officialName": "Tasiujaq",
+"operating": false,
+"provinceCode": "QC",
+"timeSeries": [
+{
+"code": "wlo",
+"id": "5dd306f4e0fdc4b9b4bfe1a7",
+"nameEn": "Water level official value",
+"nameFr": "Niveau d'eau, valeur officielle",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp",
+"id": "5cebf1dd3d0f4a073c4bb8c2",
+"nameEn": "Water level predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de niveaux d'eau",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp-hilo",
+"id": "5d9dd7b733a9f593161c3e1f",
+"nameEn": "High and Low Tide Predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de pleines et basses mers",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+}
+],
+"type": "TEMPORARY"
+},
+{
+"chsRegionCode": "PAC",
+"code": "07735",
+"id": "5cebf1de3d0f4a073c4bb943",
+"latitude": 49.2863,
+"longitude": -123.0997,
+"officialName": "Vancouver",
+"operating": true,
+"provinceCode": "BC",
+"timeSeries": [
+{
+"code": "wlo",
+"id": "5cebf1de3d0f4a073c4bb93d",
+"nameEn": "Water level official value",
+"nameFr": "Niveau d'eau, valeur officielle",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp",
+"id": "5cebf1de3d0f4a073c4bb93f",
+"nameEn": "Water level predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de niveaux d'eau",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp-hilo",
+"id": "5d9dd7b933a9f593161c3e55",
+"nameEn": "High and Low Tide Predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de pleines et basses mers",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+}
+],
+"type": "PERMANENT"
+},
+{
+"chsRegionCode": "ATL",
+"code": "00490",
+"id": "5cebf1df3d0f4a073c4bbcbb",
+"latitude": 44.65914,
+"longitude": -63.583386,
+"officialName": "Halifax",
+"operating": true,
+"provinceCode": "NS",
+"timeSeries": [
+{
+"code": "wlo",
+"id": "5dd306f0e0fdc4b9b4bf9f2f",
+"nameEn": "Water level official value",
+"nameFr": "Niveau d'eau, valeur officielle",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp",
+"id": "5cebf1df3d0f4a073c4bbcba",
+"nameEn": "Water level predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de niveaux d'eau",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "wlp-hilo",
+"id": "5d9dd7c633a9f593161c3f72",
+"nameEn": "High and Low Tide Predictions",
+"nameFr": "Pr\u00c3\u00a9dictions de pleines et basses mers",
+"owner": "CHS-SHC",
+"phenomenonId": "5ce598df487b84486892821c"
+},
+{
+"code": "dvc1",
+"id": "649aee14d8c51b16172f5c23",
+"latitude": 44.67755,
+"longitude": -63.612223,
+"nameEn": "Dynamic Vertical Clearance sensor 1",
+"nameFr": "D\u00c3\u00a9gagement Vertical Dynamique, capteur 1",
+"owner": "port-halifax",
+"phenomenonId": "5dcc62f0df3df63661194835"
+},
+{
+"code": "dvc1-calc",
+"id": "6669b47ca57c8a5174e2b6e6",
+"nameEn": "Calculated Dynamic Vertical Clearance 1",
+"nameFr": "D\u00c3\u00a9gagement Vertical Dynamique Calcul\u00c3\u00a9 1",
+"owner": "CHS-SHC",
+"phenomenonId": "5dcc62f0df3df63661194835"
+}
+],
+"type": "TEMPORARY"
+}
+]
