@@ -261,7 +261,11 @@
         light: lightLabel(p),
         partial: p.partial === true,
         track: polarTrack(p.samples, POLAR_R),
-        rangeRate: Array.isArray(p.range_rate_samples) ? p.range_rate_samples : []
+        rangeRate: Array.isArray(p.range_rate_samples) ? p.range_rate_samples : [],
+        rangeRateStep: isNum(p.range_rate_step_s) && p.range_rate_step_s > 0 ?
+          p.range_rate_step_s : NaN,
+        rangeRateSkipped: isNum(p.range_rate_skipped) && p.range_rate_skipped > 0 ?
+          p.range_rate_skipped : 0
       });
     });
     return rows;
@@ -488,16 +492,21 @@
   }
 
   // The Doppler track of one pass for one downlink: every range-rate sample
-  // the server sent (10 s apart), with the shift and the frequency to tune.
-  function dopplerTrack(samples, fHz) {
+  // the server sent (stepS seconds apart), with the shift and the frequency
+  // to tune. A point more than one and a half steps after the one before
+  // carries gap: true, so the curve breaks where SGP4 left instants out.
+  function dopplerTrack(samples, fHz, stepS) {
     var out = [];
     if (!isNum(fHz)) return out;
+    var maxGapMs = isNum(stepS) && stepS > 0 ? stepS * 1500 : NaN;
     (Array.isArray(samples) ? samples : []).forEach(function (s) {
       if (!s || typeof s !== 'object') return;
       var d = parseTime(s.time);
       var shift = dopplerShiftHz(fHz, s.range_rate_km_s);
       if (!d || isNaN(shift)) return;
+      var prev = out.length ? out[out.length - 1] : null;
       out.push({
+        gap: !!prev && !isNaN(maxGapMs) && d.getTime() - prev.ms > maxGapMs,
         time: s.time, ms: d.getTime(), shiftHz: shift, hz: fHz + shift,
         elevation: isNum(s.elevation_deg) ? s.elevation_deg : NaN,
         azimuth: isNum(s.azimuth_deg) ? s.azimuth_deg : NaN
@@ -507,7 +516,8 @@
   }
 
   // SVG path of shift against time in a width x height box, zero in the
-  // middle and the largest shift at the edge; '' when there is no line.
+  // middle and the largest shift at the edge; '' when there is no line. A
+  // gap point starts a new subpath instead of drawing across the gap.
   function dopplerPath(track, width, height) {
     if (!Array.isArray(track) || track.length < 2) return '';
     var t0 = track[0].ms;
@@ -519,7 +529,7 @@
     return track.map(function (p, i) {
       var x = round2(width * (p.ms - t0) / span);
       var y = round2(half - (peak > 0 ? p.shiftHz / peak : 0) * (half - 2));
-      return (i ? 'L' : 'M') + x + ' ' + y;
+      return (i && !p.gap ? 'L' : 'M') + x + ' ' + y;
     }).join(' ');
   }
 
@@ -709,15 +719,20 @@
     return svg;
   }
 
+  // A step in seconds as short text: 10 -> '10', 120.5 -> '120.5'.
+  function stepText(s) {
+    return String(Math.round(s * 10) / 10);
+  }
+
   // The radio part of one pass card: where to point at AOS and LOS, the
-  // downlink to tune at each end, the curve, and every 10 s sample folded
-  // away under a summary line.
+  // downlink to tune at each end, the curve, and every sample folded away
+  // under a summary line that names the step the server actually used.
   function radioBlock(row, tx) {
     var box = el('div', 'passpanel-radio');
     box.appendChild(lineRow('POINT', 'AOS az ' + row.rise.azimuth + ' ' + row.rise.compass +
       ', LOS az ' + row.set.azimuth + ' ' + row.set.compass));
     if (!tx || !isNum(tx.downlinkHz)) return box;
-    var track = dopplerTrack(row.rangeRate, tx.downlinkHz);
+    var track = dopplerTrack(row.rangeRate, tx.downlinkHz, row.rangeRateStep);
     if (track.length < 2) return box;
     var first = track[0];
     var last = track[track.length - 1];
@@ -725,10 +740,17 @@
       ') to ' + formatMHz(last.hz) + ' MHz (' + formatShift(last.shiftHz) + ')'));
     var plot = dopplerPlot(track);
     if (plot) box.appendChild(plot);
+    if (row.rangeRateSkipped > 0) {
+      box.appendChild(el('div', 'passpanel-note', row.rangeRateSkipped +
+        (row.rangeRateSkipped === 1 ? ' instant' : ' instants') +
+        ' SGP4 could not propagate left out; the curve breaks there.'));
+    }
     var table = el('details', 'passpanel-dtable');
-    table.appendChild(el('summary', '', 'Every 10 s: ' + tx.description + ' ' +
+    var every = isNum(row.rangeRateStep) ? 'Every ' + stepText(row.rangeRateStep) + ' s: ' : '';
+    table.appendChild(el('summary', '', every + tx.description + ' ' +
       formatMHz(tx.downlinkHz) + ' MHz'));
     track.forEach(function (p) {
+      if (p.gap) table.appendChild(el('div', 'passpanel-drow', 'gap'));
       var line = el('div', 'passpanel-drow');
       line.appendChild(el('span', '', localParts(p.time).time));
       line.appendChild(el('span', '', 'el ' + fixed(p.elevation, 0)));

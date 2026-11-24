@@ -1422,11 +1422,24 @@ def test_doppler_track_and_path():
     assert js("P.dopplerTrack(D, null)", RATE_SAMPLES) == []
 
 
+def test_doppler_curve_breaks_where_samples_are_missing():
+    # At a 10 s step the third and fourth samples come minutes late: SGP4
+    # skipped the instants between, so the curve starts a new piece there.
+    track = js("P.dopplerTrack(D, 437800000, 10)", RATE_SAMPLES)
+    assert [p["gap"] for p in track] == [False, False, True, True]
+    path = js("P.dopplerPath(P.dopplerTrack(D, 437800000, 10), 200, 50)", RATE_SAMPLES)
+    assert path.count("M") == 3 and path.count("L") == 1
+    # At a 210 s step nothing is missing, and with no step nothing is judged.
+    assert not any(p["gap"] for p in js("P.dopplerTrack(D, 437800000, 210)", RATE_SAMPLES))
+    assert not any(p["gap"] for p in js("P.dopplerTrack(D, 437800000)", RATE_SAMPLES))
+
+
 RADIO_PASSES = {
     **PASSES_RESPONSE,
     "count": 1,
-    "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES)],
-    "range_rate_step_s": 10.0,
+    "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES, range_rate_step_s=210.0,
+                    range_rate_skipped=0)],
+    "range_rate_requested_step_s": 10.0,
 }
 
 
@@ -1467,7 +1480,9 @@ def test_pass_card_shows_transmitters_pointing_and_the_doppler_curve():
     assert "POINT AOS az 232 SW, LOS az 71 ENE" in before
     # 145.8 MHz closing at 6 km/s: 145.8029 MHz, +2.9 kHz; opening at LOS, -2.9 kHz.
     assert "TUNE 145.8029 (+2.9 kHz) to 145.7971 MHz (-2.9 kHz)" in before
-    assert "Every 10 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in before
+    # The label reads the step the server used, not the 10 s it was asked for.
+    assert "Every 210 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in before
+    assert "Every 10 s" not in before and "could not propagate" not in before
     assert out["svgs"] == 1
     assert "passpanel-tx-on" in out["items"][0]
     assert "passpanel-tx-off" in out["items"][2]
@@ -1478,6 +1493,32 @@ def test_pass_card_shows_transmitters_pointing_and_the_doppler_curve():
     assert "437.8088" in out["afterUplink"]
     assert "passpanel-tx-on" in out["itemsAfter"][1]
     assert "passpanel-tx-on" not in out["itemsAfter"][0]
+
+
+def test_pass_card_says_how_many_instants_sgp4_skipped():
+    gapped = {
+        **RADIO_PASSES,
+        "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES, range_rate_step_s=10.0,
+                        range_rate_skipped=2)],
+    }
+    out = panel(
+        """
+        global.document.createElementNS = function (ns, tag) {
+          var e = new El(tag); e.ns = ns; return e;
+        };
+        var ctx = makeCtx();
+        P.init(ctx);
+        fill(ctx, '48.15', '11.58', '520');
+        await runPasses(ctx);
+        var paths = findAll(ctx.mount, function (e) { return e.tagName === 'PATH'; });
+        return {text: ctx.mount.textContent, d: paths.length ? paths[0].attrs.d : null};
+        """,
+        {"responses": {**OK_RESPONSES, "/passes": {"status": 200, "body": gapped},
+                       "/api/radiosat/25544": {"status": 200, "body": RADIO_RESPONSE}}},
+    )
+    assert "2 instants SGP4 could not propagate left out; the curve breaks there." in out["text"]
+    assert "Every 10 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in out["text"]
+    assert out["d"] is not None and out["d"].count("M") == 3
 
 
 def test_a_transmitter_failure_keeps_the_passes_and_says_why():
@@ -1507,8 +1548,12 @@ def test_route_range_rate_answer_feeds_the_doppler_track(client):
     assert resp.status_code == 200, resp.text
     first = resp.json()["passes"][0]
     samples = first["range_rate_samples"]
-    track = js("P.dopplerTrack(D, 437800000)", samples)
+    assert first["range_rate_skipped"] == 0
+    step = first["range_rate_step_s"]
+    assert step == 10.0
+    track = js(f"P.dopplerTrack(D, 437800000, {step!r})", samples)
     assert len(track) == len(samples)
+    assert not any(p["gap"] for p in track)
     assert track[0]["hz"] == pytest.approx(
         received_hz(437800000, samples[0]["range_rate_km_s"]), abs=1e-3
     )

@@ -90,8 +90,10 @@ class PassRequest(BaseModel):
     sample_step_s: float = Field(default=DEFAULT_SAMPLE_STEP_S, gt=0.0, le=600.0)
     include_samples: bool = False
     # Radio satellites: every pass also carries ``range_rate_samples``, one
-    # every 10 s from rise to set, with the range rate computed in ECI from the
-    # SGP4 state, for the Doppler-corrected downlink on the pass card.
+    # every ``range_rate_step_s`` (10 s, wider only for a pass too long for
+    # the sample cap) from rise to set, with the range rate computed in ECI
+    # from the SGP4 state, and ``range_rate_skipped``, the instants SGP4
+    # refused, for the Doppler-corrected downlink on the pass card.
     with_range_rate: bool = False
 
     def requested_ids(self) -> list[int]:
@@ -183,8 +185,10 @@ def predict_pass_window(request: PassRequest) -> dict[str, Any]:
             track = range_rate_track(
                 by_id[item.norad_id], request.observer, item.rise_time, item.set_time
             )
-            payload["range_rate_samples"] = [s.model_dump(mode="json") for s in track]
-        body["range_rate_step_s"] = RANGE_RATE_STEP_S
+            payload["range_rate_samples"] = [s.model_dump(mode="json") for s in track.samples]
+            payload["range_rate_step_s"] = track.step_s
+            payload["range_rate_skipped"] = track.skipped
+        body["range_rate_requested_step_s"] = RANGE_RATE_STEP_S
     return body
 
 

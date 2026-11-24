@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from sda.demo_tles import DEMO_TLE_TEXT
 from sda.passes import (
     RANGE_RATE_STEP_S,
     Observer,
+    RangeRateTrack,
     earth_fixed_to_eci,
     gmst_rad,
     look_angles,
@@ -197,7 +198,10 @@ def test_eci_rate_equals_the_earth_fixed_look_angle_rate(iss_tle, first_pass):
 
 def test_range_rate_track_over_a_pass(iss_tle, first_pass):
     """10 s samples from rise to set; closing at rise, opening at set, ISS Doppler near 10 kHz."""
-    track = range_rate_track(iss_tle, MUNICH, first_pass.rise_time, first_pass.set_time)
+    result = range_rate_track(iss_tle, MUNICH, first_pass.rise_time, first_pass.set_time)
+    assert result.step_s == RANGE_RATE_STEP_S
+    assert result.skipped == 0
+    track = result.samples
     assert track[0].time == first_pass.rise_time
     assert track[-1].time == first_pass.set_time
     gaps = [(b.time - a.time).total_seconds() for a, b in zip(track, track[1:], strict=False)]
@@ -219,14 +223,70 @@ def test_range_rate_track_over_a_pass(iss_tle, first_pass):
 
 
 def test_range_rate_track_widens_the_step_for_a_long_window(iss_tle):
-    track = range_rate_track(
+    result = range_rate_track(
         iss_tle, MUNICH, WINDOW_START, WINDOW_START + timedelta(hours=24), max_samples=100
     )
+    track = result.samples
     assert len(track) <= 101
     assert track[-1].time == WINDOW_START + timedelta(hours=24)
-    assert range_rate_track(iss_tle, MUNICH, WINDOW_START, WINDOW_START - timedelta(1)) == []
+    # The track reports the step it used, not the 10 s it was asked for.
+    assert result.step_s == pytest.approx(86_400.0 / 99, abs=1e-3)
+    gap = (track[1].time - track[0].time).total_seconds()
+    assert gap == pytest.approx(result.step_s, abs=1e-3)
+    default = range_rate_track(iss_tle, MUNICH, WINDOW_START, WINDOW_START + timedelta(hours=24))
+    assert default.step_s == pytest.approx(86_400.0 / 719, abs=1e-3)
+    assert default.step_s > RANGE_RATE_STEP_S
+    empty = range_rate_track(iss_tle, MUNICH, WINDOW_START, WINDOW_START - timedelta(1))
+    assert empty == RangeRateTrack(step_s=RANGE_RATE_STEP_S)
+    assert empty.samples == [] and empty.skipped == 0
     with pytest.raises(ValueError):
         range_rate_track(iss_tle, MUNICH, WINDOW_START, WINDOW_START, step_s=0.0)
+
+
+def test_range_rate_track_same_instant_in_any_zone(iss_tle, first_pass):
+    """The same instants given at +05:00 and at UTC give identical rates and times."""
+    plus5 = timezone(timedelta(hours=5))
+    utc = range_rate_track(iss_tle, MUNICH, first_pass.rise_time, first_pass.set_time)
+    zoned = range_rate_track(
+        iss_tle, MUNICH, first_pass.rise_time.astimezone(plus5),
+        first_pass.set_time.astimezone(plus5),
+    )
+    assert zoned == utc
+    assert all(s.time.utcoffset() == timedelta(0) for s in zoned.samples)
+    moment = first_pass.culmination_time
+    jd, fr = datetime_to_jd(moment)
+    _, position, velocity = build_satrec(iss_tle).sgp4(jd, fr)
+    assert range_rate_eci_km_s(MUNICH, position, velocity, moment.astimezone(plus5)) == (
+        range_rate_eci_km_s(MUNICH, position, velocity, moment)
+    )
+
+
+class _FailingSatrec:
+    """Wraps a real Satrec; SGP4 reports an error at the chosen instants."""
+
+    def __init__(self, satrec: Any, bad: set[datetime]) -> None:
+        self._satrec = satrec
+        self._bad = {datetime_to_jd(t) for t in bad}
+
+    def sgp4(self, jd: float, fr: float) -> tuple[int, Any, Any]:
+        if (jd, fr) in self._bad:
+            return 1, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+        return self._satrec.sgp4(jd, fr)
+
+
+def test_range_rate_track_counts_skipped_instants(iss_tle, first_pass, monkeypatch):
+    import sda.passes
+
+    start = first_pass.rise_time
+    bad = {start + timedelta(seconds=30), start + timedelta(seconds=40)}
+    real = sda.passes.build_satrec
+    monkeypatch.setattr(sda.passes, "build_satrec", lambda tle: _FailingSatrec(real(tle), bad))
+    result = range_rate_track(iss_tle, MUNICH, start, first_pass.set_time)
+    assert result.skipped == 2
+    times = [s.time for s in result.samples]
+    assert not bad & set(times)
+    gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:], strict=False)]
+    assert gaps[2] == pytest.approx(3 * RANGE_RATE_STEP_S)
 
 
 # ---------------------------------------------------------------------------
@@ -259,13 +319,17 @@ def _pass_body(**extra: Any) -> dict[str, Any]:
 
 def test_passes_with_range_rate(passes_client: TestClient):
     plain = passes_client.post("/passes", json=_pass_body()).json()
-    assert "range_rate_step_s" not in plain
-    assert all("range_rate_samples" not in p for p in plain["passes"])
+    assert "range_rate_requested_step_s" not in plain
+    for p in plain["passes"]:
+        assert not {"range_rate_samples", "range_rate_step_s", "range_rate_skipped"} & set(p)
 
     body = passes_client.post("/passes", json=_pass_body(with_range_rate=True)).json()
-    assert body["range_rate_step_s"] == RANGE_RATE_STEP_S
+    assert body["range_rate_requested_step_s"] == RANGE_RATE_STEP_S
+    assert "range_rate_step_s" not in body
     assert body["count"] == plain["count"] >= 3
     for p in body["passes"]:
+        assert p["range_rate_step_s"] == RANGE_RATE_STEP_S
+        assert p["range_rate_skipped"] == 0
         samples = p["range_rate_samples"]
         assert samples[0]["time"] == p["rise_time"]
         assert samples[-1]["time"] == p["set_time"]

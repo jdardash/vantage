@@ -291,7 +291,9 @@ def range_rate_eci_km_s(
     is the SGP4 output, untouched. Positive while the range grows (the satellite
     recedes), so a radio downlink is heard at ``f * (1 - rate / c)``. It equals
     the Earth-fixed ``range_rate_km_s`` of :func:`look_angles` to rounding.
+    ``when`` in any zone is read as the same instant in UTC.
     """
+    when = _as_utc(when)
     gmst = gmst_rad(when)
     site = earth_fixed_to_eci(observer.earth_fixed_position_km(), gmst)
     site_velocity = np.array(
@@ -305,6 +307,13 @@ def range_rate_eci_km_s(
     return float(np.dot(rel, rel_velocity) / range_km)
 
 
+def _as_utc(when: datetime) -> datetime:
+    """The same instant in UTC; a naive datetime is taken to be UTC already."""
+    if when.tzinfo is None:
+        return when.replace(tzinfo=UTC)
+    return when.astimezone(UTC)
+
+
 class RangeRateSample(BaseModel):
     """One point of a Doppler track: where to point and how fast the range changes."""
 
@@ -315,6 +324,20 @@ class RangeRateSample(BaseModel):
     range_rate_km_s: float
 
 
+class RangeRateTrack(BaseModel):
+    """A Doppler track with the step really used and the instants SGP4 refused.
+
+    ``step_s`` is the requested step, or wider when the window would need more
+    than the sample cap. ``skipped`` counts the instants left out because SGP4
+    returned an error there; the samples on either side of such an instant are
+    more than one step apart, so a plot should break the line there.
+    """
+
+    step_s: float
+    skipped: int = 0
+    samples: list[RangeRateSample] = Field(default_factory=list)
+
+
 def range_rate_track(
     tle: TLERecord,
     observer: Observer,
@@ -322,24 +345,24 @@ def range_rate_track(
     end: datetime,
     step_s: float = RANGE_RATE_STEP_S,
     max_samples: int = MAX_RANGE_RATE_SAMPLES,
-) -> list[RangeRateSample]:
+) -> RangeRateTrack:
     """Look angles and ECI range rate every ``step_s`` from ``start`` to ``end``.
 
     Each instant is one two-argument SGP4 call on the ``(jd, fr)`` pair from
     :func:`datetime_to_jd`; the range rate comes from
     :func:`range_rate_eci_km_s`. ``end`` is always the last sample. When the
-    window would need more than ``max_samples`` the step widens to fit. An
-    instant SGP4 cannot propagate is skipped.
+    window would need more than ``max_samples`` the step widens to fit, and
+    the track reports the step used. An instant SGP4 cannot propagate is left
+    out and counted in ``skipped``. ``start`` and ``end`` in any zone are
+    turned into UTC first, so the same instant always gives the same track.
     """
     if step_s <= 0:
         raise ValueError("step_s must be positive")
-    if start.tzinfo is None:
-        start = start.replace(tzinfo=UTC)
-    if end.tzinfo is None:
-        end = end.replace(tzinfo=UTC)
+    start = _as_utc(start)
+    end = _as_utc(end)
     total_s = (end - start).total_seconds()
     if total_s < 0:
-        return []
+        return RangeRateTrack(step_s=step_s)
     step = max(step_s, total_s / max(1, max_samples - 1))
     count = int(total_s // step)
     times = [start + timedelta(seconds=i * step) for i in range(count + 1)]
@@ -349,10 +372,12 @@ def range_rate_track(
     satrec = build_satrec(tle)
     frame = _observer_frame(observer)
     samples: list[RangeRateSample] = []
+    skipped = 0
     for moment in times:
         jd, fr = datetime_to_jd(moment)
         error, position, velocity = satrec.sgp4(jd, fr)
         if error != 0:
+            skipped += 1
             continue
         position_ef, _ = _earth_fixed_state(position, None, gmst_rad(moment))
         azimuth, elevation, range_km, _ = _look_from_frame(frame, position_ef, None)
@@ -367,7 +392,7 @@ def range_rate_track(
                 ),
             )
         )
-    return samples
+    return RangeRateTrack(step_s=round(step, 3), skipped=skipped, samples=samples)
 
 
 def topocentric_to_eci(
