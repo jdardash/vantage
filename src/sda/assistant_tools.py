@@ -220,8 +220,9 @@ def tool_specs() -> list[dict[str, Any]]:
         {
             "name": "directions",
             "description": (
-                "A route between two places by drive, walk, cycle or transit (FOSSGIS OSRM, "
-                "Transitous), with distance, time and turn-by-turn steps. from and to are "
+                "A route between two places by drive, walk, cycle, hike or transit (FOSSGIS "
+                "OSRM, BRouter on mapped trails, Transitous), with distance, time and "
+                "turn-by-turn steps. from and to are "
                 "place names or \"lat, lon\". The route is drawn on the user's globe."
             ),
             "inputSchema": _schema({
@@ -476,6 +477,11 @@ async def find_directions(args: dict[str, Any]) -> dict[str, Any]:
     if mode == "transit":
         out["legs"] = [{key: value for key, value in leg.items() if key != "geometry"}
                        for leg in found.to_dict()["legs"]]
+    if mode == "hike":
+        out["ascent_m"] = round(found.ascent_m or 0.0)
+        out["descent_m"] = round(found.descent_m or 0.0)
+        out["walking_time_rule"] = found.extra.get("walking_time", {}).get("rule")
+        out["hardest_grade"] = found.extra.get("hardest")
     if found.note:
         out["note"] = found.note
     _remember_route(_route_key(args), {

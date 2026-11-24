@@ -1,11 +1,14 @@
-"""Directions for the globe on free routers: drive, walk, cycle and transit.
+"""Directions for the globe on free routers: drive, walk, cycle, hike and transit.
 
 Road routes come from the FOSSGIS OSRM servers at routing.openstreetmap.de
-(one server per profile: car, foot, bike; OpenStreetMap data, ODbL). Transit
+(one server per profile: car, foot, bike; OpenStreetMap data, ODbL). Hiking
+routes come from the public BRouter server at brouter.de (MIT, OpenStreetMap
+paths and trails with heights) on its hiking-mountain or trekking profile; the
+walking time is ours, from Naismith's rule with Tranter's correction. Transit
 plans come from Transitous (api.transitous.org), the community MOTIS service
 that merges the timetables operators publish as GTFS. Both are keyless,
 volunteer-run and ask for fair use, so every call waits its turn per host
-through ``sda.hostthrottle`` and answers are cached.
+through ``sda.hostthrottle`` (BRouter two seconds apart) and answers are cached.
 
 OSRM gives maneuvers, not sentences; ``osrm_instruction`` phrases them in the
 vocabulary of OSRM's own text-instructions package (adapted from
@@ -33,12 +36,22 @@ OSRM_HOST = "routing.openstreetmap.de"
 OSRM_PROFILES = {"drive": "routed-car", "walk": "routed-foot", "cycle": "routed-bike"}
 TRANSITOUS_URL = "https://api.transitous.org/api/v5/plan"
 TRANSITOUS_HOST = "api.transitous.org"
+BROUTER_URL = "https://brouter.de/brouter"
+BROUTER_HOST = "brouter.de"
+HIKE_PROFILES = ("hiking-mountain", "trekking")
 USER_AGENT = "vantage/0.2 (worldview directions)"
-MODES = ("drive", "walk", "cycle", "transit")
+MODES = ("drive", "walk", "cycle", "hike", "transit")
+# Seconds between calls per host; the rest wait the hostthrottle default.
+HOST_GAP_S = {BROUTER_HOST: 2.0}
 
 OSRM_SOURCE = "FOSSGIS OSRM (routing.openstreetmap.de)"
 OSRM_ATTRIBUTION = (
     "Routes: OSRM on the FOSSGIS servers, map data OpenStreetMap contributors (ODbL)"
+)
+BROUTER_SOURCE = "BRouter (brouter.de)"
+BROUTER_ATTRIBUTION = (
+    "Hiking routes: BRouter (brouter.de, MIT) on OpenStreetMap paths and trails "
+    "(OpenStreetMap contributors, ODbL), heights from BRouter's SRTM-based data files"
 )
 TRANSIT_SOURCE = "Transitous (api.transitous.org)"
 TRANSIT_ATTRIBUTION = (
@@ -49,11 +62,19 @@ TRANSIT_ATTRIBUTION = (
 BUSY = "The free routing server is busy; try again in a minute"
 DOWN = "The free routing server did not answer; try again in a minute"
 TOO_BIG = "That route is too long for the free routing server; try points closer together"
+NO_TRAIL_DATA = (
+    "No hiking route here: BRouter has no trail data for this area (open sea or outside its map)"
+)
+NO_TRAIL = (
+    "No hiking route between these points: BRouter found no mapped path or trail joining "
+    "them; move a point onto or near a trail"
+)
 TRANSIT_ENDS_ONLY = (
     "Transit plans go from the first point to the last; the stops in between were left out."
 )
 
-CACHE_TTL_S = {"drive": 3600.0, "walk": 3600.0, "cycle": 3600.0, "transit": 300.0}
+CACHE_TTL_S = {"drive": 3600.0, "walk": 3600.0, "cycle": 3600.0, "hike": 3600.0,
+               "transit": 300.0}
 CACHE_MAX = 256
 TIMEOUT_S = 20.0
 MAX_STEPS = 400
@@ -110,6 +131,8 @@ class Route:
     attribution: str
     note: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    ascent_m: float | None = None
+    descent_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-ready: datetimes as ISO 8601 UTC with a Z."""
@@ -486,6 +509,304 @@ def parse_transit(data: Any) -> Route | None:
     )
 
 
+# ---------------------------------------------------------------- walking time
+
+# Naismith (1892): one hour for every 5 km forward plus one for every 600 m up.
+NAISMITH_M_PER_H = 5000.0
+NAISMITH_CLIMB_M_PER_H = 600.0
+# Tranter's corrections: Naismith's hours (columns) to expected hours for a walker
+# whose fitness is the minutes taken to climb 300 m over 800 m (rows). Past the
+# end of a row the table says the walk is too much to be attempted in a day.
+TRANTER_NAISMITH_H = (2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24)
+TRANTER_TABLE: dict[int, tuple[float, ...]] = {
+    15: (1, 1.5, 2, 2.75, 3.5, 4.5, 5.5, 6.75, 7.75, 10, 12.5, 14.5, 17, 19.5, 22, 24),
+    20: (1.25, 2.25, 3.25, 4.5, 5.5, 6.5, 7.75, 8.75, 10, 12.5, 15, 17.5, 20, 23, 25),
+    25: (1.5, 3, 4.25, 5.5, 7, 8.5, 10, 11.5, 13.25, 15, 17.5),
+    30: (2, 3.5, 5, 6.75, 8.5, 10.5, 12.5, 14.5),
+    40: (2.75, 4.25, 5.75, 7.5, 9.5, 11.5),
+    50: (3.25, 4.75, 6.5, 8.5),
+}
+FITNESS_LEVELS = tuple(sorted(TRANTER_TABLE))
+DEFAULT_FITNESS = 25
+CLIMB_THRESHOLD_M = 5.0
+WALKING_RULE = (
+    "Naismith's rule (1 h per 5 km plus 1 h per 600 m of ascent) with Tranter's "
+    "correction for fitness {fitness} min (the minutes to climb 300 m over 800 m)"
+)
+BEYOND_TRANTER = (
+    "Beyond Tranter's table at fitness {fitness} min (too much for one day); "
+    "the time shown is Naismith's"
+)
+
+
+def naismith_s(distance_m: float, ascent_m: float) -> float:
+    """Naismith's walking time in seconds: 5 km/h plus an hour per 600 m of ascent."""
+    hours = (max(0.0, distance_m) / NAISMITH_M_PER_H
+             + max(0.0, ascent_m) / NAISMITH_CLIMB_M_PER_H)
+    return hours * 3600.0
+
+
+def tranter_s(naismith_seconds: float, fitness: int = DEFAULT_FITNESS) -> float | None:
+    """Tranter's corrected time in seconds, interpolated in his table, or None past its end."""
+    row = TRANTER_TABLE.get(fitness)
+    if row is None:
+        raise ValueError(f"fitness must be one of {FITNESS_LEVELS}")
+    hours = max(0.0, naismith_seconds) / 3600.0
+    xs = (0.0, *TRANTER_NAISMITH_H[:len(row)])
+    ys = (0.0, *row)
+    if hours > xs[-1]:
+        return None
+    for i in range(1, len(xs)):
+        if hours <= xs[i]:
+            frac = (hours - xs[i - 1]) / (xs[i] - xs[i - 1])
+            return (ys[i - 1] + frac * (ys[i] - ys[i - 1])) * 3600.0
+    return ys[-1] * 3600.0
+
+
+def format_hours(seconds: float) -> str:
+    """"3 h 0 min", "45 min"."""
+    minutes = int(math.floor(max(0.0, seconds) / 60 + 0.5))
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60} min"
+
+
+def climb(heights: Sequence[float], threshold_m: float = CLIMB_THRESHOLD_M) -> tuple[float, float]:
+    """(ascent, descent) in metres, ignoring wiggles smaller than ``threshold_m``."""
+    if not heights:
+        return 0.0, 0.0
+    ref = heights[0]
+    up = down = 0.0
+    for h in heights[1:]:
+        if h - ref >= threshold_m:
+            up += h - ref
+            ref = h
+        elif ref - h >= threshold_m:
+            down += ref - h
+            ref = h
+    return up, down
+
+
+def walking_time(route_: Route, fitness: int = DEFAULT_FITNESS) -> Route:
+    """The hiking route timed by Naismith and Tranter for ``fitness``; the panel names the rule."""
+    base = naismith_s(route_.distance_m, route_.ascent_m or 0.0)
+    corrected = tranter_s(base, fitness)
+    timing = {
+        "rule": WALKING_RULE.format(fitness=fitness),
+        "fitness_min": fitness,
+        "naismith_s": round(base, 1),
+        "tranter_s": None if corrected is None else round(corrected, 1),
+        "note": BEYOND_TRANTER.format(fitness=fitness) if corrected is None else None,
+    }
+    extra = {**route_.extra, "walking_time": timing}
+    return replace(route_, duration_s=round(base if corrected is None else corrected, 1),
+                   extra=extra)
+
+
+# ---------------------------------------------------------------- BRouter
+
+# OpenStreetMap sac_scale values, easiest first, with the SAC grade.
+SAC_GRADES = {
+    "hiking": "T1", "mountain_hiking": "T2", "demanding_mountain_hiking": "T3",
+    "alpine_hiking": "T4", "demanding_alpine_hiking": "T5", "difficult_alpine_hiking": "T6",
+}
+_WAY_WORDS = {
+    "path": "path", "footway": "footpath", "track": "track", "steps": "steps",
+    "bridleway": "bridleway", "cycleway": "cycle path", "pedestrian": "pedestrian street",
+    "via_ferrata": "via ferrata",
+}
+_ROADS = {
+    "residential", "unclassified", "service", "tertiary", "secondary", "primary", "trunk",
+    "living_street", "road", "tertiary_link", "secondary_link", "primary_link",
+}
+
+
+def _numstr(value: Any) -> float | None:
+    """BRouter writes its numbers as strings."""
+    if isinstance(value, bool):
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _tags(text: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for part in _text(text).split():
+        key, sep, val = part.partition("=")
+        if sep:
+            out[key] = val
+    return out
+
+
+def _way_word(tags: Mapping[str, str]) -> str:
+    highway = tags.get("highway", "")
+    if highway in _ROADS:
+        return "road"
+    return _WAY_WORDS.get(highway, highway.replace("_", " ") or "way")
+
+
+def _grade(sac: str) -> str:
+    grade = SAC_GRADES.get(sac)
+    return f"{sac.replace('_', ' ')} (SAC {grade})" if grade else ""
+
+
+def _nearest_index(line: Sequence[Sequence[float]], at: Sequence[float], start: int) -> int:
+    best, best_d = start, math.inf
+    for i in range(start, len(line)):
+        d = (line[i][0] - at[0]) ** 2 + (line[i][1] - at[1]) ** 2
+        if d < best_d:
+            best, best_d = i, d
+            if d == 0:
+                break
+    return best
+
+
+def _segments(props: Mapping[str, Any]) -> list[tuple[list[float], float, dict[str, str]]]:
+    """BRouter's messages as (end [lon, lat], metres, way tags), same-way runs merged."""
+    rows = props.get("messages")
+    if not isinstance(rows, list) or len(rows) < 2 or not isinstance(rows[0], list):
+        return []
+    head = [str(h) for h in rows[0]]
+    try:
+        i_lon, i_lat = head.index("Longitude"), head.index("Latitude")
+        i_dist, i_tags = head.index("Distance"), head.index("WayTags")
+    except ValueError:
+        return []
+    out: list[tuple[list[float], float, dict[str, str]]] = []
+    for row in rows[1:]:
+        if not isinstance(row, list) or len(row) <= max(i_lon, i_lat, i_dist, i_tags):
+            continue
+        lon, lat, dist = _numstr(row[i_lon]), _numstr(row[i_lat]), _numstr(row[i_dist])
+        at = _lonlat([lon / 1e6, lat / 1e6]) if lon is not None and lat is not None else None
+        if at is None or dist is None:
+            continue
+        tags = _tags(row[i_tags])
+        if out and (_way_word(out[-1][2]), out[-1][2].get("sac_scale")) == (
+                _way_word(tags), tags.get("sac_scale")):
+            out[-1] = (at, out[-1][1] + dist, out[-1][2])
+        else:
+            out.append((at, dist, tags))
+    return out
+
+
+def parse_brouter(data: Any, profile: str = HIKE_PROFILES[0]) -> Route | None:
+    """BRouter's GeoJSON as a hiking Route with ascent, descent and an elevation profile.
+
+    The walking time is Naismith's rule with Tranter's correction at the default
+    fitness (``walking_time`` re-times it for another). ``extra`` carries the
+    elevation profile as [metres along, height, index into geometry] per point
+    with a height, the hardest SAC grade and metres per kind of way.
+    """
+    if not isinstance(data, Mapping):
+        return None
+    feats = data.get("features")
+    if not isinstance(feats, list) or not feats or not isinstance(feats[0], Mapping):
+        return None
+    feat = feats[0]
+    props = _mapping(feat.get("properties"))
+    coords = _mapping(feat.get("geometry")).get("coordinates")
+    if not isinstance(coords, list):
+        return None
+    geometry: list[list[float]] = []
+    heights: list[float | None] = []
+    for c in coords:
+        p = _lonlat(c)
+        if p is None or (geometry and geometry[-1] == p):
+            continue
+        geometry.append(p)
+        h = _numstr(c[2]) if isinstance(c, Sequence) and len(c) > 2 else None
+        heights.append(h)
+    if len(geometry) < 2:
+        return None
+    known = [h for h in heights if h is not None]
+    profile_pts: list[list[float]] = []
+    along = 0.0
+    for i in range(len(geometry)):
+        if i:
+            along += line_length_m(geometry[i - 1:i + 1])
+        h = heights[i]
+        if h is not None:
+            profile_pts.append([round(along, 1), round(h, 1), i])
+    length = _numstr(props.get("track-length"))
+    distance = length if length is not None and length > 0 else along
+    ascent, descent = climb(known) if len(known) >= 2 else (0.0, 0.0)
+
+    steps: list[Step] = []
+    ways: dict[str, float] = {}
+    sac_m: dict[str, float] = {}
+    hardest = ""
+    start = geometry[0]
+    idx = 0
+    segs = _segments(props)
+    for at, dist, tags in segs:
+        word, sac = _way_word(tags), tags.get("sac_scale", "")
+        ways[word] = round(ways.get(word, 0.0) + dist, 1)
+        grade = _grade(sac)
+        if grade:
+            sac_m[SAC_GRADES[sac]] = round(sac_m.get(SAC_GRADES[sac], 0.0) + dist, 1)
+            if not hardest or SAC_GRADES[sac] > SAC_GRADES[hardest]:
+                hardest = sac
+        end = _nearest_index(geometry, at, idx)
+        seg_h = [h for h in heights[idx:end + 1] if h is not None]
+        up = climb(seg_h)[0] if len(seg_h) >= 2 else 0.0
+        verb = "Start on" if not steps else "Continue on"
+        text = f"{verb} the {word} for {format_distance(dist)}"
+        if grade:
+            text += f", {grade}"
+        if up >= 10:
+            text += f", climbing {int(round(up))} m"
+        if len(steps) < MAX_STEPS:
+            steps.append(Step(text, round(dist, 1), round(naismith_s(dist, up), 1),
+                              start[0], start[1]))
+        start, idx = at, end
+    if not steps:
+        steps.append(Step(f"Follow the route for {format_distance(distance)}",
+                          round(distance, 1), 0.0, geometry[0][0], geometry[0][1]))
+    steps.append(Step("Arrive at your destination", 0.0, 0.0, geometry[-1][0], geometry[-1][1]))
+
+    extra: dict[str, Any] = {
+        "brouter_profile": profile,
+        "elevation": profile_pts,
+        "hardest": _grade(hardest) or None,
+        "sac_m": sac_m,
+        "ways_m": ways,
+        "brouter_time_s": _numstr(props.get("total-time")),
+        "brouter_filtered_ascent_m": _numstr(props.get("filtered ascend")),
+    }
+    found = Route(
+        mode="hike", distance_m=round(distance, 1), duration_s=0.0, geometry=geometry,
+        steps=steps,
+        legs=[Leg(mode="hike", name=profile, depart=None, arrive=None, geometry=geometry,
+                  distance_m=round(distance, 1))],
+        source=BROUTER_SOURCE, attribution=BROUTER_ATTRIBUTION, extra=extra,
+        ascent_m=round(ascent, 1), descent_m=round(descent, 1),
+    )
+    return walking_time(found)
+
+
+def brouter_url(profile: str, points: Sequence[Sequence[float]]) -> str:
+    lonlats = "|".join(f"{float(p[0]):.6f},{float(p[1]):.6f}" for p in points)
+    return (f"{BROUTER_URL}?lonlats={lonlats}&profile={profile}"
+            "&alternativeidx=0&format=geojson")
+
+
+def _brouter_error(status: int, body: Any) -> DirectionsError:
+    """BRouter answers failures in plain text: 400 for no route, 403 when it wants a pause."""
+    text = body.lower() if isinstance(body, str) else ""
+    if status in (403, 429) or "retry later" in text:
+        return DirectionsError(503, BUSY)
+    if status == 0 or status >= 500:
+        return DirectionsError(503, DOWN)
+    if "watchdog" in text or "timeout" in text or "too long" in text:
+        return DirectionsError(400, TOO_BIG)
+    if "datafile" in text and "not found" in text:
+        return DirectionsError(404, NO_TRAIL_DATA)
+    return DirectionsError(404, NO_TRAIL)
+
+
 # ---------------------------------------------------------------- fetching
 
 # key -> (monotonic time, route)
@@ -498,8 +819,8 @@ def clear_cache() -> None:
 
 
 async def fetch_json(url: str, host: str) -> tuple[int, Any]:
-    """(HTTP status, parsed JSON or None); status 0 when the server did not answer."""
-    await hostthrottle.wait_turn(host)
+    """(HTTP status, parsed JSON, else the body text); status 0 when the server did not answer."""
+    await hostthrottle.wait_turn(host, HOST_GAP_S.get(host, 1.0))
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT},
                                      transport=_transport) as client:
@@ -509,7 +830,7 @@ async def fetch_json(url: str, host: str) -> tuple[int, Any]:
     try:
         return resp.status_code, resp.json()
     except ValueError:
-        return resp.status_code, None
+        return resp.status_code, resp.text[:300]
 
 
 def osrm_url(mode: str, points: Sequence[Sequence[float]]) -> str:
@@ -542,21 +863,39 @@ def _check_status(status: int, body: Any) -> None:
 
 
 async def route(
-    mode: str, points: Sequence[Sequence[float]], depart: datetime | None = None
+    mode: str, points: Sequence[Sequence[float]], depart: datetime | None = None,
+    *, profile: str | None = None, fitness: int = DEFAULT_FITNESS,
 ) -> tuple[Route, bool]:
-    """(route, came from cache) for 2 to 10 [lon, lat] points, or a DirectionsError."""
+    """(route, came from cache) for 2 to 10 [lon, lat] points, or a DirectionsError.
+
+    ``profile`` picks the BRouter profile for ``hike`` (default hiking-mountain) and
+    ``fitness`` the row of Tranter's table its walking time comes from.
+    """
     if mode not in MODES:
         raise DirectionsError(400, f"Unknown travel mode {mode!r}")
+    hike_profile = profile or HIKE_PROFILES[0]
+    if mode == "hike" and hike_profile not in HIKE_PROFILES:
+        raise DirectionsError(400, f"Unknown hiking profile {hike_profile!r}")
+    if mode == "hike" and fitness not in TRANTER_TABLE:
+        raise DirectionsError(400, f"Fitness must be one of {', '.join(map(str, FITNESS_LEVELS))}")
     if not 2 <= len(points) <= 10:
         raise DirectionsError(400, "Directions take 2 to 10 points")
     pts = [(round(float(p[0]), 6), round(float(p[1]), 6)) for p in points]
     when = (depart or datetime.now(UTC)).astimezone(UTC).replace(second=0, microsecond=0)
-    key: tuple[Any, ...] = (mode, tuple(pts), _iso(when) if mode == "transit" else None)
+    variant = _iso(when) if mode == "transit" else hike_profile if mode == "hike" else None
+    key: tuple[Any, ...] = (mode, tuple(pts), variant)
     hit = _cache.get(key)
     if hit is not None and time.monotonic() - hit[0] < CACHE_TTL_S[mode]:
-        return hit[1], True
+        return _timed(hit[1], mode, fitness), True
 
-    if mode == "transit":
+    if mode == "hike":
+        status, body = await fetch_json(brouter_url(hike_profile, pts), BROUTER_HOST)
+        if status != 200:
+            raise _brouter_error(status, body)
+        found = parse_brouter(body, hike_profile)
+        if found is None:
+            raise DirectionsError(404, NO_TRAIL)
+    elif mode == "transit":
         status, body = await fetch_json(transit_url(pts[0], pts[-1], when), TRANSITOUS_HOST)
         if status == 429:
             raise DirectionsError(503, BUSY)
@@ -585,4 +924,11 @@ async def route(
     if len(_cache) >= CACHE_MAX:
         _cache.pop(next(iter(_cache)))
     _cache[key] = (time.monotonic(), found)
-    return found, False
+    return _timed(found, mode, fitness), False
+
+
+def _timed(found: Route, mode: str, fitness: int) -> Route:
+    """Hiking routes are cached at the default fitness and re-timed for the one asked."""
+    if mode != "hike" or fitness == DEFAULT_FITNESS:
+        return found
+    return walking_time(found, fitness)

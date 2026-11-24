@@ -423,3 +423,12 @@ project's own, shared with `static/js/omnisearch.js`.
 | Honolulu zoning (`us-hnl-zoning`) | City and County of Honolulu, Hawaii Statewide GIS Program; `geodata.hawaii.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
 | Dropped | Tennessee statewide parcels (tnmap.tn.gov) (the service asks for a token); Texas StratMap land parcels (the feature service was not found at its address); Wisconsin statewide parcels (published as a download only, no live service found); Nebraska statewide parcels (terms say official, internal use by the State only); Mississippi MDEQ parcels (no licence or terms stated); Maryland property data (published as parcel points, not parcel shapes) | Not used |
 | Donor search | Nothing in `reference/` reads parcels or zoning; on GitHub, urbankitstudio/atlas is the only maintained registry of open US parcel services found, and it was used as a lead list, not as code | MIT |
+
+## Hiking routes on trails (task B11)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Hiking routes (`src/sda/directions.py` mode `hike`, `POST /api/directions`) | The public BRouter server `brouter.de/brouter` (abrensch/brouter, pushed 2026-11-23), profiles `hiking-mountain` and `trekking`, GeoJSON with heights; keyless, called two seconds apart per process through `hostthrottle` and cached for an hour. No BRouter client existed in `reference/`; the request and the parser are ours | BRouter is MIT; routes run on OpenStreetMap data (ODbL) with BRouter's SRTM-based heights; credited on screen |
+| Test fixture `tests/data/brouter_hike_bernese.json` | One live BRouter answer captured 2026-11-23 (8.0,46.5 to 8.05,46.55, hiking-mountain), untrimmed | As above |
+| Walking time | Naismith's rule (1892) and Tranter's corrections table as given on Wikipedia's "Naismith's rule" article (read 2026-11-23); the panel names both | Published rules, no code taken |
+| GPX writer (`trackToGPX` in `static/js/maptools.js`) | Written for this project against the GPX 1.1 schema (topografix.com) | Ours |
