@@ -214,3 +214,22 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Landing site coordinates on the Moon and Mars | NASA NSSDCA, NASA JPL, HiRISE image centres (University of Arizona), Golombek et al. 2020 (InSight), CNSA, ISRO, JAXA; each value and its check is listed in `tests/test_globe_bodies.py` | Facts, credited on screen |
 | Named craters, maria and volcanoes on the Moon and Mars | IAU Gazetteer of Planetary Nomenclature (USGS Astrogeology), centres rounded | Public, credited on screen |
 | Pass alerts (`static/js/passnotify.js`): the service worker `getRegistration().showNotification` route with a plain `Notification` fallback, and one alert per pass | Flowm/satvis `src/modules/util/PushManager.ts` and `passNotifications.ts` at a6dff83 | MIT; rewritten in ES5, no code copied verbatim |
+
+## Data layer catalog (task P1)
+
+`static/js/datalayers.js` draws these layers straight from their public tile, WMS or ArcGIS
+export services in the browser; nothing is copied into the repo and no code was taken. Each
+layer's credit is shown on its panel row, on the click card and in Cesium's credit line.
+`src/sda/datalayers.py` reads the same catalog for the assistant. The search fold is this
+project's own, shared with `static/js/omnisearch.js`.
+
+| Layers | Source | Terms |
+| --- | --- | --- |
+| Population density, night lights, human footprint, urban expansion, anthropogenic biomes, low coastal zone, MODIS land cover, canopy height (GEDI), mangroves, croplands, flood history, floods in the last two days, land surface temperature, urban heat islands, SRTM elevation colours | NASA GIBS WMTS (`gibs.earthdata.nasa.gov`), with NASA SEDAC / CIESIN Columbia University, NASA Black Marble, MODIS, LANCE and GEDI products; DescribeDomains read for the latest date of timed layers | NASA open data, credit to NASA and each dataset's authors |
+| Land cover, 10 m (2025) | Impact Observatory, Microsoft and Esri, Sentinel-2 10 m Land Use/Land Cover ImageServer (`ic.imagery1.arcgis.com`) | CC BY 4.0 |
+| Land cover, US (NLCD 2021) | USGS MRLC GeoServer WMS (`mrlc.gov`) | US Government work, public |
+| Forest loss since 2001 | Hansen et al. 2013, University of Maryland and Google, Global Forest Change v1.13 tiles (`earthenginepartners-hansen`) | CC BY 4.0 |
+| Surface water occurrence, seasonality, change | EC JRC and Google, Global Surface Water 1984-2021 tiles (Pekel et al. 2016) | Free with credit to EC JRC and Google |
+| Hillshade | Esri World Hillshade tiles (`server.arcgisonline.com`) | Esri terms of use, credit line as the service reports it |
+| Flood zones, US | FEMA National Flood Hazard Layer, MapServer export and query | US Government work, public |
+| Census tracts, counties, ZIP code areas, congressional districts | US Census Bureau TIGERweb MapServer export and query | US Government work, public |
