@@ -2053,9 +2053,11 @@ def test_actions_go_through_one_table() -> None:
         """
         return { types: Object.keys(P.ACTION_TYPES),
                  known: P.extractActions({ actions: [{ type: 'fly_to', latitude_deg: 1,
-                   longitude_deg: 2 }, { type: 'set_layer', id: 'x', on: true }] }).length,
+                   longitude_deg: 2 }, { type: 'teleport', id: 'x', on: true }] }).length,
                  words: P.describeAnyAction({ type: 'fly_to', latitude_deg: 1,
                                               longitude_deg: 2 }) };
         """
     )
-    assert out == {"types": ["fly_to"], "known": 1, "words": "Fly to 1, 2"}
+    # A4 added set_layer, set_basemap, set_time, look and show_route to the same table.
+    assert out == {"types": ["fly_to", "set_layer", "set_basemap", "set_time", "look",
+                             "show_route"], "known": 1, "words": "Fly to 1, 2"}

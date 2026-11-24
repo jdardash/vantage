@@ -342,11 +342,17 @@ def test_catalog_entries_complete(ran):
     for e in cat:
         assert e["id"].replace("_", "").isalnum() and e["id"] == e["id"].lower(), e["id"]
         assert e["name"] and e["group"] in got["groups"], e["id"]
-        assert e["kind"] in ("xyz", "wms", "gibs"), e["id"]
-        assert e["url"].startswith("https://"), e["id"]
+        assert e["kind"] in ("xyz", "wms", "gibs", "vector"), e["id"]
+        if e["kind"] == "vector":  # drawn by static/js/backcountry.js from the server
+            assert e["api"].startswith("/api/") and e.get("read") == "vector", e["id"]
+        else:
+            assert e["url"].startswith("https://"), e["id"]
+            assert isinstance(e["maxLevel"], int) and 1 <= e["maxLevel"] <= 19, e["id"]
         assert e["kind"] != "wms" or e["layer"], e["id"]
         assert e["kind"] != "gibs" or e["layer"] in e["url"], e["id"]
-        assert isinstance(e["maxLevel"], int) and 1 <= e["maxLevel"] <= 19, e["id"]
+        if "bounds" in e:
+            w, s, east, n = e["bounds"]
+            assert -180 <= w < east <= 180 and -90 <= s < n <= 90, e["id"]
         assert e["credit"] and e["about"] and e["date"], e["id"]
         assert len(e["tags"]) >= 3, e["id"]
         assert e["legendType"] in ("scale", "classes"), e["id"]
@@ -355,11 +361,13 @@ def test_catalog_entries_complete(ran):
             assert len(colour) == 7 and colour[0] == "#", e["id"]
             int(colour[1:], 16)
             assert label, e["id"]
-        assert e.get("read") in ("pixel", "query", None), e["id"]
+        assert e.get("read") in ("pixel", "query", "api", "vector", None), e["id"]
+        if e.get("read") == "api":
+            assert e["api"].startswith("/api/"), e["id"]
         if e.get("read") == "query":
             assert e["query"]["url"].startswith("https://") and e["query"]["fields"], e["id"]
             assert e["query"]["format"] and e["query"]["none"], e["id"]
-        assert e["region"] in ("World", "United States"), e["id"]
+        assert e["region"] in ("World", "United States", "Switzerland", "France"), e["id"]
     assert set(got["groups"]) == {e["group"] for e in cat}
     assert got["key"] == "sda.datalayers.v1"
     assert got["opacity"] == 0.7
@@ -438,7 +446,7 @@ def test_panel_lists_filters_and_explains(ran):
     assert got["title"] == "Data Layers"
     assert got["all"] == len(value(ran, "catalog")["catalog"])
     assert got["groups"] == ["People", "Land and forest", "Water and flood", "Heat", "Terrain",
-                             "US boundaries"]
+                             "Trails and topo maps", "Backcountry", "US boundaries"]
     assert "surface_water" in got["water"] and "population_density" not in got["water"]
     assert got["none"] == 'No layer matches "qqqq".'
     assert got["legend"] >= 3

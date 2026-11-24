@@ -845,7 +845,7 @@ def test_module_source_is_ascii_without_em_dash():
 
 
 def test_surface_and_category_order(R):
-    assert R["exports"] == ["categories", "classify", "init", "tally"]
+    assert R["exports"] == ["categories", "classify", "init", "radioIds", "tally"]
     assert [key for key, _ in R["categories"]] == KEYS
     assert all(label.strip() for _, label in R["categories"])
 
@@ -1178,3 +1178,143 @@ def test_malformed_deselect_events_never_throw_and_idle_ones_do_nothing(R):
     assert d["malformedIdle"] == {"threw": False, "refreshDelta": 0}
     assert d["malformedForced"] == {"threw": False, "hidden6": True}
 
+
+
+# --- the Radio toggle (task B14) ---
+
+RADIO_SCENARIOS = r"""
+function settle() { return new Promise(function (r) { setTimeout(r, 0); }); }
+function radioBtn(m) { return byClass(m.k.ctx.mount, 'catf-radio')[0]; }
+function radioNote(m) { return byClass(m.k.ctx.mount, 'catf-radio-note')[0].textContent; }
+function stubFetch(m, answer) {
+  m.fetches = [];
+  m.win.fetch = function (url) {
+    m.fetches.push(url);
+    if (answer === 'reject') return Promise.reject(new TypeError('Failed to fetch'));
+    return Promise.resolve({
+      ok: answer.status === 200, status: answer.status,
+      json: function () { return Promise.resolve(answer.body); }
+    });
+  };
+}
+function snap(m) {
+  return {
+    hidden: hiddenIds(m.sats), note: note(m), radioNote: radioNote(m),
+    pressed: radioBtn(m).attrs['aria-pressed'], active: radioBtn(m).has('active'),
+    count: byClass(radioBtn(m), 'catf-count')[0].textContent,
+    fetches: m.fetches ? m.fetches.slice() : [], refresh: m.k.calls.refresh,
+    feed: m.k.calls.feed.slice(-1)[0] || null
+  };
+}
+(async function () {
+  var R = {};
+  R.pure = {
+    ok: Object.keys(m0().C.radioIds({ norad_ids: [12, 14, 'x', -1, 0, 21] })).sort(),
+    none: m0().C.radioIds({}), nul: m0().C.radioIds(null)
+  };
+  function m0() { return loadModule(); }
+
+  var m = start(CFG.mixed);
+  stubFetch(m, { status: 200, body: { count: 4, norad_ids: [12, 14, 21, 99999] } });
+  R.before = snap(m);
+  radioBtn(m).fire('click', {});
+  await settle(); await settle();
+  R.on = snap(m);
+  pill(m, 'STATIONS').fire('click', {});
+  R.stations = snap(m);
+  radioBtn(m).fire('click', {});
+  await settle();
+  R.off = snap(m);
+  radioBtn(m).fire('click', {});
+  pill(m, 'ALL').fire('click', {});
+  m.doc.emit('sda:satellite-selected', { noradId: 5 });
+  R.selected = { hidden5: m.sats[4].hidden };
+  m.doc.emit('sda:satellite-deselected', { noradId: 5 });
+  R.deselected = { hidden5: m.sats[4].hidden };
+  m.doc.emit('sda:catalog-loaded', {});
+  R.reloaded = snap(m);
+
+  var s = start(CFG.mixed);
+  s.k.ctx.isStatic = true;
+  stubFetch(s, { status: 200, body: { norad_ids: [12] } });
+  radioBtn(s).fire('click', {});
+  await settle();
+  R.isStatic = snap(s);
+
+  var f = start(CFG.mixed);
+  stubFetch(f, 'reject');
+  radioBtn(f).fire('click', {});
+  await settle(); await settle();
+  R.failed = snap(f);
+
+  var e = start(CFG.mixed);
+  stubFetch(e, { status: 200, body: { count: 0, norad_ids: [],
+    error: 'SatNOGS DB did not answer, so the transmitter list could not be read.' } });
+  radioBtn(e).fire('click', {});
+  await settle(); await settle();
+  R.empty = snap(e);
+  return R;
+})().then(function (R) { process.stdout.write(JSON.stringify(R)); },
+  function (err) { console.error(err && err.stack || err); process.exit(1); });
+"""
+
+
+@pytest.fixture(scope="module")
+def RADIO(tmp_path_factory):
+    prelude = HARNESS.split("var R = {};")[0]
+    script = "var CFG = " + json.dumps(_config()) + ";\n" + prelude + RADIO_SCENARIOS
+    path = tmp_path_factory.mktemp("categories-radio") / "radio.js"
+    path.write_text(script, encoding="utf-8")
+    proc = subprocess.run(
+        [NODE, str(path)], capture_output=True, text=True, timeout=120, check=False
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+ALL_IDS = list(range(1, 22))
+
+
+def test_radio_ids_reads_only_positive_numbers(RADIO):
+    assert RADIO["pure"]["ok"] == ["12", "14", "21"]
+    assert RADIO["pure"]["none"] is None and RADIO["pure"]["nul"] is None
+
+
+def test_radio_is_fetched_on_first_click_only_and_keeps_transmitting_satellites(RADIO):
+    before, on = RADIO["before"], RADIO["on"]
+    assert before["fetches"] == [] and before["pressed"] == "false" and before["count"] == ""
+    assert on["fetches"] == ["/api/radiosat"]
+    assert on["hidden"] == [i for i in ALL_IDS if i not in (12, 14, 21)]
+    assert on["pressed"] == "true" and on["active"] is True
+    assert on["count"] == "3"
+    assert "SatNOGS DB, CC BY-SA 4.0" in on["radioNote"]
+    assert on["note"] == "Showing 3 of 21 satellites with a live transmitter."
+    assert on["feed"].startswith("Filter: radio satellites")
+    assert on["refresh"] == 1
+
+
+def test_radio_narrows_a_pill_and_turns_off_without_a_new_request(RADIO):
+    assert RADIO["stations"]["hidden"] == [i for i in ALL_IDS if i != 12]
+    assert "Stations" in RADIO["stations"]["feed"]
+    off = RADIO["off"]
+    assert off["hidden"] == [i for i in ALL_IDS if i not in (12, 13)]
+    assert off["pressed"] == "false" and off["fetches"] == ["/api/radiosat"]
+
+
+def test_radio_keeps_the_selected_satellite_visible_and_survives_a_reload(RADIO):
+    assert RADIO["selected"]["hidden5"] is False
+    assert RADIO["deselected"]["hidden5"] is True
+    assert RADIO["reloaded"]["hidden"] == [i for i in ALL_IDS if i not in (12, 14, 21)]
+
+
+def test_radio_failures_say_why_and_hide_nothing(RADIO):
+    static = RADIO["isStatic"]
+    assert static["fetches"] == [] and static["hidden"] == []
+    assert static["radioNote"] == "The radio list needs the live server."
+    failed = RADIO["failed"]
+    assert failed["hidden"] == [] and failed["pressed"] == "false"
+    assert failed["radioNote"] == "Could not reach the server for the radio list."
+    empty = RADIO["empty"]
+    assert empty["radioNote"].startswith("SatNOGS DB did not answer")
+    # An empty list never turns the filter on: that would hide every dot.
+    assert empty["hidden"] == [] and empty["pressed"] == "false"

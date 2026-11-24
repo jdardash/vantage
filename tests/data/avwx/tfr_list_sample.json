@@ -1,0 +1,42 @@
+[
+ {
+  "notam_id": "6/9661",
+  "type": "VIP",
+  "facility": "ZID",
+  "state": "OH",
+  "description": "Cincinnati, OH, Tuesday, November 24, 2026 through Sunday, November 29, 2026 Local",
+  "creation_date": "11/24/2026"
+ },
+ {
+  "notam_id": "6/9639",
+  "type": "VIP",
+  "facility": "ZID",
+  "state": "OH",
+  "description": "FAIRBORN, OH, Wednesday, November 25, 2026 Local",
+  "creation_date": "11/24/2026"
+ },
+ {
+  "notam_id": "6/5945",
+  "type": "SECURITY",
+  "facility": "ZMA",
+  "state": "FL",
+  "description": "Key West, FL",
+  "creation_date": "09/28/2026"
+ },
+ {
+  "notam_id": "5/6914",
+  "type": "SECURITY",
+  "facility": "ZHU",
+  "state": "TX",
+  "description": "South Padre Island, TX, Tuesday, May 6, 2025 Local",
+  "creation_date": "05/06/2025"
+ },
+ {
+  "notam_id": "0/0367",
+  "type": "SECURITY",
+  "facility": "FDC",
+  "state": "USA",
+  "description": "  USA, Wednesday, January 15, 2020 UTC",
+  "creation_date": "01/02/2020"
+ }
+]

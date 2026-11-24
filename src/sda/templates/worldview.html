@@ -672,6 +672,9 @@
   <div id="ext-skyview"></div>
   <div id="ext-skyevents"></div>
 
+  <!-- Seeing, transparency, cloud layers, light pollution and a dark-sky finder (static/js/observing.js) -->
+  <div id="ext-observing"></div>
+
   <!-- Camera -->
   <div class="panel">
     <h3>Camera [7-0]</h3>
@@ -910,10 +913,18 @@
 
   <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
   <div id="ext-maptools"></div>
+  <!-- Import KML, KMZ, GeoJSON, shapefiles, CSV, GeoTIFF and GLB, with a data table (static/js/importer.js) -->
+  <div id="ext-importer"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
   <div id="ext-directions"></div>
+  <!-- Viewshed from any point, terrain and 3D tiles (static/js/viewshed.js) -->
+  <div id="ext-viewshed"></div>
+  <!-- Sunlight and shadows with a sun-at slider (static/js/sunshadow.js) -->
+  <div id="ext-sunshadow"></div>
+  <!-- My location: browser position and NMEA GPS, never sent to the server (static/js/mylocation.js) -->
+  <div id="ext-mylocation"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -955,6 +966,8 @@
   <div id="ext-summit"></div>
   <!-- Every summit on Earth: 12 million peaks from the Kirmse and de Ferranti prominence list, named from GeoNames, with summit conditions on click -->
   <div id="ext-peaks"></div>
+  <!-- Peaks in view: every summit seen from a point, line of sight on the terrain, horizon strip and photo labels (static/js/peakfinder.js) -->
+  <div id="ext-peakfinder"></div>
 
   <!-- Conjunction Analysis -->
   <div class="panel collapsed">
@@ -987,12 +1000,20 @@
 
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
+  <!-- Area search: Claude looks through Esri imagery tiles for what you name, owner only (static/js/areasearch.js) -->
+  <div id="ext-areasearch"></div>
   <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
   <div id="ext-maritime"></div>
+  <!-- Ship particulars, destination, ETA estimate, inferred port calls, port boards (vesselcard.js) -->
+  <div id="ext-vesselcard"></div>
   <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
   <div id="ext-intel"></div>
   <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
   <div id="ext-aviation"></div>
+  <!-- Aviation weather and airspace: METAR, SIGMET, AIRMET, TFR, lightning, NAT tracks, FIRs (avwx.js) -->
+  <div id="ext-avwx"></div>
+  <!-- Aircraft filter and every aircraft on the globe, with the card's air data, serial, age, country and photo (aircraftcard.js) -->
+  <div id="ext-aircraftcard"></div>
   <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
   <div id="ext-infra"></div>
   <!-- Orbit visuals: colour by type, owner, orbit class, age, size, decade or sunlight; watchlist; visible tonight; planes, debris clouds, history, shadow, footprints (orbitviz.js) -->
@@ -1027,6 +1048,8 @@
   <div id="ext-flightsim"></div>
   <!-- Wikipedia articles, Commons photos and I'm Feeling Lucky (knowledge.js) -->
   <div id="ext-knowledge"></div>
+  <!-- Open land parcels and zoning where governments publish them (cadastre.js) -->
+  <div id="ext-cadastre"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1271,6 +1294,7 @@
 <script src="static/js/layers.js"></script>
 <script src="static/js/passpanel.js"></script>
 <script src="static/js/agentpanel.js"></script>
+<script src="static/js/areasearch.js"></script>
 <script src="static/js/isscam.js"></script>
 <script src="static/js/categories.js"></script>
 <script src="static/js/conjactions.js"></script>
@@ -1289,9 +1313,12 @@
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
+<script src="static/js/peakfinder.js"></script>
 <script src="static/js/maritime.js"></script>
+<script src="static/js/vesselcard.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
+<script src="static/js/aircraftcard.js"></script>
 <script src="static/js/infra.js"></script>
 <script src="static/js/orbitviz.js"></script>
 <script src="static/js/passnotify.js"></script>
@@ -1317,11 +1344,19 @@
 <script src="static/js/flightsim.js"></script>
 <script src="static/js/mapsoverlays.js"></script>
 <script src="static/js/knowledge.js"></script>
+<script src="static/js/cadastre.js"></script>
 <script src="static/js/streetlevel.js"></script>
 <script src="static/js/conjheat.js"></script>
 <script src="static/js/datalayers.js"></script>
+<script src="static/js/backcountry.js"></script>
 <script src="static/js/relmotion.js"></script>
+<script src="static/js/viewshed.js"></script>
 <script src="static/js/camview.js"></script>
+<script src="static/js/importer.js"></script>
+<script src="static/js/avwx.js"></script>
+<script src="static/js/observing.js"></script>
+<script src="static/js/sunshadow.js"></script>
+<script src="static/js/mylocation.js"></script>
 
 <script>
 // ============================================================
@@ -1685,6 +1720,7 @@ var EXTENSIONS = [
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
+  { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
   { global: 'SDAIntel', mount: 'ext-intel' },
   { global: 'SDAAviation', mount: 'ext-aviation' },
@@ -1718,7 +1754,17 @@ var EXTENSIONS = [
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
   { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAViewshed', mount: 'ext-viewshed' },
+  { global: 'SDASunShadow', mount: 'ext-sunshadow' },
+  { global: 'SDAMyLocation', mount: 'ext-mylocation' },
   { global: 'SDALandClassify', mount: 'ext-landclassify' },
+  { global: 'SDAImporter', mount: 'ext-importer' },
+  { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
+  { global: 'SDACadastre', mount: 'ext-cadastre' },
+  { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
+  { global: 'SDAAvWx', mount: 'ext-avwx' },
+  { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' },
+  { global: 'SDAObserving', mount: 'ext-observing' },
   { global: 'SDASkyEvents', mount: 'ext-skyevents' }
 ];
 
@@ -2903,66 +2949,18 @@ function renderVisibleOrbits() {
 }
 
 // ===== FLIGHT LAYER (CIVILIAN) =====
+// Every aircraft OpenSky reports, uncapped; static/js/aircraftcard.js draws them
+// as one point collection with a filter bar and level-of-detail labels.
 async function loadFlights() {
   if (!layerState.flights) return;
   try {
     var resp = await fetch(API + '/api/flights');
     if (!resp.ok) return;
     var data = await resp.json();
-    var flights = data.flights || [];
-    $('count-air').textContent = flights.length;
-    $('stat-air').textContent = 'AIR: ' + flights.length;
-
-    var currentIds = new Set();
-    for (var i = 0; i < flights.length; i++) {
-      var f = flights[i];
-      if (!f.lon || !f.lat) continue;
-      currentIds.add(f.icao24);
-      var id = 'flight-' + f.icao24;
-      var alt = (f.alt_m || 10000);
-      var ptColor = Cesium.Color.fromCssColorString('#44aaff');
-
-      if (flightEntities[id]) {
-        flightEntities[id].position = Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt);
-      } else {
-        var showLabel = detectionLevel === 'full' || (detectionLevel === 'sparse' && i % 10 === 0);
-        flightEntities[id] = viewer.entities.add({
-          id: id, name: (f.callsign || f.icao24).trim(),
-          position: Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt),
-          point: {
-            pixelSize: detectionMode ? 5 : 3,
-            color: ptColor,
-            outlineColor: detectionMode ? Cesium.Color.WHITE.withAlpha(0.3) : Cesium.Color.TRANSPARENT,
-            outlineWidth: detectionMode ? 2 : 0,
-          },
-          label: {
-            text: detectionMode
-              ? ((f.callsign || f.icao24).trim() + '\n' + f.icao24)
-              : (f.callsign || '').trim(),
-            font: '9px JetBrains Mono',
-            fillColor: ptColor,
-            outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            pixelOffset: new Cesium.Cartesian2(8, -5),
-            scaleByDistance: new Cesium.NearFarScalar(5e4, 1, 2e6, 0),
-            translucencyByDistance: new Cesium.NearFarScalar(1e5, 1, 5e6, 0),
-            showBackground: detectionMode,
-            backgroundColor: Cesium.Color.BLACK.withAlpha(0.5),
-            show: detectionMode ? showLabel : true,
-          },
-          properties: {
-            type: 'aircraft', icao24: f.icao24,
-            origin_country: f.origin_country, velocity: f.velocity, heading: f.heading,
-          }
-        });
-      }
-    }
-    for (var fid in flightEntities) {
-      if (!currentIds.has(fid.replace('flight-', ''))) {
-        viewer.entities.remove(flightEntities[fid]);
-        delete flightEntities[fid];
-      }
-    }
+    var n = data.count || 0;
+    $('count-air').textContent = n;
+    $('stat-air').textContent = 'AIR: ' + n;
+    if (window.SDAAircraftCard) SDAAircraftCard.setFlights(data);
   } catch (e) { /* silent */ }
 }
 
@@ -3535,6 +3533,7 @@ function refreshEntityVisuals() {
     var fe = flightEntities[fid];
     if (fe.point) { fe.point.pixelSize = detectionMode ? 5 : 3; }
   }
+  if (window.SDAAircraftCard) SDAAircraftCard.refreshStyle();
   for (var mid in milEntities) {
     var me = milEntities[mid];
     if (me.point) {
@@ -4117,6 +4116,7 @@ function toggleLayer(layer, enabled) {
   }
   if (layer === 'flights') {
     for (id in flightEntities) { flightEntities[id].show = enabled; }
+    if (window.SDAAircraftCard) SDAAircraftCard.setVisible(enabled);
     if (enabled) { loadFlights(); addIntelItem('Aircraft layer enabled'); }
   }
   if (layer === 'military') {
@@ -5181,7 +5181,7 @@ function openConjunctionDetail(eventData) {
     { label: 'RISK', value: eventData.risk, color: riskColor },
     { label: 'MISS DIST', value: eventData.miss_distance_km.toFixed(3) + ' km', color: 'var(--hud-color)' },
     { label: 'REL VEL', value: eventData.relative_velocity_km_s.toFixed(2) + ' km/s', color: 'var(--hud-color)' },
-    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : 'N/A', color: riskColor },
+    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : (eventData.co_orbiting ? 'N/A (' + eventData.co_orbiting + ')' : 'N/A'), color: riskColor },
     { label: 'PRIMARY', value: eventData.primary_name || String(eventData.primary), color: '#00d4ff' },
     { label: 'SECONDARY', value: eventData.secondary_name || String(eventData.secondary), color: '#00d4ff' },
   ];
@@ -5200,6 +5200,14 @@ function openConjunctionDetail(eventData) {
     box.appendChild(lbl);
     box.appendChild(val);
     stats.appendChild(box);
+  }
+  if (eventData.pc_note) {
+    // Docked or co-orbiting: say why there is no Pc rather than show a 0.
+    var note = document.createElement('div');
+    note.className = 'cd-pc-note';
+    note.style.cssText = 'grid-column:1/-1;font-size:10px;color:var(--hud-dim);padding:4px 2px;';
+    note.textContent = eventData.pc_note;
+    stats.appendChild(note);
   }
   // The event on screen is the open one from here on, charts or no charts:
   // a module acting on getConjunction() must never be handed the pair that
@@ -5316,6 +5324,13 @@ async function renderPcEvolutionChart(eventData) {
   var token = ++pcTrendToken;
   var history = Array.isArray(eventData.pc_history) ? eventData.pc_history.slice() : [];
 
+  if (eventData.co_orbiting) {
+    // Docked or co-orbiting: a 2D Pc does not apply at any lead time, so a trend
+    // of zeros would only mislead.
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(eventData.co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     if (IS_STATIC) {
       showPcTrendMessage('NO Pc HISTORY AVAILABLE. The static demo has no server to ' +
@@ -5328,11 +5343,17 @@ async function renderPcEvolutionChart(eventData) {
   }
 
   var returned = history.length;
+  var coOrbit = history.filter(function(h) { return h && h.co_orbiting; });
   // The trend is plotted on a log Pc axis, so a zero or non-finite Pc has
   // nowhere to go. Say which of the two happened instead of drawing nothing.
   history = history.filter(function(h) {
-    return h && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
+    return h && h.pc != null && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
   });
+  if (!history.length && coOrbit.length) {
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(coOrbit[0].co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     showPcTrendMessage(returned
       ? 'Pc IS ZERO AT EVERY LEAD TIME FOR THIS PAIR (' + returned + ' SAMPLES). ' +

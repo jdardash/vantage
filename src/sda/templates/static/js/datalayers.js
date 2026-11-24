@@ -5,6 +5,10 @@
 // how it changed since 1984, flood history, US flood zones, floods of the last
 // two days, land surface temperature, urban heat islands, hillshade, elevation,
 // and US census tracts, counties, ZIP codes and congressional districts.
+// Trails and topo maps (Waymarked Trails, OpenTopoMap, swisstopo, IGN, USGS)
+// and the backcountry layers (PAD-US public land, MVUM, Forest Service roads,
+// wilderness, PLSS, fire perimeters now and since records began, avalanche
+// danger) were added by task B10.
 // Every source was confirmed live and keyless on 2026-11-23: NASA GIBS (WMTS),
 // the JRC Global Surface Water and Hansen Global Forest Change tile buckets on
 // Google Cloud Storage, Esri's World Hillshade tiles and Impact Observatory land
@@ -32,6 +36,14 @@
 //   SDADataLayers.find(query) -> [{id, name, group, date, region, on}]
 //   SDADataLayers.active() -> [{id, name, date, opacity}]
 // omnisearch.js lists matching layers as LAYER hits; picking one switches it on.
+//
+// Entry options beyond a tile template:
+//   "bounds": [w, s, e, n]  a national map: tiles only inside the box, and the
+//                           row is listed only while the view overlaps it
+//   "query": {..., "distance": m}  ArcGIS point query with a buffer, for lines
+//   "read": "api", "api": "/api/..."  the server's {text} for the clicked point
+//   "kind": "vector"        drawn by a registered driver (static/js/backcountry.js
+//                           calls SDADataLayers.registerKind('vector', driver))
 //
 // The choice is kept in localStorage under 'sda.datalayers.v1'.
 //
@@ -450,6 +462,290 @@
       "about": "Height above sea level on a 30 m grid between 60 N and 56 S."
     },
     {
+      "id": "trails_hiking",
+      "name": "Hiking trails (Waymarked Trails)",
+      "group": "Trails and topo maps",
+      "region": "World",
+      "tags": ["trails", "hiking", "walking", "footpaths", "long distance", "routes", "waymarked", "backcountry", "outdoors", "gaia", "peakvisor"],
+      "kind": "xyz",
+      "url": "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png",
+      "maxLevel": 18,
+      "legendType": "classes",
+      "legend": [["#b20303", "International route"], ["#152eec", "National route"], ["#ffa304", "Regional route"], ["#7d31c6", "Local route"]],
+      "read": "api",
+      "api": "/api/backcountry/trails?kind=hiking",
+      "credit": "Waymarked Trails (Sarah Hoffmann), map data OpenStreetMap contributors (ODbL), tiles CC BY-SA 3.0",
+      "date": "updated daily from OpenStreetMap",
+      "about": "Every signed hiking route in OpenStreetMap, coloured by network. Click a line for the route names."
+    },
+    {
+      "id": "trails_cycling",
+      "name": "Cycling routes (Waymarked Trails)",
+      "group": "Trails and topo maps",
+      "region": "World",
+      "tags": ["trails", "cycling", "bike", "bicycle", "routes", "eurovelo", "waymarked", "outdoors"],
+      "kind": "xyz",
+      "url": "https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png",
+      "maxLevel": 18,
+      "legendType": "classes",
+      "legend": [["#b20303", "International route"], ["#152eec", "National route"], ["#ffa304", "Regional route"], ["#7d31c6", "Local route"]],
+      "read": "api",
+      "api": "/api/backcountry/trails?kind=cycling",
+      "credit": "Waymarked Trails (Sarah Hoffmann), map data OpenStreetMap contributors (ODbL), tiles CC BY-SA 3.0",
+      "date": "updated daily from OpenStreetMap",
+      "about": "Signed cycle routes from EuroVelo down to local loops."
+    },
+    {
+      "id": "trails_mtb",
+      "name": "Mountain bike trails (Waymarked Trails)",
+      "group": "Trails and topo maps",
+      "region": "World",
+      "tags": ["trails", "mountain bike", "mtb", "singletrack", "bike", "routes", "waymarked", "outdoors", "trailforks"],
+      "kind": "xyz",
+      "url": "https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png",
+      "maxLevel": 18,
+      "legendType": "classes",
+      "legend": [["#b20303", "International route"], ["#152eec", "National route"], ["#ffa304", "Regional route"], ["#7d31c6", "Local route"]],
+      "read": "api",
+      "api": "/api/backcountry/trails?kind=mtb",
+      "credit": "Waymarked Trails (Sarah Hoffmann), map data OpenStreetMap contributors (ODbL), tiles CC BY-SA 3.0",
+      "date": "updated daily from OpenStreetMap",
+      "about": "Signed mountain bike routes."
+    },
+    {
+      "id": "ski_slopes",
+      "name": "Ski pistes and winter routes",
+      "group": "Trails and topo maps",
+      "region": "World",
+      "tags": ["ski", "skiing", "pistes", "slopes", "winter", "snow", "nordic", "cross country", "snowshoe", "waymarked", "fatmap"],
+      "kind": "xyz",
+      "url": "https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png",
+      "maxLevel": 18,
+      "legendType": "classes",
+      "legend": [["#007029", "Novice piste"], ["#152eec", "Easy piste"], ["#b20303", "Intermediate piste"], ["#000000", "Advanced, expert or extreme piste"], ["#ffa304", "Freeride route"], ["#db00db", "Nordic (cross-country) trail"], ["#00dbdb", "Winter hiking or snowshoe route"], ["#8400aa", "Sled or sleigh run"]],
+      "read": "api",
+      "api": "/api/backcountry/trails?kind=slopes",
+      "credit": "Waymarked Trails (Sarah Hoffmann), map data OpenStreetMap contributors (ODbL), tiles CC BY-SA 3.0",
+      "date": "updated daily from OpenStreetMap",
+      "about": "Downhill pistes, nordic loops and winter routes: the winter map."
+    },
+    {
+      "id": "topo_opentopomap",
+      "name": "OpenTopoMap",
+      "group": "Trails and topo maps",
+      "region": "World",
+      "tags": ["topo", "topographic", "contours", "contour lines", "map", "relief", "hiking map", "opentopomap", "outdoors"],
+      "kind": "xyz",
+      "url": "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+      "maxLevel": 17,
+      "legendType": "classes",
+      "legend": [["#b28f64", "Contour line"], ["#a6d18f", "Forest"], ["#9ccbf2", "Water"], ["#e3343f", "Main road"], ["#000000", "Path or track"]],
+      "credit": "OpenTopoMap (CC BY-SA 3.0), map data OpenStreetMap contributors (ODbL), SRTM elevation",
+      "date": "rendered from OpenStreetMap",
+      "about": "A topographic map of the world with contours and hill shading. A volunteer server: light use only."
+    },
+    {
+      "id": "topo_swisstopo",
+      "name": "Swiss national map (swisstopo)",
+      "group": "Trails and topo maps",
+      "region": "Switzerland",
+      "tags": ["topo", "topographic", "national map", "swisstopo", "switzerland", "swiss", "landeskarte", "alps", "contours"],
+      "kind": "xyz",
+      "url": "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg",
+      "maxLevel": 18,
+      "bounds": [5.9, 45.8, 10.5, 47.85],
+      "legendType": "classes",
+      "legend": [["#c98d4a", "Contour line"], ["#9fcf8b", "Forest"], ["#7fbfe6", "Water"], ["#e0503c", "Main road"], ["#000000", "Path"]],
+      "credit": "Federal Office of Topography swisstopo, national map (free geodata, OGD terms)",
+      "date": "current edition",
+      "about": "Switzerland's national map series, the 1:25,000 sheets at the closest zoom."
+    },
+    {
+      "id": "topo_ign_france",
+      "name": "IGN Plan v2, France",
+      "group": "Trails and topo maps",
+      "region": "France",
+      "tags": ["topo", "topographic", "national map", "ign", "france", "french", "geoportail", "plan ign", "pyrenees", "alps"],
+      "kind": "xyz",
+      "url": "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png",
+      "maxLevel": 18,
+      "bounds": [-5.3, 41.3, 9.7, 51.15],
+      "legendType": "classes",
+      "legend": [["#f5e7c8", "Built-up area"], ["#cfe5b7", "Forest"], ["#a7d2f0", "Water"], ["#f2a35e", "Main road"], ["#8a8a8a", "Path"]],
+      "credit": "IGN France, Geoplateforme, Plan IGN v2 (Etalab Open Licence 2.0)",
+      "date": "current",
+      "about": "France's national reference map from IGN, metropolitan France and Corsica."
+    },
+    {
+      "id": "topo_usgs",
+      "name": "USGS Topo, US",
+      "group": "Trails and topo maps",
+      "region": "United States",
+      "tags": ["topo", "topographic", "national map", "usgs", "quad", "contours", "united states", "us"],
+      "kind": "xyz",
+      "url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
+      "maxLevel": 16,
+      "bounds": [-179.5, 18.5, -66.5, 71.5],
+      "legendType": "classes",
+      "legend": [["#c8a27a", "Contour line"], ["#cde6c0", "Forest or woodland"], ["#a6cee8", "Water"], ["#e05a47", "Main road"], ["#6e6e6e", "Trail or minor road"]],
+      "credit": "USGS The National Map, US Topo (public domain)",
+      "date": "current",
+      "about": "The USGS national topographic map with contours, trails and place names."
+    },
+    {
+      "id": "public_land_us",
+      "name": "Public land, US (PAD-US)",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["public land", "land ownership", "private land", "blm", "forest service", "national forest", "national park", "state land", "wilderness", "padus", "who owns", "hunting", "camping", "gaia"],
+      "kind": "vector",
+      "api": "/api/backcountry/land",
+      "box": true,
+      "legendType": "classes",
+      "legend": [["#3c9a46", "US Forest Service"], ["#f0c43c", "Bureau of Land Management"], ["#9b6fd0", "National Park Service"], ["#2f8fcf", "US Fish and Wildlife Service"], ["#d0743c", "Other federal (military, reclamation, Corps of Engineers)"], ["#46c1c4", "State land, parks and wildlife areas"], ["#a0c96a", "City, county and regional land"], ["#b0856a", "American Indian lands"], ["#d77fa1", "Private conservation and easements"], ["#9e9e9e", "Joint or unknown manager"]],
+      "read": "vector",
+      "credit": "USGS Gap Analysis Project, PAD-US 4.1 (public domain)",
+      "date": "PAD-US 4.1",
+      "about": "Who owns and manages the land: federal, state, local, tribal and conservation land. Unshaded ground is private or unmapped. Click an area for its manager and designation."
+    },
+    {
+      "id": "mvum_roads",
+      "name": "Motor vehicle use roads (MVUM), US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["mvum", "motor vehicle use map", "forest roads", "4x4", "off road", "ohv", "overland", "national forest", "roads", "dispersed camping"],
+      "kind": "xyz",
+      "url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer/export?bbox={westProjected},{southProjected},{eastProjected},{northProjected}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:1&f=image",
+      "maxLevel": 18,
+      "minLevel": 10,
+      "legendType": "classes",
+      "legend": [["#000000", "Open to all vehicles, yearlong"], ["#808080", "Highway legal vehicles only, or special designation"], ["#cccccc", "Seasonal (grey halo)"]],
+      "read": "query",
+      "query": {"url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer/1/query", "fields": ["name", "id", "mvum_symbol_name", "passengervehicle_datesopen"], "format": "{name} (road {id}): {mvum_symbol_name}, open {passengervehicle_datesopen}", "none": "No MVUM road within 60 m", "distance": 60},
+      "credit": "USDA Forest Service, Motor Vehicle Use Maps (EDW, public domain)",
+      "date": "current",
+      "about": "National Forest roads and who may drive them, with seasonal dates. The legal map for driving on Forest Service land."
+    },
+    {
+      "id": "mvum_trails",
+      "name": "Motor vehicle use trails (MVUM), US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["mvum", "motor vehicle use map", "ohv", "atv", "utv", "motorcycle", "dirt bike", "trails", "national forest", "off road"],
+      "kind": "xyz",
+      "url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer/export?bbox={westProjected},{southProjected},{eastProjected},{northProjected}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:2&f=image",
+      "maxLevel": 18,
+      "minLevel": 10,
+      "legendType": "classes",
+      "legend": [["#000000", "Open to vehicles 50 in or less, or motorcycles, yearlong"], ["#808080", "Special designation"], ["#cccccc", "Seasonal (grey halo)"]],
+      "read": "query",
+      "query": {"url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer/2/query", "fields": ["name", "id", "mvum_symbol_name"], "format": "{name} (trail {id}): {mvum_symbol_name}", "none": "No MVUM trail within 60 m", "distance": 60},
+      "credit": "USDA Forest Service, Motor Vehicle Use Maps (EDW, public domain)",
+      "date": "current",
+      "about": "National Forest trails open to ATVs, side by sides and motorcycles."
+    },
+    {
+      "id": "usfs_roads",
+      "name": "Forest Service roads, US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["forest roads", "forest service", "usfs", "gravel roads", "dirt roads", "national forest", "roads", "access"],
+      "kind": "xyz",
+      "url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/export?bbox={westProjected},{southProjected},{eastProjected},{northProjected}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:0,1&f=image",
+      "maxLevel": 18,
+      "minLevel": 10,
+      "legendType": "classes",
+      "legend": [["#343434", "Paved, gravel or dirt road for passenger cars"], ["#f2f2f2", "Not maintained for passenger cars"]],
+      "read": "query",
+      "query": {"url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/0/query", "fields": ["name", "id", "surface_type", "oper_maint_level"], "format": "{name} (FS road {id}), {surface_type}, {oper_maint_level}", "none": "No Forest Service road within 60 m", "distance": 60},
+      "credit": "USDA Forest Service, National Forest System Roads (EDW, public domain)",
+      "date": "current",
+      "about": "Every National Forest System road with its surface and maintenance level."
+    },
+    {
+      "id": "wilderness_us",
+      "name": "Wilderness areas, US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["wilderness", "wilderness areas", "protected", "no bikes", "no motors", "backcountry", "national wilderness"],
+      "kind": "xyz",
+      "url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_Wilderness_01/MapServer/export?bbox={westProjected},{southProjected},{eastProjected},{northProjected}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:0&f=image",
+      "maxLevel": 18,
+      "minLevel": 5,
+      "legendType": "classes",
+      "legend": [["#ffbebe", "Designated wilderness"]],
+      "read": "query",
+      "query": {"url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_Wilderness_01/MapServer/0/query", "fields": ["wildernessname", "gis_acres"], "format": "{wildernessname}, {gis_acres} acres", "none": "Outside every designated wilderness"},
+      "credit": "USDA Forest Service, National Wilderness Areas (EDW, public domain)",
+      "date": "current",
+      "about": "The National Wilderness Preservation System on every agency's land: no motors, no bicycles."
+    },
+    {
+      "id": "plss_us",
+      "name": "Township and section grid (PLSS), US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["plss", "township", "range", "section", "survey", "cadastral", "public land survey", "blm", "land grid"],
+      "kind": "xyz",
+      "url": "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/export?bbox={westProjected},{southProjected},{eastProjected},{northProjected}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:1,2&f=image",
+      "maxLevel": 18,
+      "minLevel": 11,
+      "legendType": "classes",
+      "legend": [["#ff0000", "Township boundary"], ["#ff7f7f", "Section boundary"]],
+      "read": "query",
+      "query": {"url": "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/2/query", "fields": ["FRSTDIVTXT", "FRSTDIVLAB", "PLSSID"], "format": "{FRSTDIVTXT} {FRSTDIVLAB}, township {PLSSID}", "none": "Outside the PLSS survey (the original states and Texas)"},
+      "credit": "Bureau of Land Management, PLSS CadNSDI (public domain)",
+      "date": "current",
+      "about": "The Public Land Survey System grid of townships and one-square-mile sections."
+    },
+    {
+      "id": "fires_current_us",
+      "name": "Wildfire perimeters now, US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["fire", "wildfire", "fires", "perimeter", "burning", "now", "current", "nifc", "smoke", "closure"],
+      "kind": "vector",
+      "api": "/api/backcountry/fires/current",
+      "legendType": "classes",
+      "legend": [["#ff3b00", "Fire perimeter this season"]],
+      "read": "vector",
+      "credit": "NIFC WFIGS interagency fire perimeters, current year (public domain)",
+      "date": "every 15 minutes",
+      "about": "The mapped edge of every wildfire and prescribed fire reported this season, with containment."
+    },
+    {
+      "id": "fire_history_us",
+      "name": "Fire history, US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["fire", "wildfire", "fire history", "burn scar", "burned", "historical fires", "perimeters", "nifc", "gaia"],
+      "kind": "vector",
+      "api": "/api/backcountry/fires/history",
+      "box": true,
+      "years": true,
+      "legendType": "classes",
+      "legend": [["#ff2a1a", "this year or last"], ["#ff7a1a", "2 to 5 years ago"], ["#ffc21a", "6 to 10 years ago"], ["#b5651d", "11 to 20 years ago"], ["#6d4c41", "more than 20 years ago"]],
+      "read": "vector",
+      "credit": "NIFC Interagency Fire Perimeter History, all years (public domain)",
+      "date": "all years on record",
+      "about": "Where fires have burned, coloured by how long ago. Old burns mean dead trees, open views and fresh growth."
+    },
+    {
+      "id": "avalanche_us",
+      "name": "Avalanche danger, US",
+      "group": "Backcountry",
+      "region": "United States",
+      "tags": ["avalanche", "avalanche danger", "avalanche forecast", "snow", "ski touring", "backcountry skiing", "winter", "danger"],
+      "kind": "vector",
+      "api": "/api/backcountry/avalanche",
+      "legendType": "classes",
+      "legend": [["#50b848", "1 Low"], ["#fff200", "2 Moderate"], ["#f7941e", "3 Considerable"], ["#ed1c24", "4 High"], ["#231f20", "5 Extreme"], ["#8c8c8c", "No rating (off season or not issued)"]],
+      "read": "vector",
+      "credit": "avalanche.org (American Avalanche Association) and the US avalanche centres",
+      "date": "today's forecasts",
+      "about": "Every US avalanche forecast zone coloured by today's danger. Click a zone for the travel advice and the link to its centre's forecast."
+    },
+    {
       "id": "census_tracts",
       "name": "Census tracts, US",
       "group": "US boundaries",
@@ -524,7 +820,10 @@
   ];
   /* CATALOG-JSON-END */
 
-  var GROUPS = ['People', 'Land and forest', 'Water and flood', 'Heat', 'Terrain', 'US boundaries'];
+  var GROUPS = ['People', 'Land and forest', 'Water and flood', 'Heat', 'Terrain',
+    'Trails and topo maps', 'Backcountry', 'US boundaries'];
+  var REGION_BADGE = { 'United States': 'US', 'Switzerland': 'CH', 'France': 'FR' };
+  var DRIVERS = {};
   var BY_ID = {};
   CATALOG.forEach(function (e) { BY_ID[e.id] = e; });
 
@@ -664,9 +963,37 @@
   function errText(err) { return String((err && err.message) || err || 'no answer'); }
 
   function queryUrl(e, lat, lon) {
+    var near = isNum(e.query.distance) ? '&distance=' + e.query.distance + '&units=esriSRUnit_Meter' : '';
     return e.query.url + '?geometry=' + lon.toFixed(6) + ',' + lat.toFixed(6) +
-      '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects' +
+      '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects' + near +
       '&outFields=' + e.query.fields.join(',') + '&returnGeometry=false&f=json';
+  }
+
+  // -- coverage boxes (national maps) ---------------------------------------
+
+  // The view as {w, s, e, n} in degrees, or null when the camera sees no ground.
+  function viewBox() {
+    var cam = m.viewer && m.viewer.camera;
+    if (!cam || typeof cam.computeViewRectangle !== 'function') return null;
+    var r = null;
+    try {
+      var g = m.viewer.scene && m.viewer.scene.globe;
+      r = cam.computeViewRectangle(g ? g.ellipsoid : undefined);
+    } catch (err) { r = null; }
+    if (!r || !isNum(r.west)) return null;
+    var d = 180 / Math.PI;
+    return { w: r.west * d, s: r.south * d, e: r.east * d, n: r.north * d };
+  }
+
+  // True when the entry has no box, or its box overlaps the view (null: the
+  // whole globe, which overlaps everything). A view across the antimeridian
+  // (e < w) is taken as two halves.
+  function inCoverage(e, view) {
+    if (!e || !Array.isArray(e.bounds) || !view) return true;
+    var b = e.bounds;
+    if (view.n < b[1] || view.s > b[3]) return false;
+    var spans = view.e >= view.w ? [[view.w, view.e]] : [[view.w, 180], [-180, view.e]];
+    return spans.some(function (x) { return x[1] >= b[0] && x[0] <= b[2]; });
   }
 
   function formatFeature(e, attrs) {
@@ -740,11 +1067,11 @@
 
   function makeLayer(e, opacity) {
     var C = global.Cesium;
-    var provider = new C.UrlTemplateImageryProvider({
-      url: template(e),
-      maximumLevel: e.maxLevel,
-      credit: new C.Credit(e.credit)
-    });
+    var popts = { url: template(e), maximumLevel: e.maxLevel, credit: new C.Credit(e.credit) };
+    if (Array.isArray(e.bounds) && C.Rectangle && typeof C.Rectangle.fromDegrees === 'function') {
+      popts.rectangle = C.Rectangle.fromDegrees(e.bounds[0], e.bounds[1], e.bounds[2], e.bounds[3]);
+    }
+    var provider = new C.UrlTemplateImageryProvider(popts);
     if (provider.errorEvent && typeof provider.errorEvent.addEventListener === 'function') {
       provider.errorEvent.addEventListener(function (err) { onTileError(e, err); });
     }
@@ -800,11 +1127,22 @@
     if (!e) return false;
     var want = on !== false && on !== 0 && on !== 'off';
     var coll = m.viewer && m.viewer.imageryLayers;
+    var drv = e.kind === 'vector' ? DRIVERS.vector : null;
+    if (e.kind === 'vector' && !drv) return false;
     if (want) {
       var a = opacity === undefined || opacity === null
         ? (own(m.opacity, id) ? m.opacity[id] : DEFAULT_OPACITY) : clampOpacity(opacity);
       m.opacity[id] = a;
-      if (!m.layers[id]) {
+      if (drv) {
+        if (!m.layers[id]) {
+          if (!m.viewer) return false;
+          m.layers[id] = drv.add(e, a, m.ctx, render);
+          if (!m.layers[id]) return false;
+          note('Data layer on: ' + e.name + ' (' + e.credit.split(',')[0] + ')');
+        } else {
+          drv.setAlpha(m.layers[id], a);
+        }
+      } else if (!m.layers[id]) {
         if (!coll || !global.Cesium) return false;
         m.layers[id] = makeLayer(e, a);
         // On top of the stack: above the basemap and the label overlays.
@@ -817,7 +1155,8 @@
         m.layers[id].alpha = a;
       }
     } else if (m.layers[id]) {
-      if (coll && coll.contains(m.layers[id])) coll.remove(m.layers[id], true);
+      if (drv) drv.remove(m.layers[id]);
+      else if (coll && coll.contains(m.layers[id])) coll.remove(m.layers[id], true);
       delete m.layers[id];
       delete m.notes[id];
     }
@@ -831,7 +1170,8 @@
   function setOpacity(id, value) {
     if (!entry(id) || !m.layers[id]) return false;
     m.opacity[id] = clampOpacity(value);
-    m.layers[id].alpha = m.opacity[id];
+    if (BY_ID[id].kind === 'vector' && DRIVERS.vector) DRIVERS.vector.setAlpha(m.layers[id], m.opacity[id]);
+    else m.layers[id].alpha = m.opacity[id];
     save();
     requestRender();
     return true;
@@ -871,6 +1211,23 @@
   // -- the click card -----------------------------------------------------
 
   function readOne(e, lat, lon) {
+    if (e.read === 'vector' && DRIVERS.vector && m.layers[e.id]) {
+      return Promise.resolve().then(function () {
+        return DRIVERS.vector.read(m.layers[e.id], lat, lon);
+      }).catch(function (err) { return 'could not read the layer (' + errText(err) + ')'; });
+    }
+    if (e.read === 'api' && e.api) {
+      if (typeof global.fetch !== 'function') return Promise.resolve(null);
+      var base = m.ctx && typeof m.ctx.api === 'string' ? m.ctx.api : '';
+      var url = base + e.api + (e.api.indexOf('?') >= 0 ? '&' : '?') +
+        'lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5);
+      return global.fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        return j && j.text ? String(j.text) : 'the server sent no answer';
+      }).catch(function (err) { return 'the server did not answer (' + errText(err) + ')'; });
+    }
     if (e.read === 'query' && e.query) {
       if (typeof global.fetch !== 'function') return Promise.resolve(null);
       return global.fetch(queryUrl(e, lat, lon)).then(function (r) {
@@ -1060,6 +1417,9 @@
     });
     box.appendChild(legend);
     box.appendChild(el('div', 'dl-about', e.about + (zoomNote(e) ? ' ' + zoomNote(e) : '')));
+    if (e.kind === 'vector' && DRIVERS.vector && m.layers[e.id] && DRIVERS.vector.detail) {
+      DRIVERS.vector.detail(m.layers[e.id], box, el);
+    }
     if (m.notes[e.id]) box.appendChild(el('div', 'dl-note', m.notes[e.id]));
     box.appendChild(el('div', 'dl-credit', 'Source: ' + e.credit + ', ' + dateOf(e) + '.'));
     return box;
@@ -1076,7 +1436,7 @@
     box.addEventListener('change', function () { setLayer(e.id, !!box.checked); });
     row.appendChild(box);
     row.appendChild(el('span', 'dl-name', e.name));
-    if (e.region !== 'World') row.appendChild(el('span', 'dl-badge', 'US'));
+    if (e.region !== 'World') row.appendChild(el('span', 'dl-badge', REGION_BADGE[e.region] || e.region));
     row.appendChild(el('span', 'dl-date', dateOf(e)));
     wrap.appendChild(row);
     if (m.layers[e.id]) wrap.appendChild(detailFor(e));
@@ -1090,7 +1450,18 @@
     ui.count.textContent = on ? on + ' on' : CATALOG.length + ' free layers';
     ui.clearBtn.style.display = on ? '' : 'none';
     ui.list.replaceChildren();
-    var shown = m.filter ? search(m.filter) : CATALOG.map(function (e) { return e.id; });
+    var view = viewBox();
+    m.coverKey = coverKey(view);
+    var away = [];
+    var shown = m.filter ? search(m.filter) : CATALOG.filter(function (e) {
+      if (m.layers[e.id] || inCoverage(e, view)) return true;
+      away.push(e.region);
+      return false;
+    }).map(function (e) { return e.id; });
+    if (away.length) {
+      ui.list.appendChild(el('div', 'dl-none', 'National maps for ' + away.join(', ') +
+        ' appear when the view is over them (or search for them).'));
+    }
     if (!shown.length) {
       ui.list.appendChild(el('div', 'dl-none', 'No layer matches "' + m.filter + '".'));
       return;
@@ -1101,6 +1472,16 @@
       ui.list.appendChild(el('div', 'dl-group-head', g));
       inGroup.forEach(function (e) { ui.list.appendChild(rowFor(e)); });
     });
+  }
+
+  // Which bounded entries the view overlaps: the panel redraws only when it changes.
+  function coverKey(view) {
+    return CATALOG.filter(function (e) { return Array.isArray(e.bounds) && inCoverage(e, view); })
+      .map(function (e) { return e.id; }).join(',');
+  }
+
+  function onCameraMoved() {
+    if (m.ui && !m.filter && coverKey(viewBox()) !== m.coverKey) render();
   }
 
   function buildUi(mount) {
@@ -1143,6 +1524,12 @@
     m.handler = null;
     m.filter = '';
     m.ui = ctx && ctx.mount && global.document ? buildUi(ctx.mount) : null;
+    if (m.unlisten) { try { m.unlisten(); } catch (e) { /* gone */ } }
+    m.unlisten = null;
+    var moved = m.viewer && m.viewer.camera && m.viewer.camera.moveEnd;
+    if (moved && typeof moved.addEventListener === 'function') {
+      m.unlisten = moved.addEventListener(onCameraMoved);
+    }
     var stored = load();
     Object.keys(stored).forEach(function (id) { setLayer(id, true, stored[id]); });
     render();
@@ -1173,6 +1560,11 @@
     tileAt: tileAt,
     legendFor: legendFor,
     domainDate: domainDate,
+    registerKind: function (kind, driver) {
+      if (kind === 'vector' && driver && typeof driver.add === 'function') DRIVERS.vector = driver;
+    },
+    inCoverage: function (id, view) { return inCoverage(entry(id), view || null); },
+    viewBox: viewBox,
     _setPixelReader: function (fn) { m.readPixel = typeof fn === 'function' ? fn : browserPixel; }
   };
 })(typeof window !== 'undefined' ? window : this);

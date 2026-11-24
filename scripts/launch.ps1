@@ -98,7 +98,9 @@ $Keys = @(
     @{ Name = 'OPENSKY_CLIENT_SECRET'; Cost = 'free'; Secret = $true;  Unlocks = 'pairs with OPENSKY_CLIENT_ID';                  From = 'same page as the client id' }
     @{ Name = 'SDA_SPACETRACK_USER';   Cost = 'free'; Secret = $false; Unlocks = 'Space-Track GP, TIP and CDM pulls';             From = 'space-track.org account' }
     @{ Name = 'SDA_SPACETRACK_PASS';   Cost = 'free'; Secret = $true;  Unlocks = 'pairs with SDA_SPACETRACK_USER';                From = 'space-track.org account' }
+    @{ Name = 'LINZ_API_KEY';          Cost = 'free'; Secret = $true;  Unlocks = 'New Zealand land parcels on the globe (Parcels and zoning panel)'; From = 'data.linz.govt.nz, free account, then API keys (optional; other countries work without it)' }
     @{ Name = 'SDA_WEBHOOK_URLS';      Cost = 'free'; Secret = $true;  Unlocks = 'alert delivery to Slack, Discord or a webhook'; From = 'your chat tool, comma separated' }
+    @{ Name = 'SDA_CONTACT_URL';       Cost = 'free'; Secret = $false; Unlocks = 'aircraft photos on the card (planespotters.net asks servers for a contact)'; From = 'a URL or email of yours that reaches you (optional; the card works without it)' }
 )
 
 # Every process-environment change goes through Set-ProcessEnv so the previous

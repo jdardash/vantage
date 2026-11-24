@@ -198,6 +198,9 @@ def _event_packet(event: Mapping[str, Any]) -> dict[str, Any] | None:
     pc = _finite(event.get("pc"))
     miss_text = f"{miss:.3f}" if miss is not None else "?"
     pc_text = f"{pc:.2e}" if pc is not None else "n/a"
+    if pc is None and event.get("co_orbiting"):
+        # Docked or co-orbiting: no 2D Pc applies, and a 0 would read as safe.
+        pc_text = f"n/a ({html.escape(str(event['co_orbiting']))})"
     window = timedelta(seconds=EVENT_WINDOW_S)
     return {
         "id": f"conj-{event_key(event)}",

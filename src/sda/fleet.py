@@ -26,6 +26,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from sda.alerts import CO_ORBIT_ALERT_MISS_KM, co_orbit_reason
 from sda.constants import DEFAULT_COMBINED_RADIUS_KM
 from sda.models import ConjunctionEvent, RiskLevel
 
@@ -202,7 +203,10 @@ def _scale_pc_to_hbr(pc: float | None, fleet_hbr_km: float) -> float | None:
 
 
 def _summarize_event(
-    event: ConjunctionEvent, fleet: FleetDefinition, fleet_ids: set[int]
+    event: ConjunctionEvent,
+    fleet: FleetDefinition,
+    fleet_ids: set[int],
+    screen_threshold_km: float = CO_ORBIT_ALERT_MISS_KM,
 ) -> FleetEventSummary:
     if event.primary in fleet_ids:
         mine, other, other_name = event.primary, event.secondary, event.secondary_name
@@ -220,6 +224,12 @@ def _summarize_event(
         )
     if pc is not None and pc >= thresholds.pc_threshold:
         reasons.append(f"Pc {pc:.3e} at or above {thresholds.pc_threshold:.3e}")
+    # Docked or co-orbiting: no 2D Pc to test against pc_threshold, so flag it with
+    # the reason instead of passing it silently (within the screen's threshold, or
+    # MODERATE or higher).
+    substitute = co_orbit_reason(event, screen_threshold_km)
+    if substitute is not None:
+        reasons.append(substitute)
     if _RISK_RANK.get(str(event.risk), 0) >= _RISK_RANK.get(str(thresholds.risk_at_or_above), 0):
         reasons.append(f"risk {event.risk} at or above {thresholds.risk_at_or_above}")
 
@@ -263,7 +273,7 @@ def screen_fleet(
         events = call_find_conjunctions(store, None, hours, threshold_km)
 
     involved = [e for e in events if e.primary in fleet_ids or e.secondary in fleet_ids]
-    summaries = [_summarize_event(e, fleet, fleet_ids) for e in involved]
+    summaries = [_summarize_event(e, fleet, fleet_ids, threshold_km) for e in involved]
     summaries.sort(
         key=lambda s: (
             -_RISK_RANK.get(str(s.risk), 0),

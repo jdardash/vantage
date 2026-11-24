@@ -65,6 +65,7 @@
   var DATE_MIN_ZOOM = 10;
   var DATE_MAX_ZOOM = 23;
   var DATE_CELL = 0.01;
+  var MY_LOCATION_GAP_DEG = 0.2; // about 22 km: no date lookup this close to My location
   var DATE_CACHE_MAX = 200;
   var ESRI_IMAGERY_RE = /services\.arcgisonline\.com\/arcgis\/rest\/services\/World_Imagery\//;
 
@@ -367,6 +368,14 @@
       if (Object.prototype.hasOwnProperty.call(rd.cache, key)) {
         setReadout(formatImageryDate(rd.cache[key]), rd.cache[key]);
         return Promise.resolve(rd.cache[key]);
+      }
+      // My location (static/js/mylocation.js) never reaches the server: with
+      // this device's position on the globe, a view centred near it asks nothing.
+      var my = global.SDAMyLocation && global.SDAMyLocation.current && global.SDAMyLocation.current();
+      if (my && Math.abs(my.lat - c.lat) < MY_LOCATION_GAP_DEG &&
+          Math.abs(my.lon - c.lon) * Math.cos(c.lat * Math.PI / 180) < MY_LOCATION_GAP_DEG) {
+        setReadout('Imagery date not looked up near your location');
+        return Promise.resolve(null);
       }
       return global.fetch(readoutUrl(c, z, shown.release)).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);

@@ -493,3 +493,30 @@ def test_readout_quiet_cases(ran):
     assert r["hidden"] == "none"
     assert r["fmt"] == ["Imagery undated, 15 m, Earthstar Geographics", "Imagery date unknown",
                         "", "Imagery date not recorded (Wayback 2014-02-20)", 18, 3]
+
+
+scenario("readout_near_my_location", READOUT_PRELUDE + r"""
+  route('/api/imagery/date', KANO_DATE);
+  window.SDAMyLocation = { current: function () { return { lat: 12.03, lon: 8.55,
+    source: 'browser' }; } };
+  var k = esriCtx();
+  var H = window.SDAImageHistory;
+  H.init(k);
+  await settle(); await new Promise(function (r) { setTimeout(r, 80); }); await settle();
+  var near = REQUESTS.filter(function (u) { return u.indexOf('/api/imagery/date') === 0; }).length;
+  var text = span.textContent;
+  // far from the shown position the readout asks as usual
+  window.SDAMyLocation = { current: function () { return { lat: 40.0, lon: -3.7,
+    source: 'browser' }; } };
+  await H.updateReadout();
+  var far = REQUESTS.filter(function (u) { return u.indexOf('/api/imagery/date') === 0; }).length;
+  delete window.SDAMyLocation;
+  return { near: near, text: text, far: far };
+""")
+
+
+def test_imagery_date_not_asked_near_my_location(ran):
+    r = value(ran, "readout_near_my_location")
+    assert r["near"] == 0
+    assert r["text"] == "Imagery date not looked up near your location"
+    assert r["far"] == 1

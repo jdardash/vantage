@@ -290,7 +290,8 @@ SCENARIOS: dict[str, str] = {
 def ran(tmp_path_factory):
     if NODE is None:
         pytest.skip("node is not installed")
-    return run_scenarios(tmp_path_factory.mktemp("camview"), ["camview.js"], SCENARIOS, EXTRA)
+    return run_scenarios(tmp_path_factory.mktemp("camview"), ["viewshed.js", "camview.js"],
+                         SCENARIOS, EXTRA)
 
 
 @needs_node
