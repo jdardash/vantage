@@ -859,6 +859,8 @@
       m.card.appendChild(m.sanctionEl);
       m.siteEl = el('div');
       m.card.appendChild(m.siteEl);
+      m.firEl = el('div');
+      m.card.appendChild(m.firEl);
       var fly = button('mode-btn', 'FLY TO', 'Fly the camera to this aircraft');
       fly.addEventListener('click', function () {
         var p = card.position && isNum(card.position.lat) ? card.position : hints;
@@ -916,6 +918,25 @@
       });
     }
 
+    // The flight information region the aircraft is in (B5's FIR outlines).
+    // Nothing is shown when the outlines are not imported or the lookup fails,
+    // and a private aircraft's card makes no extra requests.
+    function firLine(card, seq) {
+      var p = card.position && isNum(card.position.lat) && isNum(card.position.lon)
+        ? card.position : null;
+      if (card.private || !p || !m.firEl) return Promise.resolve();
+      return getJson('/api/airspace/fir' + query([['lat', p.lat.toFixed(3)],
+        ['lon', p.lon.toFixed(3)]])).then(function (d) {
+        if (seq !== m.cardSeq || !d || !d.fir || !d.fir.id) return;
+        var f = d.fir;
+        var r = el('div', 'avi-card-row');
+        r.appendChild(el('span', 'avi-k', 'In FIR'));
+        r.appendChild(el('span', 'avi-v', f.id + (f.name ? ', ' + f.name : '') +
+          (f.oceanic ? ' (oceanic)' : '') + (f.caveat ? '. ' + f.caveat : '')));
+        m.firEl.appendChild(r);
+      }).catch(function () { /* no outlines or an error: show nothing */ });
+    }
+
     function openCard(hex, hints) {
       if (typeof hex !== 'string' || !/^~?[0-9a-fA-F]{6}$/.test(hex.trim())) return null;
       hex = hex.trim().toLowerCase();
@@ -940,7 +961,7 @@
         syncClock(card);
         renderCard(card, hints);
         return Promise.all([checkSanctions(card, seq), nearestSite(card, seq),
-          loadDetails(card, seq)]);
+          loadDetails(card, seq), firLine(card, seq)]);
       }).catch(function () {
         if (seq !== m.cardSeq) return;
         m.card.replaceChildren();

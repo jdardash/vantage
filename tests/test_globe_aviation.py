@@ -754,11 +754,13 @@ def test_card_shows_route_and_liveatc_links(ran):
     assert r["requests"] == [
         "/api/aviation/aircraft/406a93?callsign=BAW117&lat=52.0000&lon=-20.0000",
         "/api/sanctions/aircraft?reg=G-XWBA",
+        "/api/airspace/fir?lat=52.000&lon=-20.000",  # 404 here: no FIR row is drawn
     ]
     for want in ("BAW117", "G-XWBA", "A35K", "38,000 ft", "480 kt", "Reported",
                  "EGLL", "KJFK", "not reported by the aircraft", "BAW (airline code"):
         assert want in r["text"], want
     assert "Sanctions" not in r["text"] and "Nearest" not in r["text"]
+    assert "In FIR" not in r["text"]
     assert r["links"] == [
         ["https://www.liveatc.net/search/?icao=EGLL", "EGLL", "noopener noreferrer", "_blank"],
         ["https://www.liveatc.net/search/?icao=KJFK", "KJFK", "noopener noreferrer", "_blank"],
@@ -981,3 +983,31 @@ def test_module_text_is_ascii_and_never_sets_html():
     assert "innerHTML" not in text
     assert "insertAdjacentHTML" not in text and "outerHTML" not in text
     assert all(ord(ch) < 127 for ch in text), "aviation.js must stay ASCII"
+
+
+scenario("card_fir", r"""
+  window.SDAAviation._setClock(function () { return NOW; });
+  route('/api/aviation/aircraft/ae57d5', PAYLOADS.card_mil);
+  route('/api/aviation/nearest-site', PAYLOADS.site);
+  route('/api/airspace/fir', { fir: { id: 'KZOA', name: 'Oakland', oceanic: false,
+    sectors: [], caveat: 'Not an official source.' }, error: null });
+  var k = makeCtx();
+  window.SDAAviation.init(k.ctx);
+  await window.SDAAviation.openCard('ae57d5', {});
+  await settle();
+  var withFir = cardOf(k).textContent;
+  ROUTES.length = 0;
+  route('/api/aviation/aircraft/ae57d5', PAYLOADS.card_mil);
+  route('/api/airspace/fir', { fir: null, error: 'No FIR outlines yet.' });
+  await window.SDAAviation.openCard('ae57d5', {});
+  await settle();
+  return { requests: REQUESTS, withFir: withFir, without: cardOf(k).textContent };
+""")
+
+
+def test_card_names_the_fir_only_when_one_is_found(ran):
+    r = ran["card_fir"]
+    pos = ran.payloads["card_mil"]["position"]
+    assert f"/api/airspace/fir?lat={pos['lat']:.3f}&lon={pos['lon']:.3f}" in r["requests"]
+    assert "In FIRKZOA, Oakland. Not an official source." in r["withFir"]
+    assert "In FIR" not in r["without"]
