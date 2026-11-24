@@ -98,6 +98,7 @@ $Keys = @(
     @{ Name = 'OPENSKY_CLIENT_SECRET'; Cost = 'free'; Secret = $true;  Unlocks = 'pairs with OPENSKY_CLIENT_ID';                  From = 'same page as the client id' }
     @{ Name = 'SDA_SPACETRACK_USER';   Cost = 'free'; Secret = $false; Unlocks = 'Space-Track GP, TIP and CDM pulls';             From = 'space-track.org account' }
     @{ Name = 'SDA_SPACETRACK_PASS';   Cost = 'free'; Secret = $true;  Unlocks = 'pairs with SDA_SPACETRACK_USER';                From = 'space-track.org account' }
+    @{ Name = 'LINZ_API_KEY';          Cost = 'free'; Secret = $true;  Unlocks = 'New Zealand land parcels on the globe (Parcels and zoning panel)'; From = 'data.linz.govt.nz, free account, then API keys (optional; other countries work without it)' }
     @{ Name = 'SDA_WEBHOOK_URLS';      Cost = 'free'; Secret = $true;  Unlocks = 'alert delivery to Slack, Discord or a webhook'; From = 'your chat tool, comma separated' }
 )
 
@@ -238,6 +239,10 @@ function Show-Status($Resolved) {
     $model = Get-AgentModel
     $ollama = if ($model) { "running, agent will use $model" } else { 'not running, or no tool-calling model pulled' }
     Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'local Ollama', '', 'free', $ollama)
+    # Presence of the CLI only: nothing about sign-in or credentials is read or shown.
+    $claudeCli = Get-Command claude -ErrorAction SilentlyContinue
+    $claudeNote = if ($claudeCli) { 'installed; the owner-only assistant answers on your Claude plan' } else { 'not installed, so the owner-only assistant is off' }
+    Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'claude CLI', '', 'plan', $claudeNote)
 
     $paidAgent = @($Resolved | Where-Object { $_.Value -and ($_.Name -eq 'ANTHROPIC_API_KEY' -or $_.Name -eq 'OPENAI_API_KEY') })
     if (-not $model -and -not $paidAgent) {

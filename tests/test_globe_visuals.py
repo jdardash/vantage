@@ -627,3 +627,75 @@ def test_sky_view_leaves_the_mode_in_force(ran):
 @needs_node
 def test_disabling_the_module_puts_the_sun_back(ran):
     assert value(ran, "disable_puts_sun_back") == {"close": True, "sunBack": True, "mode": "off"}
+
+
+# ---- the cel-shaded style in styles.js, next to "Always daylight" ----------
+
+STYLES_JS = JS_DIR / "styles.js"
+PAGE = JS_DIR.parent.parent / "worldview.html"
+
+CEL_SCENARIOS: dict[str, str] = {
+    "cel_with_daylight": r"""
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+var fx = WorldViewStyles.create(Cesium, v.scene, {});
+var picked = fx.setStyle('cel');
+var stages = v.scene.postProcessStages.list;
+var cel = fx.stages.cel;
+var enabled = stages.filter(function (s) {
+  return s.enabled && s.name.indexOf('worldviewStyle_') === 0; }).map(function (s) {
+  return s.name; });
+var hasDepth = fx.setUniform('cel', 'edgeThick', 0.8);
+fx.tick(0.5);
+return { supported: fx.supported, picked: picked, enabled: enabled,
+  celIndex: stages.indexOf(cel), glowKept: !!glowStage() && glowStage().enabled === false,
+  mode: SDAVisuals.state().lightMode, daylight: SDAVisuals.isDaylight(),
+  uniforms: Object.keys(cel.uniforms).sort(), edge: cel.uniforms.edgeThick,
+  noTime: !('time' in cel.uniforms), set: hasDepth,
+  key: WorldViewStyles.styleForKey('-'), seven: WorldViewStyles.styleForKey('7'),
+  last: WorldViewStyles.ORDER[WorldViewStyles.ORDER.length - 1],
+  back: fx.setStyle('normal'), offAfter: cel.enabled };
+""",
+}
+
+
+@pytest.fixture(scope="module")
+def ran_cel(tmp_path_factory):
+    bodies = {k: EXTRA + body for k, body in CEL_SCENARIOS.items()}
+    return run_scenarios(tmp_path_factory.mktemp("cel"), ["visuals.js", "styles.js"], bodies)
+
+
+def test_cel_style_registered():
+    src = STYLES_JS.read_text(encoding="utf-8")
+    assert "id: 'cel', label: 'CEL', key: '-'" in src
+    shader = src.split("var CEL_SHADER")[1].split(";\n")[0]
+    for needed in ("uniform sampler2D colorTexture", "uniform sampler2D depthTexture",
+                   "czm_readDepth", "out_FragColor", "in vec2 v_textureCoordinates",
+                   "bands = mix(256.0, 4.0, k)", "vec3(1.02, 1.0, 0.95)", "#ifdef LOG_DEPTH"):
+        assert needed in shader
+    for banned in ("#version", "texture2D", "gl_FragColor", "for (", "while ("):
+        assert banned not in shader
+    assert src.isascii() and "\u2014" not in src
+
+
+def test_cel_on_the_page():
+    page = PAGE.read_text(encoding="utf-8")
+    assert "case '-': setViewMode('cel'); break;" in page
+    # 7 to 0 stay the camera modes.
+    assert "case '7': setCameraMode(" in page
+    assert 'data-mode="cel"' in page and "cel:    { bloom: 0," in page
+    assert "body.mode-cel #cesiumContainer canvas" in page
+
+
+@needs_node
+def test_cel_runs_beside_always_daylight(ran_cel):
+    r = value(ran_cel, "cel_with_daylight")
+    assert r["supported"] is True and r["picked"] == "cel"
+    assert r["enabled"] == ["worldviewStyle_cel"]
+    assert r["celIndex"] >= 0
+    assert r["mode"] == "daylight" and r["daylight"] is True
+    assert r["glowKept"] is True        # daylight turned the glow off; the style leaves it be
+    assert r["uniforms"] == ["edgeThick", "intensity", "saturation"]
+    assert r["edge"] == 0.8 and r["set"] is True and r["noTime"] is True
+    assert r["key"] == "cel" and r["seven"] is None and r["last"] == "cel"
+    assert r["back"] == "normal" and r["offAfter"] is False

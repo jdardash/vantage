@@ -1135,6 +1135,8 @@
       points: points,
       radii: radii,
       tool: TOOL_TAGS.indexOf(d.tool) >= 0 ? d.tool : '',
+      description: cleanDescription(d.description),
+      photo: cleanPhoto(d.photo),
       created: isNum(d.created) ? d.created : Date.now()
     };
   }
@@ -1166,6 +1168,70 @@
     return p ? toMGRS(p[1], p[0], 4) : '';
   }
 
+  // ---------------------------------------------------------------- placemark text and photo
+
+  // Any drawing (a pin above all) may carry description: plain text of at most
+  // MAX_DESCRIPTION characters with its line breaks, and photo: an https:// URL
+  // or ''. The text is only ever shown through textContent. In KML both travel
+  // as Google Earth expects: HTML inside <description><![CDATA[...]]>, the text
+  // escaped and broken with <br>, the photo as an <img> after it.
+  var MAX_DESCRIPTION = 2000;
+  var MAX_PHOTO_URL = 2048;
+  var PHOTO_URL_RE = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:[\/?#][^\s<>"'`\\]*)?$/i;
+
+  function cleanDescription(v) {
+    if (v == null || typeof v === 'object') return '';
+    var s = String(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ');
+    s = s.replace(/^\s*\n/, '').replace(/\s+$/, '');
+    return s.length > MAX_DESCRIPTION ? s.slice(0, MAX_DESCRIPTION) : s;
+  }
+
+  function cleanPhoto(v) {
+    if (typeof v !== 'string') return '';
+    var s = v.trim();
+    if (!s || s.length > MAX_PHOTO_URL || !PHOTO_URL_RE.test(s)) return '';
+    return 'https' + s.slice(5);
+  }
+
+  function photoHost(url) {
+    var m = /^https:\/\/([^\/?#:]+)/i.exec(url || '');
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  // KML wants ]]> split across two CDATA sections, never cut out.
+  function cdata(s) {
+    return '<![CDATA[' + String(s).split(']]>').join(']]]]><![CDATA[>') + ']]>';
+  }
+
+  function descriptionHtml(d) {
+    var text = d.description ? d.description.split('\n').map(function (line) {
+      return line.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    }).join('<br>\n') : '';
+    var img = d.photo ? '<img src="' + escapeXml(d.photo) + '" alt="photo" style="max-width:320px">' : '';
+    return text + (text && img ? '<br>\n' : '') + img;
+  }
+
+  // A KML or GeoJSON description back to {description, photo}: the first <img>
+  // with an https:// source is the photo, breaks and block ends become line
+  // breaks, every other tag (and any script or style body) is dropped, then
+  // entities are decoded once.
+  function descriptionFromHtml(html) {
+    var s = String(html == null ? '' : html).replace(/\r\n?/g, '\n');
+    var photo = '';
+    var imgRe = /<img\b[^>]*?\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+    var mm;
+    while (!photo && (mm = imgRe.exec(s))) {
+      photo = cleanPhoto(decodeEntities(mm[2] !== undefined ? mm[2] : mm[3] !== undefined ? mm[3] : mm[4]));
+    }
+    if (/<[a-z\/!][^>]*>/i.test(s)) {
+      s = s.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+        .replace(/<br\s*\/?>[ \t]*\n?/gi, '\n')
+        .replace(/<\/(p|div|li|tr|h[1-6])\s*>[ \t]*\n?/gi, '\n')
+        .replace(/<[a-z\/!][^>]*>/gi, '');
+    }
+    return { description: cleanDescription(decodeEntities(s).replace(/\n{3,}/g, '\n\n')), photo: photo };
+  }
+
   // ---------------------------------------------------------------- GeoJSON
 
   function closeRing(points) {
@@ -1181,6 +1247,8 @@
       if (!d) return;
       var props = { name: d.name, kind: d.kind, created: new Date(d.created).toISOString() };
       if (d.tool) props.tool = d.tool;
+      if (d.description) props.description = d.description;
+      if (d.photo) props.photo = d.photo;
       var geometry;
       if (d.kind === 'pin') {
         props['marker-color'] = d.color;
@@ -1221,6 +1289,18 @@
     return cleanText(props.name != null ? props.name : props.title != null ? props.title : props.label, 120);
   }
 
+  // GeoJSON description: plain text (simplestyle), or {value} HTML (Mapbox);
+  // photo from photo, image or gx_media_links.
+  function propNote(props) {
+    if (!props) return { description: '', photo: '' };
+    var raw = props.description;
+    var note = raw && typeof raw === 'object' && typeof raw.value === 'string' ? descriptionFromHtml(raw.value)
+      : { description: cleanDescription(raw), photo: '' };
+    var media = typeof props.gx_media_links === 'string' ? props.gx_media_links.split(/\s+/)[0] : '';
+    note.photo = cleanPhoto(props.photo) || cleanPhoto(props.image) || cleanPhoto(media) || note.photo;
+    return note;
+  }
+
   function geoJSONToDrawings(input) {
     var obj = input;
     if (typeof input === 'string') {
@@ -1230,8 +1310,12 @@
     var out = [];
     var skipped = 0;
     var budget = { points: 0 };
+    var curProps = null;
     function add(d) {
       if (out.length >= MAX_DRAWINGS) { skipped++; return; }
+      var note = propNote(curProps);
+      d.description = note.description;
+      d.photo = note.photo;
       var s = sanitizeDrawing(d);
       if (!s) { skipped++; return; }
       budget.points += s.points.length;
@@ -1283,6 +1367,7 @@
     list.forEach(function (f) {
       if (!f || f.type !== 'Feature') { skipped++; return; }
       var props = f.properties && typeof f.properties === 'object' ? f.properties : {};
+      curProps = props;
       if (props.kind === 'circle' && Array.isArray(props.radii_m) && f.geometry && f.geometry.type === 'Point') {
         add({ kind: 'circle', name: propName(props), color: propColor(props), points: [f.geometry.coordinates], radii: props.radii_m });
         return;
@@ -1338,7 +1423,8 @@
               kmlCoords(ringPoints(d.points[0][1], d.points[0][0], r, 120)) + '</coordinates></LineString>';
           }).join('') + '</MultiGeometry>';
       }
-      marks.push('<Placemark><name>' + escapeXml(d.name) + '</name><styleUrl>#' + sid + '</styleUrl>' + data + geom + '</Placemark>');
+      var desc = d.description || d.photo ? '<description>' + cdata(descriptionHtml(d)) + '</description>' : '';
+      marks.push('<Placemark><name>' + escapeXml(d.name) + '</name>' + desc + '<styleUrl>#' + sid + '</styleUrl>' + data + geom + '</Placemark>');
     });
     var styleXml = Object.keys(styles).map(function (sid) {
       var c = styles[sid];
@@ -1399,7 +1485,7 @@
     var out = [];
     var skipped = 0;
     var total = 0;
-    function add(d) {
+    function addOne(d) {
       if (out.length >= MAX_DRAWINGS) { skipped++; return; }
       var s = sanitizeDrawing(d);
       if (!s) { skipped++; return; }
@@ -1417,6 +1503,10 @@
         descendants(ext, 'simpledata').forEach(function (sd) { data[sd.attrs.name] = textOf(sd).trim(); });
       }
       var tool = TOOL_TAGS.indexOf(data.tool) >= 0 ? data.tool : '';
+      var note = descriptionFromHtml(textOf(kid(pm, 'description')));
+      if (!note.photo && data.gx_media_links) note.photo = cleanPhoto(data.gx_media_links.split(/\s+/)[0]);
+      if (!note.photo && data.photo) note.photo = cleanPhoto(data.photo);
+      var add = function (d) { d.description = note.description; d.photo = note.photo; addOne(d); };
       function geom(g) {
         switch (g.name) {
           case 'point':
@@ -1488,7 +1578,7 @@
     }
     kids(gpx, 'wpt').forEach(function (w) {
       var p = at(w);
-      if (p) add({ kind: 'pin', name: textOf(kid(w, 'name')), points: [p] }); else skipped++;
+      if (p) add({ kind: 'pin', name: textOf(kid(w, 'name')), points: [p], description: textOf(kid(w, 'desc')) || textOf(kid(w, 'cmt')) }); else skipped++;
     });
     kids(gpx, 'rte').forEach(function (r) {
       var line = [];
@@ -1868,22 +1958,149 @@
     return out;
   }
 
-  function profileStats(samples) {
-    if (!Array.isArray(samples) || !samples.length) return null;
+  // Statistics of an elevation profile, as Google Earth's paid plans give them.
+  // Either heights in metres at an even spacing (profileStats([0, 10, 5, 20], 10))
+  // or samples [{ d: metres along the path, h: metres }]. Slopes are the angle of
+  // each step between neighbouring samples; the mean weights each step by its
+  // length. Without a spacing the slopes are null.
+  function profileStats(heights, spacingM) {
+    if (!Array.isArray(heights) || !heights.length) return null;
+    var samples = heights.map(function (s, i) {
+      if (s && typeof s === 'object') return { d: Number(s.d), h: Number(s.h) || 0 };
+      return { d: isNum(spacingM) && spacingM > 0 ? i * spacingM : NaN, h: Number(s) || 0 };
+    });
     var min = Infinity;
     var max = -Infinity;
     var gain = 0;
     var loss = 0;
+    var maxSlope = null;
+    var maxSlopeAt = null;
+    var slopeSum = 0;
+    var run = 0;
     for (var i = 0; i < samples.length; i++) {
-      var h = Number(samples[i].h) || 0;
+      var h = samples[i].h;
       if (h < min) min = h;
       if (h > max) max = h;
-      if (i) {
-        var dh = h - (Number(samples[i - 1].h) || 0);
-        if (dh > 0) gain += dh; else loss -= dh;
+      if (!i) continue;
+      var dh = h - samples[i - 1].h;
+      if (dh > 0) gain += dh; else loss -= dh;
+      var dd = samples[i].d - samples[i - 1].d;
+      if (isNum(dd) && dd > 0) {
+        var ang = Math.atan(Math.abs(dh) / dd) * 180 / Math.PI;
+        if (maxSlope === null || ang > maxSlope) { maxSlope = ang; maxSlopeAt = i; }
+        slopeSum += ang * dd;
+        run += dd;
       }
     }
-    return { min: min, max: max, gain: gain, loss: loss, distance: samples[samples.length - 1].d - samples[0].d };
+    var sorted = samples.map(function (s) { return s.h; }).sort(function (a, b) { return a - b; });
+    var mid = sorted.length >> 1;
+    var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    var distance = samples[samples.length - 1].d - samples[0].d;
+    return {
+      min: min, median: median, max: max, gain: gain, loss: loss,
+      maxSlopeDeg: maxSlope, meanSlopeDeg: run > 0 ? slopeSum / run : null,
+      maxSlopeAt: maxSlopeAt, distance: isNum(distance) ? distance : null
+    };
+  }
+
+  // ---------------------------------------------------------------- cut and fill
+
+  var MAX_CUTFILL_CELLS = 64;
+  var CUBIC_YARD_M3 = 0.764554857984;
+
+  // Earth to move to bring the ground under a polygon to one height. Each grid
+  // height stands for one cell of cellAreaM2: ground above the target is cut,
+  // ground below it is filled. Cells with no height (outside the polygon) count
+  // for nothing.
+  function cutFill(gridHeightsM, cellAreaM2, targetM) {
+    var cut = 0;
+    var fill = 0;
+    var cells = 0;
+    if (!Array.isArray(gridHeightsM) || !isNum(cellAreaM2) || !(cellAreaM2 > 0) || !isNum(targetM)) {
+      return { cutM3: 0, fillM3: 0, netM3: 0, cells: 0 };
+    }
+    for (var i = 0; i < gridHeightsM.length; i++) {
+      var h = gridHeightsM[i];
+      if (!isNum(h)) continue;
+      cells++;
+      var dh = h - targetM;
+      if (dh > 0) cut += dh * cellAreaM2; else fill -= dh * cellAreaM2;
+    }
+    return { cutM3: cut, fillM3: fill, netM3: cut - fill, cells: cells };
+  }
+
+  // Even-odd test of a point against a ring of [lon, lat], longitudes already
+  // unwrapped next to the point's.
+  function insideRing(lon, lat, ring) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  // The sampling grid for cut and fill: at most 64 cells along the polygon's
+  // longer side, square on the ground, rows north to south. Only cell centres
+  // inside the polygon are sampled; the polygon's geodesic area is shared among
+  // them so the volumes add up to the true area. Returns { nx, ny, west, south,
+  // east, north, index: nx * ny cell -> sample number or -1, points: [{ lon, lat }],
+  // cellAreaM2, areaM2 }, or null for fewer than three corners.
+  function cutFillGrid(points, maxCells) {
+    var pts = cleanPoints(points, MAX_POINTS);
+    if (pts.length > 3 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts = pts.slice(0, -1);
+    if (pts.length < 3) return null;
+    var cap = clamp(Math.round(maxCells || MAX_CUTFILL_CELLS), 1, MAX_CUTFILL_CELLS);
+    var lon0 = pts[0][0];
+    var ring = pts.map(function (p) {
+      var lon = p[0];
+      while (lon - lon0 > 180) lon -= 360;
+      while (lon - lon0 < -180) lon += 360;
+      return [lon, p[1]];
+    });
+    var w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+    ring.forEach(function (p) {
+      if (p[0] < w) w = p[0];
+      if (p[0] > e) e = p[0];
+      if (p[1] < s) s = p[1];
+      if (p[1] > n) n = p[1];
+    });
+    var midLat = (s + n) / 2;
+    var wide = haversineDistance(midLat, w, midLat, e);
+    var tall = haversineDistance(s, w, n, w);
+    var nx = cap;
+    var ny = cap;
+    if (wide >= tall) ny = clamp(Math.round(cap * tall / (wide || 1)), 1, cap);
+    else nx = clamp(Math.round(cap * wide / (tall || 1)), 1, cap);
+    var index = [];
+    var out = [];
+    for (var j = 0; j < ny; j++) {
+      var lat = n - (j + 0.5) * (n - s) / ny;
+      for (var i = 0; i < nx; i++) {
+        var lon = w + (i + 0.5) * (e - w) / nx;
+        if (insideRing(lon, lat, ring)) { index.push(out.length); out.push({ lon: wrapLon(lon), lat: lat }); }
+        else index.push(-1);
+      }
+    }
+    var area = polygonArea(pts);
+    if (!out.length) {
+      // A sliver thinner than one cell: its middle stands for all of it.
+      var cx = 0, cy = 0;
+      ring.forEach(function (p) { cx += p[0]; cy += p[1]; });
+      out.push({ lon: wrapLon(cx / ring.length), lat: cy / ring.length });
+      index = index.map(function () { return -1; });
+      index[Math.min(index.length - 1, Math.floor(ny / 2) * nx + Math.floor(nx / 2))] = 0;
+    }
+    return {
+      nx: nx, ny: ny, west: wrapLon(w), south: s, east: wrapLon(e), north: n, index: index,
+      points: out, areaM2: area, cellAreaM2: area / out.length
+    };
+  }
+
+  function formatVolume(m3, units) {
+    if (!isNum(m3)) return '';
+    if (units === 'imperial') return fixed(m3 / CUBIC_YARD_M3, 0) + ' cu yd';
+    return fixed(m3, 0) + ' m\u00b3';
   }
 
   // ---------------------------------------------------------------- geocoding URLs
@@ -1939,10 +2156,17 @@
     '.mt-metric{opacity:.7;white-space:nowrap}',
     '.mt-x{background:none;border:none;color:inherit;font:inherit;cursor:pointer;opacity:.6;padding:0 2px}',
     '.mt-x:hover{opacity:1}',
+    '.mt-note{background:none;border:none;color:inherit;font:inherit;font-style:italic;cursor:pointer;opacity:.6;padding:0 3px}',
+    '.mt-note:hover{opacity:1}',
     '.mt-swatch{width:16px;height:14px;border:1px solid #000;cursor:pointer;padding:0}',
     '.mt-swatch.active{outline:2px solid var(--hud-color,#ffb000);outline-offset:1px}',
     '.mt-file{display:none}',
-    '.mt-chart{width:100%;height:84px;display:block;background:rgba(0,0,0,.45);border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-chart{width:100%;height:110px;display:block;background:rgba(0,0,0,.45);border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-chart-info{white-space:pre-line;opacity:.9;line-height:1.45}',
+    '.mt-cutfill{margin:6px 0 4px;padding-top:5px;border-top:1px solid rgba(255,176,0,.25)}',
+    '.mt-cutfill .mt-input{width:72px;margin:0}',
+    '.mt-cutfill-out{white-space:pre-line;font-size:10px;margin-top:4px;line-height:1.45}',
+    '.mt-cutfill-key{display:inline-block;width:9px;height:9px;margin:0 3px 0 0;vertical-align:middle}',
     '.mt-layer{display:flex;align-items:center;gap:4px;font-size:9px}',
     '.mt-layer span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.mt-layer input[type=range]{width:70px}',
@@ -1967,6 +2191,14 @@
     '  padding:6px 8px;max-width:280px;box-shadow:0 0 8px rgba(255,176,0,.25)}',
     '.mt-pop div{word-break:break-word}',
     '.mt-pop .mt-row{margin-top:5px}',
+    '.mt-card{max-width:320px;width:320px}',
+    '.mt-card-title{font-size:12px;font-weight:bold;margin-bottom:2px}',
+    '.mt-card-text{white-space:pre-wrap;margin:5px 0;max-height:180px;overflow-y:auto}',
+    '.mt-card-photo img{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-card-photo a{color:inherit;opacity:.75;font-size:9px}',
+    '.mt-card textarea{width:100%;box-sizing:border-box;height:96px;resize:vertical;white-space:pre-wrap}',
+    '.mt-card .mt-input{width:100%;box-sizing:border-box;margin-top:3px}',
+    '.mt-card-count,.mt-card-msg{font-size:9px;opacity:.8}',
     'body.mt-drawing .cesium-widget canvas{cursor:crosshair !important}',
     '@media (max-width:760px){.mt-readout{left:10px;bottom:110px}.mt-nav{top:auto;bottom:150px}}'
   ].join('\n');
@@ -1983,7 +2215,7 @@
     { id: 'dist', label: 'DIST', kind: 'line', tag: 'measure', min: 2,
       title: 'Measure distance and bearing: click points, right-click, double-click or Enter to finish' },
     { id: 'area', label: 'AREA', kind: 'polygon', tag: 'measure', min: 3,
-      title: 'Measure area and perimeter: click corners, right-click, double-click or Enter to finish' },
+      title: 'Measure area and perimeter: click corners, right-click, double-click or Enter to finish; click the area afterwards for cut and fill' },
     { id: 'height', label: 'HGT', kind: 'line', tag: 'measure', min: 2, max: 2,
       title: 'Measure a height: click the foot, then the top (a roof, a tower, the 3D city mesh)' },
     { id: 'pin', label: 'PIN', kind: 'pin', tag: '', min: 1,
@@ -1991,7 +2223,7 @@
     { id: 'line', label: 'LINE', kind: 'line', tag: '', min: 2,
       title: 'Draw a line: click points, right-click, double-click or Enter to finish' },
     { id: 'poly', label: 'POLY', kind: 'polygon', tag: '', min: 3,
-      title: 'Draw a polygon: click corners, right-click, double-click or Enter to finish' },
+      title: 'Draw a polygon: click corners, right-click, double-click or Enter to finish; click it afterwards for cut and fill' },
     { id: 'ring', label: 'RING', kind: 'circle', tag: '', min: 1,
       title: 'Range rings at each click, radii from the Rings box (Esc to stop)' },
     { id: 'profile', label: 'PROF', kind: 'line', tag: 'profile', min: 2,
@@ -2168,8 +2400,8 @@
     ui.chartWrap.style.display = 'none';
     ui.chart = el('canvas', 'mt-chart');
     ui.chart.width = 232;
-    ui.chart.height = 84;
-    ui.chartInfo = el('div', 'mt-hint', '');
+    ui.chart.height = 110;
+    ui.chartInfo = el('div', 'mt-hint mt-chart-info', '');
     ui.chartWrap.appendChild(ui.chart);
     ui.chartWrap.appendChild(ui.chartInfo);
     pTools.body.appendChild(ui.chartWrap);
@@ -2458,6 +2690,7 @@
         spec.id = 'mt-' + d.id + '-' + (n++);
         spec.name = text;
         spec.properties = { type: 'annotation', kind: d.kind, drawingId: d.id, tool: d.tool };
+        if (d.description || d.photo) spec.properties.detail_rows = noteRows(d);
         list.push(ds.entities.add(spec));
       }
       if (d.kind === 'pin') {
@@ -2542,9 +2775,14 @@
         x.type = 'button';
         x.title = 'Delete ' + (d.name || d.kind);
         x.addEventListener('click', function () { removeDrawing(d.id); });
+        var note = el('button', 'mt-note', 'i');
+        note.type = 'button';
+        note.title = (d.description || d.photo ? 'Text and photo of ' : 'Add text and a photo to ') + (d.name || d.kind);
+        note.addEventListener('click', function () { openCard(d.id); });
         r.appendChild(dot);
         r.appendChild(name);
         r.appendChild(metric);
+        r.appendChild(note);
         r.appendChild(x);
         ui.list.appendChild(r);
       });
@@ -2554,6 +2792,8 @@
     function removeDrawing(id) {
       var gone = store.remove(id);
       if (!gone) return false;
+      if (m.cardId === id) closeCard();
+      dropCutFill(id);
       unrender(id);
       refreshList();
       status('Deleted ' + (gone.name || gone.kind) + '.');
@@ -2563,6 +2803,7 @@
     function removeLast() {
       var gone = store.removeLast();
       if (!gone) { status('No drawings to remove.'); return null; }
+      dropCutFill(gone.id);
       unrender(gone.id);
       refreshList();
       status('Removed ' + (gone.name || gone.kind) + '.');
@@ -2586,7 +2827,9 @@
       m.clearArmed = 0;
       ui.clearBtn.textContent = 'CLEAR';
       store.list().forEach(function (d) { unrender(d.id); });
+      dropCutFill();
       store.clear();
+      closeCard();
       refreshList();
       status('All drawings removed.');
       return true;
@@ -2784,7 +3027,9 @@
     function measuringHeight() { return !!(m.session && m.session.tool.id === 'height'); }
 
     // The vertical difference between two picked points, whichever was clicked first.
+    // Picked heights carry the scene's vertical exaggeration, so it is divided out.
     function heightText(rise, units) {
+      rise = rise / exaggeration();
       return 'Height ' + formatDistance(Math.abs(rise), units) + (rise >= 0 ? ' up' : ' down');
     }
 
@@ -2887,7 +3132,7 @@
       });
     }
 
-    function drawChart(samples, los, css) {
+    function drawChart(samples, los, css, stats) {
       ui.chartWrap.style.display = '';
       var g = typeof ui.chart.getContext === 'function' ? ui.chart.getContext('2d') : null;
       if (!g || samples.length < 2) return;
@@ -2927,10 +3172,30 @@
         g.lineWidth = 1.5;
         g.stroke();
       }
+      var steep = stats && stats.maxSlopeAt;
+      if (steep && samples[steep] && samples[steep - 1]) {
+        // The steepest step, in red, so the number below has a place on the chart.
+        g.beginPath();
+        g.moveTo(X(samples[steep - 1].d), Y(ys[steep - 1]));
+        g.lineTo(X(samples[steep].d), Y(ys[steep]));
+        g.strokeStyle = '#ff4040';
+        g.lineWidth = 3;
+        g.stroke();
+      }
       g.fillStyle = '#ffb000';
       g.font = '9px monospace';
       g.fillText(elevText(Math.max.apply(null, samples.map(function (s) { return s.h; }))), 3, 9);
+      if (stats) g.fillText(elevText(stats.min), 3, H - 2);
       g.fillText(formatDistance(D, prefs.units), W - 60, H - 2);
+    }
+
+    function slopeText(deg) { return isNum(deg) ? fixed(deg, 1) + DEG : '--'; }
+
+    function profileText(st) {
+      return 'Min ' + elevText(st.min) + '  median ' + elevText(st.median) + '  max ' + elevText(st.max) + '\n' +
+        'Climb ' + elevText(st.gain) + '  descent ' + elevText(st.loss) + '\n' +
+        'Slope max ' + slopeText(st.maxSlopeDeg) + ' (red)  mean ' + slopeText(st.meanSlopeDeg) +
+        '  over ' + formatDistance(st.distance, prefs.units);
     }
 
     function runProfile(d) {
@@ -2945,9 +3210,8 @@
         if (!hs) return null;
         var samples = pts.map(function (q, i) { return { d: q.d, h: hs[i] }; });
         var st = profileStats(samples);
-        drawChart(samples, null, d.color);
-        ui.chartInfo.textContent = 'Min ' + elevText(st.min) + '  max ' + elevText(st.max) +
-          '  climb ' + elevText(st.gain) + '  descent ' + elevText(st.loss);
+        drawChart(samples, null, d.color, st);
+        ui.chartInfo.textContent = profileText(st);
         status(d.name);
         return { samples: samples, stats: st };
       }, function (err) {
@@ -2978,6 +3242,145 @@
         status('Terrain sampling failed: ' + errMsg(err));
         return null;
       });
+    }
+
+    // -------- cut and fill
+
+    // A target height typed in the card: metres, or feet with "ft".
+    function parseTarget(text) {
+      var t = String(text == null ? '' : text).trim();
+      if (!t) return { empty: true };
+      var mm = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(m|ft)?$/i.exec(t.replace(/,/g, ''));
+      if (!mm) return null;
+      var v = Number(mm[1]) * (mm[2] && mm[2].toLowerCase() === 'ft' ? FT : 1);
+      return v >= -11000 && v <= 9000 ? { value: v } : null;
+    }
+
+    function dropCutFill(id) {
+      var c = m.cutfill;
+      if (!c || (id && c.drawingId !== id)) return;
+      if (c.entity) { try { ds.entities.remove(c.entity); } catch (err) { /* gone */ } }
+      m.cutfill = null;
+    }
+
+    function cutFillColour(dh, scale) {
+      var a = 0.35 + 0.55 * Math.min(1, Math.abs(dh) / (scale || 1));
+      return dh > 0 ? 'rgba(255,64,64,' + a.toFixed(2) + ')' : 'rgba(0,150,255,' + a.toFixed(2) + ')';
+    }
+
+    // The grid drawn on the ground: red where the ground is cut, blue where it is filled.
+    function cutFillOverlay(d, grid, heights, target, res) {
+      dropCutFill();
+      var entity = null;
+      if (C.ImageMaterialProperty && C.Rectangle && typeof C.Rectangle.fromDegrees === 'function') {
+        var cv = doc.createElement('canvas');
+        cv.width = grid.nx;
+        cv.height = grid.ny;
+        var g = typeof cv.getContext === 'function' ? cv.getContext('2d') : null;
+        if (g) {
+          var scale = 0;
+          heights.forEach(function (h) { if (Math.abs(h - target) > scale) scale = Math.abs(h - target); });
+          for (var k = 0; k < grid.index.length; k++) {
+            var at = grid.index[k];
+            if (at < 0) continue;
+            var dh = heights[at] - target;
+            if (Math.abs(dh) < 0.05) continue;
+            g.fillStyle = cutFillColour(dh, scale);
+            g.fillRect(k % grid.nx, Math.floor(k / grid.nx), 1, 1);
+          }
+          entity = ds.entities.add({
+            id: 'mt-cutfill-' + d.id,
+            name: 'Cut and fill: ' + displayName(d),
+            rectangle: {
+              coordinates: C.Rectangle.fromDegrees(grid.west, grid.south, grid.east, grid.north),
+              material: new C.ImageMaterialProperty({ image: cv, transparent: true })
+            },
+            properties: { type: 'Cut and fill', drawingId: d.id, detail_rows: res.rows }
+          });
+        }
+      }
+      m.cutfill = { drawingId: d.id, entity: entity, result: res };
+      return entity;
+    }
+
+    // Samples the terrain under a polygon on a grid of at most 64 by 64 and
+    // works out the cut and fill to targetText metres (empty: the mean ground
+    // height, which the card then shows).
+    function runCutFill(id, targetText) {
+      var d = store.get(id);
+      if (!d || d.kind !== 'polygon') return Promise.resolve({ error: 'Cut and fill needs a polygon.' });
+      var target = parseTarget(targetText);
+      if (!target) return Promise.resolve({ error: 'Write the target height in metres, such as 412.5 (or 1350 ft).' });
+      if (!terrainLive()) {
+        return Promise.resolve({ error: 'Cut and fill needs terrain: turn TERRAIN on in Map view, then run it again.' });
+      }
+      var grid = cutFillGrid(d.points, MAX_CUTFILL_CELLS);
+      if (!grid) return Promise.resolve({ error: 'Cut and fill needs a polygon of three corners or more.' });
+      status('Sampling terrain at ' + fixed(grid.points.length, 0) + ' points under ' + displayName(d) + '...');
+      return sampleHeights(grid.points).then(function (hs) {
+        if (!hs) return { error: 'Cut and fill needs terrain: turn TERRAIN on in Map view, then run it again.' };
+        var lo = Infinity, hi = -Infinity, sum = 0;
+        hs.forEach(function (h) { if (h < lo) lo = h; if (h > hi) hi = h; sum += h; });
+        var mean = sum / hs.length;
+        var tgt = target.empty ? mean : target.value;
+        var r = cutFill(hs, grid.cellAreaM2, tgt);
+        var u = prefs.units;
+        // Within a thousandth of the earth moved, the net is rounding, not a haul.
+        var net = Math.abs(r.netM3) <= Math.max(0.5, 0.001 * (r.cutM3 + r.fillM3)) ? 'Balanced: the cut fills the low ground'
+          : 'Net ' + formatVolume(Math.abs(r.netM3), u) + (r.netM3 > 0 ? ' to haul away' : ' to bring in');
+        var res = {
+          target: tgt, cutM3: r.cutM3, fillM3: r.fillM3, netM3: r.netM3, cells: r.cells,
+          min: lo, max: hi, mean: mean, areaM2: grid.areaM2, nx: grid.nx, ny: grid.ny,
+          text: 'Cut ' + formatVolume(r.cutM3, u) + '   fill ' + formatVolume(r.fillM3, u) + '\n' + net + '\n' +
+            'Ground ' + elevText(lo) + ' to ' + elevText(hi) + ', mean ' + elevText(mean) + '; target ' + elevText(tgt) + '\n' +
+            fixed(r.cells, 0) + ' points over ' + formatArea(grid.areaM2, u) + ' (grid ' + grid.nx + ' x ' + grid.ny + ')' +
+            ', terrain ' + (m.terrainSource === 'page' ? 'from the page' : m.terrainSource || 'on')
+        };
+        res.rows = [
+          ['TARGET', elevText(tgt)], ['CUT', formatVolume(r.cutM3, u)], ['FILL', formatVolume(r.fillM3, u)],
+          ['NET', net], ['GROUND', elevText(lo) + ' to ' + elevText(hi) + ', mean ' + elevText(mean)],
+          ['SAMPLES', fixed(r.cells, 0) + ' over ' + formatArea(grid.areaM2, u)],
+          ['KEY', 'red is ground cut away, blue is ground filled']
+        ];
+        cutFillOverlay(d, grid, hs, tgt, res);
+        status('Cut and fill on ' + displayName(d) + ': cut ' + formatVolume(r.cutM3, u) + ', fill ' + formatVolume(r.fillM3, u) + '.');
+        return res;
+      }, function (err) {
+        var msg = 'Terrain sampling failed: ' + errMsg(err);
+        status(msg);
+        return { error: msg };
+      });
+    }
+
+    function cutFillBlock(box, d) {
+      var wrap = el('div', 'mt-cutfill');
+      var last = m.cutfill && m.cutfill.drawingId === d.id ? m.cutfill.result : null;
+      var target = input('mean', 'Target ground height in metres (or ft); empty uses the mean ground height',
+        last ? String(Math.round(last.target * 10) / 10) : '');
+      target.className += ' mt-cutfill-target';
+      var out = el('div', 'mt-cutfill-out', last ? last.text : 'Cut and fill: the earth to move to level this ground at one height.');
+      var go = button('CUT/FILL', 'Sample the terrain under this polygon (up to 64 by 64 points) and work out the cut and fill', function () {
+        out.textContent = 'Sampling terrain...';
+        runCutFill(d.id, target.value).then(function (res) {
+          if (res.error) { out.textContent = res.error; return; }
+          target.value = String(Math.round(res.target * 10) / 10);
+          out.textContent = res.text;
+        });
+      });
+      row(wrap, [el('span', 'mt-label', 'Cut and fill to'), target, el('span', 'mt-label', 'm'), go]);
+      var key = el('div', 'mt-hint');
+      var red = el('span', 'mt-cutfill-key');
+      red.style.background = '#ff4040';
+      var blue = el('span', 'mt-cutfill-key');
+      blue.style.background = '#0096ff';
+      key.appendChild(red);
+      key.appendChild(el('span', null, 'cut  '));
+      key.appendChild(blue);
+      key.appendChild(el('span', null, 'fill'));
+      wrap.appendChild(out);
+      wrap.appendChild(key);
+      box.appendChild(wrap);
+      return wrap;
     }
 
     // -------- graticule and terminator
@@ -3241,6 +3644,132 @@
         return name;
       });
       return p;
+    }
+
+    // -------- placemark card: a drawing's text and photo (click it, or its i in the list)
+
+    function noteRows(d) {
+      var rows = [];
+      if (d.description) rows.push(['NOTE', d.description]);
+      if (d.photo) rows.push(['PHOTO', d.photo]);
+      return rows;
+    }
+
+    function closeCard() {
+      if (m.card) detach(m.card);
+      m.card = null;
+      m.cardId = null;
+    }
+
+    function drawingAtEntity(entity) {
+      if (!entity) return null;
+      if (m.cutfill && m.cutfill.entity === entity) return store.get(m.cutfill.drawingId);
+      var ids = Object.keys(m.rendered);
+      for (var i = 0; i < ids.length; i++) {
+        if (m.rendered[ids[i]].indexOf(entity) >= 0) return store.get(ids[i]);
+      }
+      return null;
+    }
+
+    function cardFromClick(pos) {
+      if (!pos || typeof scene.pick !== 'function') return null;
+      var hit = null;
+      try { hit = scene.pick(pos); } catch (err) { hit = null; }
+      var d = drawingAtEntity(hit && hit.id);
+      return d ? openCard(d.id, pos) : null;
+    }
+
+    function cardView(box, d) {
+      box.appendChild(el('div', 'mt-card-text', d.description || 'No text yet. EDIT adds a note and a photo.'));
+      if (d.photo) {
+        var host = photoHost(d.photo);
+        var wrap = el('div', 'mt-card-photo');
+        var img = el('img');
+        img.alt = 'Photo for ' + displayName(d);
+        img.referrerPolicy = 'no-referrer';
+        img.loading = 'lazy';
+        img.addEventListener('error', function () { wrap.textContent = 'The photo at ' + host + ' did not load.'; });
+        img.src = d.photo;
+        var a = el('a', null, 'Photo: ' + host);
+        a.href = d.photo;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.title = 'Open the photo at ' + host + ' in a new tab';
+        wrap.appendChild(img);
+        wrap.appendChild(a);
+        box.appendChild(wrap);
+      }
+      if (d.kind === 'polygon') cutFillBlock(box, d);
+      var actions = el('div', 'mt-row');
+      actions.appendChild(button('EDIT', 'Write a note and add a photo address', function () { openCard(d.id, null, true); }));
+      actions.appendChild(button('FLY', 'Fly to ' + displayName(d), function () { flyToDrawings([d]); }));
+      actions.appendChild(button('X', 'Close', function () { closeCard(); }));
+      box.appendChild(actions);
+    }
+
+    function cardEditor(box, d) {
+      var area = el('textarea', 'mt-input');
+      area.value = d.description;
+      area.maxLength = MAX_DESCRIPTION;
+      area.placeholder = 'A note for this place. Line breaks are kept, up to ' + fixed(MAX_DESCRIPTION, 0) + ' characters.';
+      area.setAttribute('aria-label', 'Text of ' + displayName(d));
+      var count = el('div', 'mt-card-count');
+      function recount() { count.textContent = fixed(Math.min(area.value.length, MAX_DESCRIPTION), 0) + ' / ' + fixed(MAX_DESCRIPTION, 0); }
+      recount();
+      area.addEventListener('input', recount);
+      var url = input('https:// address of a photo', 'A photo for this card: the https:// address of an image', d.photo);
+      url.className += ' mt-card-url';
+      var msg = el('div', 'mt-card-msg', 'The photo stays at its own address; nothing is uploaded.');
+      box.appendChild(area);
+      box.appendChild(count);
+      box.appendChild(url);
+      box.appendChild(msg);
+      var actions = el('div', 'mt-row');
+      actions.appendChild(button('SAVE', 'Save the text and the photo', function () {
+        var typed = String(url.value || '').trim();
+        var photo = cleanPhoto(typed);
+        if (typed && !photo) {
+          msg.textContent = /^https:\/\//i.test(typed)
+            ? 'That photo address has spaces or quotes in it; paste the plain https:// link.'
+            : 'A photo address must start with https://.';
+          return;
+        }
+        var saved = store.update(d.id, { description: area.value, photo: photo });
+        if (!saved) { msg.textContent = 'That drawing is gone; nothing was saved.'; return; }
+        renderDrawing(saved);
+        refreshList();
+        var what = saved.description && saved.photo ? 'text and photo' : saved.photo ? 'photo' : saved.description ? 'text' : '';
+        status(what ? 'Saved the ' + what + ' on ' + displayName(saved) + '.' : 'Cleared the text and photo on ' + displayName(saved) + '.');
+        openCard(saved.id);
+      }));
+      actions.appendChild(button('CANCEL', 'Keep what was there', function () { openCard(d.id); }));
+      box.appendChild(actions);
+      if (typeof area.focus === 'function') { try { area.focus(); } catch (err) { /* not focusable */ } }
+    }
+
+    function openCard(id, pos, editing) {
+      var d = store.get(id);
+      if (!d) return null;
+      closeCard();
+      closePopup();
+      var vw = global.innerWidth || 1200;
+      var vh = global.innerHeight || 800;
+      var spot = pos || m.cardPos || { x: vw / 2 - 160, y: 120 };
+      m.cardPos = spot;
+      var box = el('div', 'mt-pop mt-card');
+      box.style.left = clamp(spot.x + 12, 4, vw - 340) + 'px';
+      box.style.top = clamp(spot.y + 12, 46, vh - 420) + 'px';
+      box.appendChild(el('div', 'mt-card-title', displayName(d)));
+      var p = d.points[0];
+      var mgrs = d.kind === 'pin' ? toMGRS(p[1], p[0], 4) : '';
+      box.appendChild(el('div', 'mt-hint', d.kind === 'pin'
+        ? formatDecimal(p[1], p[0], 5) + (mgrs ? '  MGRS ' + mgrs : '')
+        : d.kind.toUpperCase() + '  ' + drawingMetric(d, prefs.units)));
+      if (editing) cardEditor(box, d); else cardView(box, d);
+      if (doc.body) doc.body.appendChild(box);
+      m.card = box;
+      m.cardId = d.id;
+      return box;
     }
 
     // -------- camera controls
@@ -3642,7 +4171,7 @@
       if (m.session) updateLive();
     }, T.MOUSE_MOVE);
     handler.setInputAction(function (ev) {
-      if (!m.session) return;
+      if (!m.session) { cardFromClick(ev && ev.position); return; }
       var p = pickLatLon(ev && ev.position, measuringHeight());
       if (!p) { status('That click missed the globe.'); return; }
       addPoint(p);
@@ -3686,6 +4215,7 @@
         return false;
       }
       if (m.popup && key === 'Escape') { closePopup(); return true; }
+      if (m.card && key === 'Escape') { closeCard(); return true; }
       return false;
     }
     on(doc, 'keydown', function (e) {
@@ -3722,6 +4252,7 @@
       if (m.session) endSession();
       m.destroyed = true;
       closePopup();
+      closeCard();
       cleanup.splice(0).forEach(function (fn) { try { fn(); } catch (err) { /* keep going */ } });
       [ds, gridDs, sunDs].forEach(function (d) { try { viewer.dataSources.remove(d, true); } catch (err) { /* gone */ } });
       detach(ui.readout);
@@ -3772,6 +4303,8 @@
       reverseGeocode: reverseGeocode,
       showPopup: showPopup,
       closePopup: closePopup,
+      openCard: openCard,
+      closeCard: closeCard,
       screenshot: screenshot,
       toggleFullscreen: toggleFullscreen,
       setTerrain: setTerrain,
@@ -3793,6 +4326,7 @@
       updateScale: updateScale,
       runProfile: runProfile,
       runLos: runLos,
+      runCutFill: runCutFill,
       handleKey: handleKey,
       isActive: function () { return !!m.session; },
       destroy: destroy
@@ -3910,6 +4444,10 @@
     sanitizeDrawing: sanitizeDrawing,
     sanitizeView: sanitizeView,
     drawingMetric: drawingMetric,
+    cleanDescription: cleanDescription,
+    cleanPhoto: cleanPhoto,
+    descriptionFromHtml: descriptionFromHtml,
+    MAX_DESCRIPTION: MAX_DESCRIPTION,
     createBookmarkStore: createBookmarkStore,
     createDrawingStore: createDrawingStore,
     memoryStorage: memoryStorage,
@@ -3922,6 +4460,11 @@
     lineOfSight: lineOfSight,
     profilePoints: profilePoints,
     profileStats: profileStats,
+    cutFill: cutFill,
+    cutFillGrid: cutFillGrid,
+    insideRing: insideRing,
+    formatVolume: formatVolume,
+    MAX_CUTFILL_CELLS: MAX_CUTFILL_CELLS,
     nominatimReverseUrl: nominatimReverseUrl,
     nominatimSearchUrl: nominatimSearchUrl,
     reverseGeocodeUrl: reverseGeocodeUrl,

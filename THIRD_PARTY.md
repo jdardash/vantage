@@ -244,3 +244,208 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Street-level pictures with a token (optional) | Mapillary Graph API v4, only when the user sets `MAPILLARY_TOKEN`; the token goes in a request header and never reaches the browser | CC BY-SA 4.0, credited on screen |
 | 360 panorama viewer | Photo Sphere Viewer 5.15.1 (`@photo-sphere-viewer/core`), loaded at run time from jsDelivr when a 360 picture opens; nothing copied into the repo | MIT |
 | Street View style coverage lines, arrow stepping along a sequence | Google Street View, idea only; no donor code found in `reference/`; `static/js/streetlevel.js` and `src/sda/streetlevel.py` are ours | Ours |
+
+## Conjunction heatmap (close-the-gaps task 2)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Solar site check (task P5)
+
+| What | Source | License |
+| --- | --- | --- |
+| Roof yield in `src/sda/solar.py` (`GET /api/solar`): monthly and yearly energy of a fixed crystalline-silicon array | PVGIS 5.3 `PVcalc` (`re.jrc.ec.europa.eu/api/v5_3/PVcalc`), European Commission Joint Research Centre, keyless, asked server-side at 1 kWp and scaled; radiation from PVGIS-SARAH3, NSRDB or ERA5 as PVGIS chooses | Free reuse with acknowledgement of the source; credited on the card as "Solar estimate: PVGIS 5.3, (c) European Union, Joint Research Centre" |
+| `tests/data/pvgis_pvcalc_kano.json`, `tests/data/pvgis_pvcalc_sea.json` | Two live PVGIS 5.3 answers captured 2026-11-24 (Kano at 12.0 N 8.52 E with its `meta` block removed; a Pacific point PVGIS calls sea) | As above |
+| Donor search | pvlib-python (BSD-3) wraps PVGIS `seriescalc`, `tmy` and `printhorizon` but not `PVcalc`; nothing was copied. Its `get_pvgis_horizon` is the donor to read for task P5b's horizon profile | BSD-3-Clause |
+
+## 16-day weather overlay (task P6)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Temperature and rain forecast grid (`src/sda/forecastgrid.py`, `GET /api/weather/forecast`, `static/js/forecast.js`) | Open-Meteo forecast API (`api.open-meteo.com/v1/forecast`), keyless, one request per grid of at most 96 points, cached an hour, one call a second through `hostthrottle`, at most 30 uncached grids a UTC day; the test fixture `tests/data/open_meteo_forecast_grid.json` is one live answer for three points captured 2026-11-23 | CC BY 4.0, free for non-commercial use; credited on screen ("Weather data by Open-Meteo.com") |
+| Temperature colour scale in `static/js/forecast.js` | Turbo colormap, Anton Mikhailov (Google LLC), the published polynomial approximation sampled at eleven stops between 0.1 and 0.95 | Apache-2.0; credited in the panel |
+| Donor search | gods-eye-view `server/providers/regional/weather.js` at fca2c81 reads Open-Meteo current conditions for one point; no reference project draws a forecast grid with a time slider, so the grid, steps and drawing are ours, following this repo's `routes/weather.py` wind grid (multi-point Open-Meteo request) | Ours |
+
+## Movie maker and high-resolution capture (task P4)
+
+| Our file | Donor | License | What was taken |
+| --- | --- | --- | --- |
+| `static/js/capture.js` `webmWithDuration` | keeptrack.space `src/plugins/screen-recorder/webm-duration.ts` at 575a8da | AGPL-3.0; idea only, rewritten in ES5, no code copied | Writing the missing Segment Info Duration into the head of a MediaRecorder WebM so players can seek it, and refusing when a SeekHead, Cues or Cluster comes before Info |
+| `static/js/capture.js` postRender read, credit strip | Our own `static/js/maptools.js` `screenshot()` and `static/js/presentation.js` `shareParts()` | Ours | The canvas copy inside `scene.postRender` (the WebGL buffer is not preserved), and the share card's attribution line for the credits along the bottom edge |
+
+## Data layer catalog (task P1)
+
+`static/js/datalayers.js` draws these layers straight from their public tile, WMS or ArcGIS
+export services in the browser; nothing is copied into the repo and no code was taken. Each
+layer's credit is shown on its panel row, on the click card and in Cesium's credit line.
+`src/sda/datalayers.py` reads the same catalog for the assistant. The search fold is this
+project's own, shared with `static/js/omnisearch.js`.
+
+| Layers | Source | Terms |
+| --- | --- | --- |
+| Population density, night lights, human footprint, urban expansion, anthropogenic biomes, low coastal zone, MODIS land cover, canopy height (GEDI), mangroves, croplands, flood history, floods in the last two days, land surface temperature, urban heat islands, SRTM elevation colours | NASA GIBS WMTS (`gibs.earthdata.nasa.gov`), with NASA SEDAC / CIESIN Columbia University, NASA Black Marble, MODIS, LANCE and GEDI products; DescribeDomains read for the latest date of timed layers | NASA open data, credit to NASA and each dataset's authors |
+| Land cover, 10 m (2025) | Impact Observatory, Microsoft and Esri, Sentinel-2 10 m Land Use/Land Cover ImageServer (`ic.imagery1.arcgis.com`) | CC BY 4.0 |
+| Land cover, US (NLCD 2021) | USGS MRLC GeoServer WMS (`mrlc.gov`) | US Government work, public |
+| Forest loss since 2001 | Hansen et al. 2013, University of Maryland and Google, Global Forest Change v1.13 tiles (`earthenginepartners-hansen`) | CC BY 4.0 |
+| Surface water occurrence, seasonality, change | EC JRC and Google, Global Surface Water 1984-2021 tiles (Pekel et al. 2016) | Free with credit to EC JRC and Google |
+| Hillshade | Esri World Hillshade tiles (`server.arcgisonline.com`) | Esri terms of use, credit line as the service reports it |
+| Flood zones, US | FEMA National Flood Hazard Layer, MapServer export and query | US Government work, public |
+| Census tracts, counties, ZIP code areas, congressional districts | US Census Bureau TIGERweb MapServer export and query | US Government work, public |
+| Imagery capture date readout (status bar, "Imagery 2026-01-12, 0.34 m, Vantor") | Esri World Imagery MapServer Citations layer (`services.arcgisonline.com/.../World_Imagery/MapServer/4/query`) and each Wayback release's own metadata service (`metadata.maptiles.arcgis.com`), keyless, through `GET /api/imagery/date`, cached 7 days per 0.01 degree cell | Esri World Imagery terms of use; Esri credited on screen and in the info card |
+| Wayback metadata sublayer per zoom (layer = 23 - zoom, zoom 10 to 23) and the metadata field names | Esri/wayback-core `src/metadata/index.ts` and `src/metadata/config.ts` at 9a47694 | Apache-2.0; rewritten in Python, no code copied |
+| Street View back in time (capture date windows, "Also seen" months within 15 m) | Panoramax STAC `datetime` interval and Mapillary Graph API `start_captured_at` / `end_captured_at`, through `GET /api/streetlevel?after=&before=` and `GET /api/streetlevel/captures`; Google Street View's "see more dates", idea only | As the street-level rows above |
+## Street infrastructure from imagery (Google parity G10b)
+
+| What | Source | Licence | Notes |
+| --- | --- | --- | --- |
+| Hydrants, street lights, manholes, catch basins, traffic lights, stop, give way and speed signs detected in street photos | Mapillary Graph API v4 `GET /map_features` (bbox, `object_values` filter, fields `id,object_value,object_type,geometry,first_seen_at,last_seen_at,aligned_direction`), only when the user sets the free `MAPILLARY_TOKEN`; fetched by `src/sda/mapillary_features.py` through the G5 client in `src/sda/streetlevel.py` (token in a header, one request a second, boxes cached 1 h), merged into `GET /api/places` | CC BY-SA 4.0, credited on the panel, the card and the attribution field |
+| The map feature field list and their meaning | mapillary/mapillary-python-sdk `src/mapillary/config/api/entities.py` (`get_map_feature_fields`) at 1b6c3c2 | MIT; field names read, no code copied. The SDK has no bbox `map_features` parser (it walks vector tiles), so the parser, the shared-vocabulary mapping and the 10 m same-kind dedupe are ours |
+| Searched with nothing to take | `reference/` (no Mapillary map feature code; `gods-view-sweden` `get_map_features` is an OSM tool), GitHub code and repo search (one unlicensed, abandoned repo, sagun-karki/MapillaryMapFeatures, 2024) | n/a | n/a |
+## Estimated front lines (close-the-gaps task 6)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/conflict.py` (`chaikin`) | simplifaisoul/osiris | `src/lib/lidar/drainage.ts` (`chaikin`) | 231881e | MIT, Copyright (c) 2026 simplifaisoul | The 0.75 / 0.25 corner cut, two passes, open-line ends kept. Rewritten in Python; closed loops kept closed is ours |
+| `src/sda/conflict.py` (`estimated_front`, `theatre_land`, `front_for`) | none: `reference/` has no estimator (osiris `api/frontlines` only relays DeepStateMap); ARGOS ATLAS drawn fronts were the idea only | n/a | n/a | Ours | Nearest-town grid with a 40 km reach, Natural Earth land mask (public domain, via `sda.intel`), edges between differently held cells chained and smoothed. The towns held come from the Wikipedia detailed-map modules (CC BY-SA 4.0), credited on every line's card |
+## Cel-shaded style (close-the-gaps task 13)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/templates/static/js/styles.js` (`CEL_SHADER`, the `cel` style) | [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view) | `src/styles/anime.js:7-72` (`animeShader`) | fca2c81d86747c17a211c7f7a009af387633d229 | MIT, Copyright (c) 2026 Bilawal Sidhu | The luma banding `bands = mix(256.0, 4.0, intensity)` (five levels at full strength), the `rgb2hsv` / `hsv2rgb` pair, the saturation boost and its `saturation` uniform, the warm shift `vec3(1.02, 1.0, 0.95)`, the `edgeThick` uniform and the 4-tap colour-difference outline. Ours: the Sobel pass over log2 distance read from `depthTexture` (raw log depth under `LOG_DEPTH`, else `czm_readDepth`), so buildings and the Earth's limb ink at any scale; the cap on the luma scale; the saturation boost faded out in the shadows; the CSS fallback filter |
+| Relative-motion view and a proximity (neighbours) list | keeptrack.space (AGPL-3.0), idea only; CW equations from Clohessy and Wiltshire (1960) and Vallado, Fundamentals of Astrodynamics and Applications (2013) eq. 6-66 | Ours, no code copied; the neighbours search reuses this repo's own conjunction gate |
+## Keyless road cameras and live video (close-the-gaps task 11)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/camera_sources.py` | simplifaisoul/osiris | `src/app/api/cctv/scotland.ts` (`mapScotlandSite`), `mississippi.ts`, `stream/route.ts` (`locateMississippi`, the 30 min found and 1 min failed cache), `tools/generate-mississippi-catalogue.mjs` (the `LoadCameraData` page method), `idaho.ts` and `ibi511.ts` (`buildQuery`, `parseWkt`, `cameraLabel`, the agency exclusions and the 95 percent short-read guard) | 231881e | MIT, Copyright (c) 2026 simplifaisoul | The three source endpoints, their field names, the Scotland and Idaho bounding boxes, the MDOT stream-server pattern and the redirect-on-open design, the IBI 511 paging and labelling rules. Rewritten in Python. Ours: every row goes through `cameras.normalize_feature` (the same ethics filters as the Argus rows), Traffic Scotland kept link-only, one MDOT pin per site located at open time, the HLS CORS probe (playlist plus first child, every redirect hop re-checked) and the `live_video` count |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Traffic Scotland trunk road cameras (names, positions, region) | Transport Scotland, `https://www.traffic.gov.scot/tsis/cameras`, keyless, read at import only | Camera images are Crown copyright (Scottish Government) and its copyright page forbids linking to them, so the cameras are links to traffic.gov.scot and the images are never fetched or shown |
+| Mississippi DOT camera sites and live HLS | MDOTtraffic, `https://www.mdottraffic.com/default.aspx/LoadCameraData` at import; the site page `mapbubbles/camerasite.aspx?site=N` when a camera is opened (`GET /api/cameras/{rid}/stream`); streams play from MDOT's Wowza servers, which send `Access-Control-Allow-Origin: *` | Public agency feed, keyless, no licence stated; credited as Mississippi Department of Transportation |
+| Idaho 511 cameras | Idaho Transportation Department, `https://511.idaho.gov/List/GetData/Cameras` (IBI 511), keyless, at import; stills load from 511.idaho.gov | Public agency feed, keyless, no licence stated; credited as Idaho Transportation Department |
+| Hosts whose HLS streams send CORS headers (`CORS_HLS_HOSTS`) | Our own probe of the Argus catalog's HLS hosts on 2026-11-23 (93 of 127 hosts) | Measurement, ours |
+## Camera viewshed (close-the-gaps task 7)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/templates/static/js/camview.js` | [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view) | `src/data/cctvViewshed.js` (`cameraHue`, `viewshedColors`), `src/data/cctvFootprint.js` (`planeDimensions`), `src/data/directionText.js` (`directionToHeading`) | fca2c81d86747c17a211c7f7a009af387633d229 | MIT, Copyright (c) 2026 Bilawal Sidhu | The golden-angle camera hue (137.50776405003785 deg) copied as `hue()`; the fill and line alpha levels (0.12 / 0.22, 0.85 / 1.0) and saturation and lightness; the pose limits (pitch -89 to 89) and the pitched far plane with its vertical field of view from a 16:9 aspect, whose top tilts forward on a downward pitch; the travel-direction tier ("NB", "Northbound", ...) of the name parser, offered as a one-click guess only. Ported to ES5. Ours: the terrain-clipped ground footprint (24 samples per ray, line-of-sight walk with refraction, rays every 2 degrees, the full circle while the heading is unknown), the per-camera pose store, the card control and the clickable cone entities. Not taken: `fallbackHeadingFromId` (it invents a heading from an id hash) and the bare-cardinal and intercardinal tiers of the name parser (street names such as "NE 45th St") |
+## Movement where trips are not free (task P9)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Public GPS traces overlay in `static/js/mapsoverlays.js` (Movement group) | OpenStreetMap public GPS traces tiles, `https://gps-tile.openstreetmap.org/lines/{z}/{x}/{y}.png`, keyless, loaded by the browser (the server answers `Access-Control-Allow-Origin: *`; confirmed 200 image/png on 2026-11-24). Zoom 20 at most, as openstreetmap/leaflet-osm `leaflet-osm.js` sets `maxNativeZoom: 20` for its GPS layer; only that fact was taken, no code. No tile policy names this server, so the standard OSMF tile usage policy is followed: normal browser requests with the page's own User-Agent and cache, no bulk download or prefetch | OpenStreetMap contributors, credited on screen ("GPS traces: OpenStreetMap contributors (public GPS uploads, openstreetmap.org/traces)") |
+| Traffic counts (`src/sda/trafficcounts.py`, `GET /api/traffic-counts`, `GET /api/traffic-counts/sources`) | Seven keyless ArcGIS REST layers confirmed live on 2026-11-24: Caltrans `CHhighway/Traffic_AADT` (year from ArcGIS item d8833219913c44358f2a9a71bda57f76, "2024 Traffic Volumes"), TxDOT `TxDOT_AADT_Annuals_(Public_View)`, WSDOT `Shared/TrafficData/MapServer/0`, NCDOT `NCDOT__2024_AADT_Stations_published_September_2025`, FDOT `Annual_Average_Daily_Traffic_TDA`, UDOT `AADT2024_Rounded`, WVDOT `AADT_Traffic_Count`. Fixtures under `tests/data/trafficcounts/` are trimmed live answers from the same day | Public government data offered for information without warranty, each publisher's ArcGIS item terms quoted in its registry entry; each card names the agency, the licence line and the dataset page |
+| Dropped | TxDOT `TxDOT_AADT_Annuals` (answers "Token Required"; the `(Public_View)` layer is used instead), FDOT `gis.fdot.gov` (Azure WAF page to scripted clients; the FDOT ArcGIS Online layer is used instead), Colorado `AADT_All_Years_Data` (two-digit year columns, left for later). Signal level of service: no free live source | |
+| Donor search | `reference/` has no AADT or GPS-trace code (ripgrep over js, ts, py, json and md for `gps-tile`, `AADT`, "annual average daily traffic"). The registry, parser and Movement group are ours, following this repo's `airquality.py` and `mapsoverlays.js` patterns | Ours |
+## Classify land from your own examples (task P10)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Sentinel-2 L2A bands B02, B03, B04, B08, B11, B12 (`src/sda/landclassify.py`, `POST /api/classify`, `static/js/landclassify.js`) | Element 84 Earth Search STAC API v1 (`earth-search.aws.element84.com/v1`, collection `sentinel-2-l2a`, keyless, one search a second through `hostthrottle`, cached a day) and the cloud-optimised GeoTIFFs it lists on the AWS Open Data bucket `sentinel-cogs` (range requests, a fifth of a second apart per host); the fixtures `tests/data/earthsearch_s2_l2a_kano.json` (trimmed item search) and `tests/data/s2_l2a_b02_cog_head.bin` (first IFD of one B02 file) were captured 2026-11-23 | Copernicus Sentinel data, free and open (Copernicus licence); credited on screen ("Contains modified Copernicus Sentinel data YEAR (ESA)") |
+| GeoTIFF range reader in `landclassify.py` (tiled, deflate, horizontal predictor) | Written from the TIFF 6.0 specification; the COG read pattern (header range, then coalesced tile ranges) follows geospatial-jeff/aiocogeo at its last push 2021-07-02 and cgohlke/tifffile; neither is installed or copied | aiocogeo MIT, tifffile BSD-3-Clause; ideas only, no code copied |
+| Lat/lon to UTM in `landclassify.py` | Krueger series to third order in n as given by C. F. F. Karney, "Transverse Mercator with an accuracy of a few nanometers", J. Geodesy 85 (2011) | Published formulas |
+| Random forest | scikit-learn `RandomForestClassifier` when the optional extra `[classify]` is installed; otherwise the NumPy forest in `landclassify.py` (bootstrap, Gini, sqrt(features) per split), ours | scikit-learn BSD-3-Clause (optional dependency, not vendored) |
+| Donor search | No project in `reference/` classifies imagery; Google Earth Engine's Classify and the AlphaEarth embeddings need an Earth Engine registration, so they are named in the panel as off | Ours |
+## Roof shading from free lidar (task P5b)
+
+| What | Source | License |
+| --- | --- | --- |
+| Roof surface in `src/sda/lidar_roof.py` (`GET /api/lidar/roof`): every non-noise lidar return, so roofs, trees and walls are kept | "USGS 3DEP Lidar Digital Surface Model" (`3dep-lidar-dsm`, 2 m cells made with PDAL from the 3DEP COPC point clouds) on Microsoft Planetary Computer, keyless STAC search and data API crop (`/api/data/v1/item/bbox/...npy`), read at 1 m with bilinear resampling | USGS 3DEP data is public domain; credited on the card as "Lidar: USGS 3D Elevation Program (public domain), surface model via Microsoft Planetary Computer" |
+| Ground under the roof (roof cells versus ground cells, building height) | USGS 3DEP bare-earth DEM ImageServer `elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage`, keyless, raw float32 (`format=bsq`). It has buildings and trees removed, so it never gives a pitch; the service offers no surface model | Public domain (USGS), credited on the card |
+| `tests/data/lidar_roof/` | A live capture on 2026-11-23 of the two crops above and the trimmed STAC answer, for a house in Old Town Fort Collins, Colorado (OpenStreetMap way 340511878, outline ODbL) with 20 m around it | As above |
+| Horizon shading method (direct light lost when the sun is below the horizon in its direction, diffuse kept) | pvlib-python `docs/examples/shading/plot_simple_irradiance_adjustment_for_horizon_shading.py` at 91a21d9 | BSD-3-Clause; method only, rewritten with our own horizon tracer, plane fit and roof-face grouping |
+| Sun position | The project's own `sda.passes.solar_position_eci_km` and `gmst_rad`, checked against NREL SPA's published worked example (Reda and Andreas 2004) to 0.01 degree | Ours |
+| Clear-sky direct light | Meinel and Meinel (1976) direct-beam model with the Kasten and Young (1989) air mass, textbook formulas | Published formulas |
+| Donor search | GitHub "rooftop solar lidar" and "horizon DEM solar shading" (top hits: one-star or zero-star student projects, 2017 to 2026); pvlib has no surface-model horizon tracer. Nothing copied | n/a |
+## Import anything (task P2)
+
+| What | Source | License |
+| --- | --- | --- |
+| Zipped shapefile reader, `static/js/vendor/shp.min.js` | shpjs 6.2.0 (`shpjs` on npm, `dist/shp.min.js`), fetched 2026-11-23; bundles proj4 for the `.prj` reprojection and its own unzip | MIT, Copyright (c) 2014 Calvin Metcalf; full text in `static/js/vendor/NOTICE.txt` |
+| GeoTIFF reader, `static/js/vendor/geotiff.min.js` | geotiff.js 3.0.5 (`geotiff` on npm, `dist-browser/geotiff.js`), fetched 2026-11-23, the `sourceMappingURL` line removed | MIT, Copyright (c) 2015 EOX IT Services GmbH; full text in `NOTICE.txt` |
+| KMZ unzip, `static/js/vendor/jszip.min.js` | JSZip 3.10.2 (`jszip` on npm, `dist/jszip.min.js`), fetched 2026-11-23 | Dual MIT or GPLv3, used under MIT, Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, Antonio Afonso; full text in `NOTICE.txt` |
+| KML parsing in `static/js/importer.js` | This repo's `static/js/maptools.js` (`SDAMapTools.parseXml`, `descriptionFromHtml`); GPX files are handed to `SDAMapTools.importText` | Ours |
+| Numeric colour ramp | Viridis (matplotlib, Stefan van der Walt and Nathaniel Smith), ten stops | CC0 |
+| Categorical colour ramp | Tableau 10 colours (the matplotlib `tab10` list) | Colour values only |
+| Address geocoding, `src/sda/geocode_batch.py` and `POST /api/geocode/batch` | OpenStreetMap Nominatim (`nominatim.openstreetmap.org/search`), one request a second through `hostthrottle`, a generic `vantage/` User-Agent, answers cached 30 days, at most 500 addresses a batch | OpenStreetMap data (ODbL), credited in the import panel; Nominatim usage policy |
+| `tests/data/nominatim_search_white_house.json` | One live Nominatim search answer captured 2026-11-23 | ODbL |
+| Test fixtures in `tests/data/importer/` | Written by `tests/data/importer/make_fixtures.py` (stdlib only); city coordinates and populations rounded from public figures | Ours |
+## Area search with Claude (task A5)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Imagery searched by `src/sda/areasearch.py` (`POST /api/assistant/area-search`, `static/js/areasearch.js`) | Esri World Imagery tiles (`services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`), keyless, fetched server-side through `hostthrottle` a quarter second apart, at most 25 per search, cached in memory | Esri terms of use for ArcGIS Online basemaps; credited in the panel ("Esri, Maxar, Earthstar Geographics"), as the globe's own Esri layer already is |
+| Tile and pixel to latitude and longitude conversion | The standard slippy-map tile formulas (OpenStreetMap wiki "Slippy map tilenames"), written out from the formulas, nothing copied | Public formulas |
+| Claude call, quota guard, owner gate | This repo's own `sda.claudecode` and `sda.owner_gate` (task A1, adapted from the owner's diakrisis project), reused unchanged | Ours |
+| Donor search | No project in `reference/` searches aerial imagery with a model (satlas has an AI agent over the orbital catalog, not over imagery), so the batching, prompt and parser are ours | Ours |
+## Open parcels and zoning (task P8)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Service registry (`src/sda/cadastre.py`, `GET /api/cadastre/sources`, `/api/cadastre/at`, `/api/cadastre/view`, `static/js/cadastre.js`) | Endpoints for the US statewide layers were found through urbankitstudio/atlas (npm `@urbankitstudio/atlas` 0.9.15, used by urbankitstudio/mcp-atlas), then each was queried live on 2026-11-23 and recorded only when it answered; the Australian, NZ, Canadian, French and Dutch services and the city zoning layers come from each publisher's own catalogue and ArcGIS Online search. No code was copied; the registry, queries and parsing are ours | atlas is MIT |
+| Test fixtures `tests/data/cadastre/*.json` | One live answer per protocol, captured 2026-11-23 from the services named in the file names, trimmed to a few features | As the service below |
+| LINZ NZ Primary Parcels (`nz-linz-parcels`) | Sourced from the LINZ Data Service and licensed for reuse under CC BY 4.0; `data.linz.govt.nz`; needs the free key in `LINZ_API_KEY`, read server-side only; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| NSW Cadastre lots (`au-nsw-lots`) | Spatial Services NSW, Department of Customer Service; `maps.six.nsw.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| NSW Land Zoning (LEP) (`au-nsw-zoning`) | NSW Department of Planning, Housing and Infrastructure; `mapprod3.environment.nsw.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Queensland cadastral parcels (`au-qld-parcels`) | State of Queensland (Department of Natural Resources and Mines, Manufacturing and Regional and Rural Development); `spatial-gis.information.qld.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Vicmap Property parcels (`au-vic-parcels`) | State of Victoria (Department of Transport and Planning), Vicmap Property; `opendata.maps.vic.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Vicmap Planning zones (`au-vic-zoning`) | State of Victoria (Department of Transport and Planning), Vicmap Planning; `opendata.maps.vic.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Tasmania cadastral parcels (the LIST) (`au-tas-parcels`) | the LIST, State of Tasmania; `services.thelist.tas.gov.au`; owner names and mailing addresses are withheld on the card | CC BY 3.0 AU; credited on screen |
+| ParcelMap BC parcel fabric (`ca-bc-parcels`) | ParcelMap BC, Land Title and Survey Authority of British Columbia; `openmaps.gov.bc.ca`; owner names and mailing addresses are withheld on the card | Open Government Licence - British Columbia; credited on screen |
+| Cadastre (DGFiP, IGN API Carto) (`fr-cadastre`) | DGFiP cadastre via IGN API Carto; `apicarto.ign.fr`; owner names and mailing addresses are withheld on the card | Licence Ouverte 2.0 (Etalab); credited on screen |
+| Geoportail de l'Urbanisme zones (PLU) (`fr-gpu-zoning`) | Geoportail de l'Urbanisme via IGN API Carto; `apicarto.ign.fr`; owner names and mailing addresses are withheld on the card | Licence Ouverte 2.0 (Etalab); credited on screen |
+| Kadaster BRK Kadastrale Kaart (PDOK) (`nl-brk-parcels`) | Kadaster, BRK Kadastrale Kaart via PDOK; `api.pdok.nl`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Arkansas statewide parcels (`us-ar-parcels`) | Arkansas GIS Office and county assessors; `gis.arkansas.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Colorado public parcels (`us-co-parcels`) | Colorado Governor's Office of Information Technology and county governments; `gis.colorado.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Connecticut CAMA and parcels (`us-ct-parcels`) | Connecticut Office of Policy and Management, CT GIS Office; `services3.arcgis.com`; owner names and mailing addresses are withheld on the card | CC0; credited on screen |
+| DC owner polygons (common ownership lots) (`us-dc-parcels`) | District of Columbia, Office of the Chief Technology Officer; `maps2.dcgis.dc.gov`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Delaware state parcels (FirstMap) (`us-de-parcels`) | Delaware FirstMap, county governments; `enterprise.firstmap.delaware.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Florida statewide cadastral (`us-fl-parcels`) | Florida Department of Revenue and county property appraisers, via FDEP; `services9.arcgis.com`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Oahu parcels (TMK) (`us-hi-oahu-parcels`) | City and County of Honolulu, Hawaii Statewide GIS Program; `geodata.hawaii.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Parcel Boundaries of Indiana (`us-in-parcels`) | Indiana Geographic Information Office and county governments; `gisdata.in.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| MassGIS property tax parcels (`us-ma-parcels`) | Commonwealth of Massachusetts, MassGIS (Bureau of Geographic Information); `arcgisserver.digital.mass.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Montana cadastral parcels (`us-mt-parcels`) | Montana State Library and Department of Revenue; `gisservice.mt.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| NC OneMap parcels (`us-nc-parcels`) | NC OneMap, North Carolina counties and the Eastern Band of Cherokee Indians; `services.nconemap.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| New Jersey parcels and MOD-IV (`us-nj-parcels`) | NJ Office of GIS (NJOGIS) and the Division of Taxation; `maps.nj.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| NYS tax parcels (public) (`us-ny-parcels`) | NYS Office of Information Technology Services, ORPTS and contributing counties; `nysgeohub.ny.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| NYC MapPLUTO tax lots (`us-nyc-pluto`) | NYC Department of City Planning, MapPLUTO; `services5.arcgis.com`; owner names and mailing addresses are withheld on the card | NYC Open Data terms of use (free); credited on screen |
+| Utah County parcels (UGRC LIR) (`us-ut-utah-county`) | Utah Geospatial Resource Center (UGRC) and Utah County; `services1.arcgis.com`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Vermont parcels (VCGI) (`us-vt-parcels`) | Vermont Center for Geographic Information (VCGI) and Vermont towns; `services1.arcgis.com`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Washington State parcels (`us-wa-parcels`) | Washington Technology Solutions (WaTech) and Washington counties; `services.arcgis.com`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| West Virginia parcels (`us-wv-parcels`) | WV GIS Technical Center and the WV Property Tax Division; `services.wvgis.wvu.edu`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| NYC zoning districts (`us-nyc-zoning`) | NYC Department of City Planning; `services5.arcgis.com`; owner names and mailing addresses are withheld on the card | NYC Open Data terms of use (free); credited on screen |
+| Seattle land use zoning (`us-sea-zoning`) | City of Seattle, Office of Planning and Community Development; `services.arcgis.com`; owner names and mailing addresses are withheld on the card | Open Data Commons (City of Seattle); credited on screen |
+| Denver zoning (`us-den-zoning`) | City and County of Denver; `services1.arcgis.com`; owner names and mailing addresses are withheld on the card | CC BY 3.0 (Denver Open Data); credited on screen |
+| Portland metro zoning (RLIS) (`us-pdx-zoning`) | Oregon Metro RLIS and member cities and counties; `services2.arcgis.com`; owner names and mailing addresses are withheld on the card | RLIS Open Database licence (ODbL); credited on screen |
+| DC zoning (ZR16) (`us-dc-zoning`) | District of Columbia, Office of Zoning and OCTO; `maps2.dcgis.dc.gov`; owner names and mailing addresses are withheld on the card | CC BY 4.0; credited on screen |
+| Honolulu zoning (`us-hnl-zoning`) | City and County of Honolulu, Hawaii Statewide GIS Program; `geodata.hawaii.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
+| Dropped | Tennessee statewide parcels (tnmap.tn.gov) (the service asks for a token); Texas StratMap land parcels (the feature service was not found at its address); Wisconsin statewide parcels (published as a download only, no live service found); Nebraska statewide parcels (terms say official, internal use by the State only); Mississippi MDEQ parcels (no licence or terms stated); Maryland property data (published as parcel points, not parcel shapes) | Not used |
+| Donor search | Nothing in `reference/` reads parcels or zoning; on GitHub, urbankitstudio/atlas is the only maintained registry of open US parcel services found, and it was used as a lead list, not as code | MIT |
+## Ship particulars, destination, ETA and port calls (beat-paid-products task B3)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/vesselinfo.py` (`searoute_router`) | [genthalili/searoute-py](https://github.com/genthalili/searoute-py) | the `searoute` package, version 1.6.0 from PyPI, called as a library (optional extra `[marine]`) | PyPI 1.6.0 (repo pushed 2026-05-17) | Apache-2.0 | Nothing copied: the package and its bundled marine network are a dependency. Sea-route length in nautical miles and the route line feed the ETA estimate |
+| `src/sda/vesselinfo.py` (`merge_static`), `tests/data/ais/*.json` | [aisstream/ais-message-models](https://github.com/aisstream/ais-message-models) | `type-definition.yaml` (`ShipStaticData`, `StaticDataReport`) | read 2026-11-23 | none stated; field names only | The field names of the two static message types; the fixtures follow that shape and were written by hand, not captured |
+| `src/sda/vesselinfo.py` (`type_name`) | ITU-R M.1371-5, table 53 | n/a | n/a | Standard, facts only | The ship and cargo type names and the hazardous category digit |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Ship particulars, destination and ETA | AIS messages 5 and 24 over the existing AISStream subscription (`AISSTREAM_API_KEY`, free) | AISStream terms; values are what the crew entered and are shown as such |
+| Ports (positions, UN/LOCODE, harbour size) | NGA World Port Index (Pub 150), already imported by `python -m sda.infra import --only port` | Public domain (US Government) |
+| Owner and manager link | Equasis, `https://www.equasis.org` (free registration) | A plain link built from the IMO number; Equasis is never fetched or scraped |
+## Aviation weather and airspace (beat-paid-products task B5)
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| METARs, TAFs, SIGMETs, AIRMETs, international SIGMETs, G-AIRMETs | NOAA/NWS Aviation Weather Center, `https://aviationweather.gov/data/cache/metars.cache.csv.gz`, `tafs.cache.xml.gz` and `https://aviationweather.gov/api/data/{airsigmet,isigmet,gairmet}?format=json`, keyless, each product asked at most once a minute and cached 5 to 10 minutes (`sda/avwx.py`) | US Government work, public domain; credited as NOAA/NWS Aviation Weather Center. Not for flight planning |
+| Temporary flight restrictions | FAA, `https://tfr.faa.gov/tfrapi/exportTfrList`, the geoserver WFS layer `TFR:V_TFR_LOC` (shapes) and `https://tfr.faa.gov/download/detail_{year}_{seq}.xml` (altitudes and times), keyless | US Government work, public domain; credited as FAA |
+| North Atlantic tracks | FAA NOTAM Management System, `https://nms.aim.faa.gov/datanat/nat.json`, keyless, cached 30 minutes | US Government work, public domain. flightplandatabase.com was tried first and dropped: it returned an empty list under a 100-requests-a-day limit |
+| US Class B, C, D and E2 airspace | FAA Aeronautical Information Services, ArcGIS `Class_Airspace` FeatureServer query, keyless, 2 degree tiles cached 24 hours | US Government work, public domain |
+| Lightning flashes | NOAA GOES-19 and GOES-18 GLM L2 LCFA files from the NOAA Open Data Dissemination buckets on AWS (`noaa-goes19`, `noaa-goes18`), read with h5py (optional extra `.[avwx]`, BSD-3-Clause) | NOAA data, public domain, no restrictions on use |
+| FIR outlines and names | VATSpy Data Project, release v2611.2 (`Boundaries.geojson`, `VATSpy.dat`), [vatsimnetwork/vatspy-data-project](https://github.com/vatsimnetwork/vatspy-data-project), downloaded by `python -m sda.airspace import` into `SDA_AIRSPACE_DIR`, never into the repo; trimmed samples in `tests/data/airspace` | CC BY-SA 4.0. Attributed on every FIR card and in the panel, with the caveat that it is a flight-simulation dataset and not an official source |
+| Runways and navaids | OurAirports `runways.csv` and `navaids.csv` (`https://davidmegginson.github.io/ourairports-data/`), downloaded by the same import into SQLite with an R*Tree | Public domain (OurAirports dedicates its data to the public domain) |
+
+No code was copied for this task. Flight category bands follow the FAA definitions (AIM 7-1-7); the category colours are the common FAA chart convention.

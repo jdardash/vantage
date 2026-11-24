@@ -108,6 +108,7 @@ class FakeNet:
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("SDA_CONFLICT_DIR", str(tmp_path / "conflict"))
+    monkeypatch.setenv("SDA_INTEL_DIR", str(tmp_path / "intel"))  # no real borders read
     for var in ("ACLED_EMAIL", "ACLED_PASSWORD", "ACLED_KEY"):
         monkeypatch.delenv(var, raising=False)
     cf.clear_caches()

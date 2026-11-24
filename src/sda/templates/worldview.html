@@ -62,6 +62,11 @@
   }
   body.mode-snow { --hud-color: #b8d8ff; --hud-dim: #4a6a8a; --hud-glow: rgba(184,216,255,0.25); }
 
+  body.mode-cel #cesiumContainer canvas {
+    filter: saturate(170%) contrast(1.35) brightness(1.05);
+  }
+  body.mode-cel { --hud-color: #ffd36e; --hud-dim: #a07a1e; --hud-glow: rgba(255,211,110,0.25); }
+
   /* --hud-dim carries the 9px labels: #9a6c00 is 4.5:1 on black, #7a5500 was 3.1:1. */
   body.mode-normal { --hud-color: #ffb000; --hud-dim: #9a6c00; --hud-glow: rgba(255,176,0,0.2); }
 
@@ -590,7 +595,7 @@
 <aside id="controls" class="hud hud-interactive">
   <!-- View Modes -->
   <div class="panel">
-    <h3>View Mode [1-6]</h3>
+    <h3>View Mode [1-6, -]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
         <button class="mode-btn active" data-mode="normal" title="True colour">1 NORMAL</button>
@@ -599,6 +604,7 @@
         <button class="mode-btn" data-mode="flir" title="Thermal camera look">4 FLIR</button>
         <button class="mode-btn" data-mode="noir" title="Black and white film">5 NOIR</button>
         <button class="mode-btn" data-mode="snow" title="Analogue TV static">6 SNOW</button>
+        <button class="mode-btn" data-mode="cel" title="Cel-shaded cartoon look: five colour bands, ink outlines on buildings and the Earth's edge">- CEL</button>
       </div>
       <label class="layer-toggle" style="padding:3px 0;">
         <input type="checkbox" id="fx-hotpolarity">
@@ -636,6 +642,10 @@
   <div id="ext-places"></div>
   <!-- Street-level imagery: Panoramax, Mapillary with a free token, 360 viewer (static/js/streetlevel.js) -->
   <div id="ext-streetlevel"></div>
+  <!-- Solar site check: roof yield from PVGIS (static/js/solar.js) -->
+  <div id="ext-solar"></div>
+  <!-- Classify land from your own example points: Sentinel-2 random forest (static/js/landclassify.js) -->
+  <div id="ext-landclassify"></div>
 
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
@@ -652,6 +662,8 @@
   <div id="ext-categories"></div>
   <!-- Object dossier: owner, launch, size and mass from the public SATCAT (static/js/dossier.js) -->
   <div id="ext-dossier"></div>
+  <!-- Relative motion in RIC, CW burn tradespace and neighbours (static/js/relmotion.js) -->
+  <div id="ext-relmotion"></div>
 
   <!-- Live video from the ISS (static/js/isscam.js) -->
   <div id="ext-isscam"></div>
@@ -897,6 +909,8 @@
 
   <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
   <div id="ext-maptools"></div>
+  <!-- Import KML, KMZ, GeoJSON, shapefiles, CSV, GeoTIFF and GLB, with a data table (static/js/importer.js) -->
+  <div id="ext-importer"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
@@ -904,18 +918,24 @@
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
+  <!-- Camera view cones: the ground each camera can see (static/js/camview.js) -->
+  <div id="ext-camview"></div>
   <!-- NOAA SWPC aurora oval (static/js/aurora.js) -->
   <div id="ext-aurora"></div>
   <!-- NOAA SWPC space weather (static/js/spaceweather.js) -->
   <div id="ext-spaceweather"></div>
   <!-- Weather: RainViewer radar, Open-Meteo wind particles, NHC and GDACS cyclones (static/js/weather.js) -->
   <div id="ext-weather"></div>
+  <!-- 16-day Open-Meteo temperature and rain forecast grid with a day slider (static/js/forecast.js) -->
+  <div id="ext-forecast"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
   <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
   <div id="ext-imagehistory"></div>
   <!-- Live traffic (TomTom), transit lines (OpenRailwayMap), air quality (Open-Meteo CAMS) (static/js/mapsoverlays.js) -->
   <div id="ext-mapsoverlays"></div>
+  <!-- Data layers: population, land cover, forest, water, flood, heat, terrain, US census (static/js/datalayers.js) -->
+  <div id="ext-datalayers"></div>
 
   <!-- Contacts Roster -->
   <div class="panel" id="roster-panel">
@@ -936,6 +956,8 @@
   <div id="ext-summit"></div>
   <!-- Every summit on Earth: 12 million peaks from the Kirmse and de Ferranti prominence list, named from GeoNames, with summit conditions on click -->
   <div id="ext-peaks"></div>
+  <!-- Peaks in view: every summit seen from a point, line of sight on the terrain, horizon strip and photo labels (static/js/peakfinder.js) -->
+  <div id="ext-peakfinder"></div>
 
   <!-- Conjunction Analysis -->
   <div class="panel collapsed">
@@ -960,18 +982,26 @@
       <div id="conj-results" style="margin-top:8px;max-height:200px;overflow-y:auto;"></div>
     </div>
   </div>
+  <!-- Conjunction heatmap: where the screened approaches happen, weighted by Pc (conjheat.js) -->
+  <div id="ext-conjheat"></div>
 
   <!-- Live conjunctions pushed after each catalog screen (static/js/conjlive.js) -->
   <div id="ext-conjlive"></div>
 
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
+  <!-- Area search: Claude looks through Esri imagery tiles for what you name, owner only (static/js/areasearch.js) -->
+  <div id="ext-areasearch"></div>
   <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
   <div id="ext-maritime"></div>
+  <!-- Ship particulars, destination, ETA estimate, inferred port calls, port boards (vesselcard.js) -->
+  <div id="ext-vesselcard"></div>
   <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
   <div id="ext-intel"></div>
   <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
   <div id="ext-aviation"></div>
+  <!-- Aviation weather and airspace: METAR, SIGMET, AIRMET, TFR, lightning, NAT tracks, FIRs (avwx.js) -->
+  <div id="ext-avwx"></div>
   <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
   <div id="ext-infra"></div>
   <!-- Orbit visuals: colour by type, owner, orbit class, age, size, decade or sunlight; watchlist; visible tonight; planes, debris clouds, history, shadow, footprints (orbitviz.js) -->
@@ -996,6 +1026,8 @@
   <div id="ext-tour"></div>
   <!-- Presentation: settled first frame, SHARE VIEW PNG (presentation.js) -->
   <div id="ext-presentation"></div>
+  <!-- Movie maker and high-resolution capture: PNG at up to 4x, WebM movies, record the tour (capture.js) -->
+  <div id="ext-capture"></div>
   <!-- Armed conflict: front lines, control, verified events, UCDP history (conflict.js) -->
   <div id="ext-conflict"></div>
   <!-- Saved scenarios: name, save, open, rename, export and import whole views (scenarios.js) -->
@@ -1004,6 +1036,8 @@
   <div id="ext-flightsim"></div>
   <!-- Wikipedia articles, Commons photos and I'm Feeling Lucky (knowledge.js) -->
   <div id="ext-knowledge"></div>
+  <!-- Open land parcels and zoning where governments publish them (cadastre.js) -->
+  <div id="ext-cadastre"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1100,6 +1134,7 @@
 <footer id="status-bar" class="hud">
   <span id="coords">LAT: --.---- LON: --.----</span>
   <span id="cam-alt">ALT: -- km</span>
+  <span id="imagery-date" class="hud-interactive" style="display:none; cursor:pointer; color:var(--hud-color, #ffb000);" title="When the imagery at the view centre was captured (Esri World Imagery metadata); click for details"></span>
   <span id="layer-status">LAYERS: SAT</span>
   <span id="prop-source" title="Where satellite positions come from">PROP: --</span>
   <span id="server-track" title="Server SGP4 track feed (/ws/positions)">SRV: OFF</span>
@@ -1129,6 +1164,7 @@
     <div class="key-row"><kbd>4</kbd> <span>FLIR / Thermal</span></div>
     <div class="key-row"><kbd>5</kbd> <span>Noir</span></div>
     <div class="key-row"><kbd>6</kbd> <span>Snow / interference</span></div>
+    <div class="key-row"><kbd>-</kbd> <span>Cel-shaded (cartoon outlines)</span></div>
     <div class="key-row"><kbd>H</kbd> <span>FLIR white-hot / black-hot</span></div>
   </div>
   <div class="key-group">
@@ -1246,6 +1282,7 @@
 <script src="static/js/layers.js"></script>
 <script src="static/js/passpanel.js"></script>
 <script src="static/js/agentpanel.js"></script>
+<script src="static/js/areasearch.js"></script>
 <script src="static/js/isscam.js"></script>
 <script src="static/js/categories.js"></script>
 <script src="static/js/conjactions.js"></script>
@@ -1259,10 +1296,13 @@
 <script src="static/js/dossier.js"></script>
 <script src="static/js/spaceweather.js"></script>
 <script src="static/js/weather.js"></script>
+<script src="static/js/forecast.js"></script>
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
+<script src="static/js/peakfinder.js"></script>
 <script src="static/js/maritime.js"></script>
+<script src="static/js/vesselcard.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
 <script src="static/js/infra.js"></script>
@@ -1277,17 +1317,27 @@
 <script src="static/js/clouds.js"></script>
 <script src="static/js/tour.js"></script>
 <script src="static/js/presentation.js"></script>
+<script src="static/js/capture.js"></script>
 <script src="static/js/reflayers.js"></script>
 <script src="static/js/directions.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/solar.js"></script>
+<script src="static/js/landclassify.js"></script>
 <script src="static/js/scenarios.js"></script>
 <script src="static/js/sitewatch.js"></script>
 <script src="static/js/places.js"></script>
 <script src="static/js/flightsim.js"></script>
 <script src="static/js/mapsoverlays.js"></script>
 <script src="static/js/knowledge.js"></script>
+<script src="static/js/cadastre.js"></script>
 <script src="static/js/streetlevel.js"></script>
+<script src="static/js/conjheat.js"></script>
+<script src="static/js/datalayers.js"></script>
+<script src="static/js/relmotion.js"></script>
+<script src="static/js/camview.js"></script>
+<script src="static/js/importer.js"></script>
+<script src="static/js/avwx.js"></script>
 
 <script>
 // ============================================================
@@ -1642,13 +1692,16 @@ var EXTENSIONS = [
   { global: 'SDASkyView', mount: 'ext-skyview' },
   { global: 'SDAAurora', mount: 'ext-aurora' },
   { global: 'SDANasaImagery', mount: 'ext-nasaimagery' },
+  { global: 'SDADataLayers', mount: 'ext-datalayers' },
   { global: 'SDASummit', mount: 'ext-summit' },
   { global: 'SDADossier', mount: 'ext-dossier' },
   { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },
   { global: 'SDAWeather', mount: 'ext-weather' },
+  { global: 'SDAForecast', mount: 'ext-forecast' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
+  { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
   { global: 'SDAIntel', mount: 'ext-intel' },
   { global: 'SDAAviation', mount: 'ext-aviation' },
@@ -1664,6 +1717,7 @@ var EXTENSIONS = [
   { global: 'SDAClouds', mount: 'ext-clouds' },
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
+  { global: 'SDACapture', mount: 'ext-capture' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
   { global: 'SDAScenarios', mount: 'ext-scenarios' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
@@ -1676,7 +1730,17 @@ var EXTENSIONS = [
   { global: 'SDAKnowledge', mount: 'ext-knowledge' },
   { global: 'SDADirections', mount: 'ext-directions' },
   { global: 'SDAStreetLevel', mount: 'ext-streetlevel' },
-  { global: 'SDAConjLive', mount: 'ext-conjlive' }
+  { global: 'SDAConjLive', mount: 'ext-conjlive' },
+  { global: 'SDAConjHeat', mount: 'ext-conjheat' },
+  { global: 'SDASolar', mount: 'ext-solar' },
+  { global: 'SDARelMotion', mount: 'ext-relmotion' },
+  { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDALandClassify', mount: 'ext-landclassify' },
+  { global: 'SDAImporter', mount: 'ext-importer' },
+  { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
+  { global: 'SDACadastre', mount: 'ext-cadastre' },
+  { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
+  { global: 'SDAAvWx', mount: 'ext-avwx' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -1793,6 +1857,8 @@ function initCesium() {
   handler.setInputAction(function(click) {
     // While a map tool is drawing, clicks place points, not select satellites.
     if (window.SDAMapTools && SDAMapTools.isActive()) return;
+    if (window.SDASolar && SDASolar.isActive()) return; // a roof is being drawn
+    if (window.SDALandClassify && SDALandClassify.isActive()) return; // training points are being dropped
     var picked = scene.pick(click.position);
     // A field drawn over everything (the aurora oval at 110 km) only answers a
     // click when nothing of its own lies under the cursor.
@@ -3419,7 +3485,8 @@ var FX_PRESETS = {
   nvg:    { bloom: 40, sensitivity: 80, sharpen: 0,  pixelate: 0 },
   flir:   { bloom: 30, sensitivity: 60, sharpen: 20, pixelate: 0 },
   noir:   { bloom: 0,  sensitivity: 45, sharpen: 25, pixelate: 0 },
-  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 }
+  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 },
+  cel:    { bloom: 0,  sensitivity: 50, sharpen: 0,  pixelate: 0 }
 };
 
 function setViewMode(mode) {
@@ -4566,6 +4633,7 @@ function setupEventListeners() {
       case '4': setViewMode('flir'); break;
       case '5': setViewMode('noir'); break;
       case '6': setViewMode('snow'); break;
+      case '-': setViewMode('cel'); break;
       case '7': setCameraMode(camState.mode === 'chase' ? 'free' : 'chase'); break;
       case '8': setCameraMode(camState.mode === 'cockpit' ? 'free' : 'cockpit'); break;
       case '9': setCameraMode(camState.mode === 'orbit' ? 'free' : 'orbit'); break;

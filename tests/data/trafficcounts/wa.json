@@ -1,0 +1,69 @@
+{
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID": 64,
+    "AADT": 16000,
+    "StateRouteNumber": "005",
+    "Location": "P1 RAMP (CI16388 TO SR 90 EB)  AFTER MILEPOST 0.00: CI16388 INTERSECTION; BEGIN ROUTE",
+    "ReportingYear": 2025,
+    "DirectionOfTravel": "Northeast",
+    "SingleUnitTruckPct": null
+   },
+   "geometry": {
+    "x": -122.31916,
+    "y": 47.59397
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 77,
+    "AADT": 6600,
+    "StateRouteNumber": "099",
+    "Location": "Q1 RAMP (ROYAL BROGHM TO SR 99 NB)  AFTER MILEPOST 0.00: ROYAL BROUGHAM WAY INTERSECTION; BEGIN ROUTE",
+    "ReportingYear": 2025,
+    "DirectionOfTravel": "North",
+    "SingleUnitTruckPct": null
+   },
+   "geometry": {
+    "x": -122.33539,
+    "y": 47.59333
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 241,
+    "AADT": 19000,
+    "StateRouteNumber": "005",
+    "Location": "P1 RAMP (SR 5 NB TO R116721)  AFTER MILEPOST 0.00: SR 5 NB INTERSECTION; BEGIN ROUTE",
+    "ReportingYear": 2025,
+    "DirectionOfTravel": "Northwest",
+    "SingleUnitTruckPct": null
+   },
+   "geometry": {
+    "x": -122.32925,
+    "y": 47.62521
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 368,
+    "AADT": 560,
+    "StateRouteNumber": "519",
+    "Location": "P1 RAMP (SR 519 TO 4TH AVE S)  AFTER MILEPOST 0.00: SR 519 INTERSECTION; BEGIN ROUTE",
+    "ReportingYear": 2025,
+    "DirectionOfTravel": "North",
+    "SingleUnitTruckPct": null
+   },
+   "geometry": {
+    "x": -122.32894,
+    "y": 47.59169
+   }
+  }
+ ]
+}

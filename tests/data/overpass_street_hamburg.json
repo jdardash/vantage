@@ -1,0 +1,105 @@
+{
+ "version": 0.6,
+ "generator": "Overpass API 0.7.62.11 87bfad18",
+ "osm3s": {
+  "timestamp_osm_base": "2026-11-24T04:53:32Z",
+  "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+ },
+ "elements": [
+  {
+   "type": "node",
+   "id": 2331058341,
+   "lat": 53.5526713,
+   "lon": 9.9928592,
+   "tags": {
+    "emergency": "fire_hydrant",
+    "fire_hydrant:diameter": "150",
+    "fire_hydrant:position": "sidewalk",
+    "fire_hydrant:type": "underground",
+    "ref": "4572"
+   }
+  },
+  {
+   "type": "node",
+   "id": 2331058345,
+   "lat": 53.5524,
+   "lon": 9.9934494,
+   "tags": {
+    "emergency": "fire_hydrant",
+    "fire_hydrant:diameter": "100",
+    "fire_hydrant:position": "sidewalk",
+    "fire_hydrant:type": "underground"
+   }
+  },
+  {
+   "type": "node",
+   "id": 2331061791,
+   "lat": 53.5512993,
+   "lon": 9.9951122,
+   "tags": {
+    "emergency": "fire_hydrant",
+    "fire_hydrant:diameter": "150",
+    "fire_hydrant:position": "sidewalk",
+    "fire_hydrant:type": "underground",
+    "ref": "48725"
+   }
+  },
+  {
+   "type": "node",
+   "id": 4937245466,
+   "lat": 53.5504014,
+   "lon": 9.9932169,
+   "tags": {
+    "highway": "street_lamp"
+   }
+  },
+  {
+   "type": "node",
+   "id": 4937245467,
+   "lat": 53.5504653,
+   "lon": 9.9931221,
+   "tags": {
+    "highway": "street_lamp"
+   }
+  },
+  {
+   "type": "node",
+   "id": 4937245468,
+   "lat": 53.5505281,
+   "lon": 9.9930299,
+   "tags": {
+    "highway": "street_lamp"
+   }
+  },
+  {
+   "type": "node",
+   "id": 427756242,
+   "lat": 53.5518774,
+   "lon": 9.994591,
+   "tags": {
+    "highway": "traffic_signals",
+    "traffic_signals:direction": "forward"
+   }
+  },
+  {
+   "type": "node",
+   "id": 4730350593,
+   "lat": 53.552053,
+   "lon": 9.9948795,
+   "tags": {
+    "highway": "traffic_signals",
+    "traffic_signals:direction": "forward"
+   }
+  },
+  {
+   "type": "node",
+   "id": 6694197260,
+   "lat": 53.5490924,
+   "lon": 9.9915366,
+   "tags": {
+    "highway": "traffic_signals",
+    "traffic_signals:direction": "forward"
+   }
+  }
+ ]
+}

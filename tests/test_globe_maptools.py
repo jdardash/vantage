@@ -948,7 +948,182 @@ def test_profile_sampling_and_stats(ran):
     assert pp["n"] == 50 and pp["mono"]
     assert pp["first"] == [0, 0] and pp["last"] == [0.1, 0.1]
     assert abs(pp["total"] - pp["path"]) < 1e-6
-    assert r["stats"] == {"min": 100, "max": 200, "gain": 130, "loss": 30, "distance": 30}
+    st = r["stats"]
+    assert {k: st[k] for k in ("min", "median", "max", "gain", "loss", "distance")} == {
+        "min": 100, "median": 135, "max": 200, "gain": 130, "loss": 30, "distance": 30}
+    assert st["maxSlopeDeg"] == pytest.approx(82.8750, abs=1e-4)      # 80 m up in 10 m
+    assert st["maxSlopeAt"] == 3
+
+
+scenario("measure_paid", r"""
+  var M = window.SDAMapTools;
+  var sq = M.cutFillGrid([[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]);
+  var tri = M.cutFillGrid([[0, 0], [0.02, 0], [0, 0.01]]);
+  var dateline = M.cutFillGrid([[179.995, 0], [-179.995, 0], [-179.995, 0.01], [179.995, 0.01]]);
+  var sliver = M.cutFillGrid([[0, 0], [0.01, 0.0063], [0.01, 0.0063002]]);   // thinner than a cell, misses every centre
+  var inside = sq.points.every(function (p) { return p.lon > 0 && p.lon < 0.01 && p.lat > 0 && p.lat < 0.01; });
+  return {
+    stats: M.profileStats([0, 10, 5, 20], 10),
+    noSpacing: M.profileStats([0, 10, 5, 20]),
+    one: M.profileStats([42], 10),
+    empty: M.profileStats([], 10),
+    cutFill: M.cutFill([0, 2, 4, 6], 1, 3),
+    holes: M.cutFill([0, null, 4, NaN, 6], 2, 3),
+    bad: [M.cutFill([1, 2], 0, 3), M.cutFill('x', 1, 3), M.cutFill([1], 1, NaN)],
+    sq: { nx: sq.nx, ny: sq.ny, n: sq.points.length, inside: inside, total: sq.cellAreaM2 * sq.points.length,
+          area: sq.areaM2, idx: sq.index.length, firstRowLat: sq.points[0].lat, lastRowLat: sq.points[sq.points.length - 1].lat },
+    tri: { nx: tri.nx, ny: tri.ny, n: tri.points.length, total: tri.cellAreaM2 * tri.points.length, area: tri.areaM2 },
+    dateline: { nx: dateline.nx, ny: dateline.ny, n: dateline.points.length, west: dateline.west, east: dateline.east,
+                lons: dateline.points.every(function (p) { return Math.abs(p.lon) > 179.99 && Math.abs(p.lon) <= 180; }) },
+    sliver: { n: sliver.points.length, used: sliver.index.filter(function (i) { return i >= 0; }).length },
+    tooFew: M.cutFillGrid([[0, 0], [1, 1]]),
+    capped: M.cutFillGrid([[0, 0], [1, 0], [1, 1], [0, 1]], 500).nx,
+    vol: [M.formatVolume(12345.4, 'metric'), M.formatVolume(764.554857984, 'imperial')]
+  };
+""")
+
+
+def test_profile_stats(ran):
+    st = ran["measure_paid"]["stats"]
+    # Heights 0, 10, 5, 20 at 10 m spacing.
+    assert st["min"] == 0 and st["median"] == 7.5 and st["max"] == 20
+    assert st["gain"] == 25 and st["loss"] == 5
+    assert st["maxSlopeDeg"] == pytest.approx(56.31, abs=0.005)       # 15 m up in 10 m
+    # Each 10 m step weighs the same: atan(1), atan(0.5), atan(1.5) averaged.
+    assert st["meanSlopeDeg"] == pytest.approx((45 + 26.56505 + 56.30993) / 3, abs=1e-4)
+    assert st["distance"] == 30
+
+
+def test_profile_stats_edges(ran):
+    r = ran["measure_paid"]
+    assert r["noSpacing"]["maxSlopeDeg"] is None and r["noSpacing"]["meanSlopeDeg"] is None
+    assert r["noSpacing"]["gain"] == 25 and r["noSpacing"]["distance"] is None
+    assert r["one"]["median"] == 42 and r["one"]["gain"] == 0 and r["one"]["maxSlopeDeg"] is None
+    assert r["empty"] is None
+
+
+def test_cut_fill(ran):
+    r = ran["measure_paid"]
+    # Four cells of 1 m2 at 0, 2, 4, 6 with target 3: cut 1 + 3, fill 3 + 1.
+    assert r["cutFill"] == {"cutM3": 4, "fillM3": 4, "netM3": 0, "cells": 4}
+    # Cells with no height are outside the polygon and count for nothing.
+    assert r["holes"] == {"cutM3": 8, "fillM3": 6, "netM3": 2, "cells": 3}
+    assert all(b == {"cutM3": 0, "fillM3": 0, "netM3": 0, "cells": 0} for b in r["bad"])
+    assert r["vol"] == ["12,345 m\u00b3", "1,000 cu yd"]
+
+
+def test_cut_fill_grid_at_most_64_by_64(ran):
+    r = ran["measure_paid"]
+    sq = r["sq"]
+    assert sq["nx"] == 64 and sq["ny"] == 64 and sq["n"] == 4096 and sq["idx"] == 4096 and sq["inside"]
+    assert sq["total"] == pytest.approx(sq["area"], rel=1e-9)
+    assert sq["area"] == pytest.approx(1.2308e6, rel=0.01)          # 0.01 deg square on the equator
+    assert sq["firstRowLat"] > sq["lastRowLat"]                     # rows north to south
+    tri = r["tri"]
+    assert tri["nx"] == 64 and tri["ny"] == 32
+    assert 900 < tri["n"] < 1150 and tri["total"] == pytest.approx(tri["area"], rel=1e-9)
+    d = r["dateline"]
+    assert d["n"] == 64 * 64 and d["lons"] and d["west"] == pytest.approx(179.995) and d["east"] == pytest.approx(-179.995)
+    assert r["sliver"] == {"n": 1, "used": 1}
+    assert r["tooFew"] is None and r["capped"] == 64
+
+
+scenario("cutfill_ui", r"""
+  Cesium.ImageMaterialProperty = function (o) { this.options = o; };
+  var s = start();
+  var mt = s.mt;
+  var M = window.SDAMapTools;
+  var sc = s.ctx.viewer.scene;
+  mt.startTool('poly');
+  [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]].forEach(function (p) { act(mt, 'LEFT_CLICK', at(lonX(p[0]), latY(p[1]))); });
+  document.fire('keydown', { key: 'Enter' });
+  var d = M.drawings().slice(-1)[0];
+  function openPoly() {
+    var ents = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id.indexOf('mt-' + d.id + '-') === 0; });
+    sc.pick = function () { return { id: ents[0] }; };
+    act(mt, 'LEFT_CLICK', at(lonX(0.005), latY(0.005)));
+    return byClass(document.body, 'mt-card')[0];
+  }
+  // Terrain off: the card says what to do.
+  var card = openPoly();
+  var intro = byClass(card, 'mt-cutfill-out')[0].textContent;
+  byText(card, 'CUT/FILL').click();
+  await flush(40);
+  var off = byClass(card, 'mt-cutfill-out')[0].textContent;
+  // Terrain on: ground rising 0 to 20 m west to east across the square.
+  await mt.setTerrain(true);
+  terrainHeight = function (lat, lon) { return lon / 0.01 * 20; };
+  var target = byClass(card, 'mt-cutfill-target')[0];
+  target.value = 'ten';
+  byText(card, 'CUT/FILL').click();
+  await flush(40);
+  var junk = byClass(card, 'mt-cutfill-out')[0].textContent;
+  target.value = '';
+  byText(card, 'CUT/FILL').click();
+  await flush(60);
+  var meanText = byClass(card, 'mt-cutfill-out')[0].textContent;
+  var meanTarget = target.value;
+  var res = await mt.runCutFill(d.id, '0');
+  var overlay = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id === 'mt-cutfill-' + d.id; });
+  var ov = overlay[0];
+  var cv = ov.rectangle.material.options.image;
+  // A click on the overlay opens the polygon's card with the last result.
+  mt.closeCard();
+  sc.pick = function () { return { id: ov }; };
+  act(mt, 'LEFT_CLICK', at(lonX(0.005), latY(0.005)));
+  var reopened = byClass(document.body, 'mt-card')[0];
+  var again = byClass(reopened, 'mt-cutfill-out')[0].textContent;
+  var againTarget = byClass(reopened, 'mt-cutfill-target')[0].value;
+  // A pin's card has no cut and fill.
+  mt.closeCard();
+  var pin = mt.addPin(2, 3, 'Gate');
+  var pinEnt = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id.indexOf('mt-' + pin.id + '-') === 0; })[0];
+  sc.pick = function () { return { id: pinEnt }; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var pinCard = byClass(document.body, 'mt-card')[0];
+  var pinHas = byClass(pinCard, 'mt-cutfill').length;
+  mt.closeCard();
+  var notPoly = await mt.runCutFill(pin.id, '');
+  mt.removeDrawing(d.id);
+  var left = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id === 'mt-cutfill-' + d.id; }).length;
+  return {
+    intro: intro, off: off, junk: junk, meanText: meanText, meanTarget: meanTarget,
+    res: { target: res.target, cut: res.cutM3, fill: res.fillM3, net: res.netM3, cells: res.cells, area: res.areaM2,
+           min: res.min, max: res.max, nx: res.nx, ny: res.ny },
+    overlay: overlay.length, props: ov.properties, name: ov.name, canvas: [cv.width, cv.height],
+    paints: cv.ctxCalls.filter(function (c) { return c === 'fillRect'; }).length,
+    again: again, againTarget: againTarget, pinHas: pinHas, notPoly: notPoly, left: left,
+    status: mt.ui.status.textContent
+  };
+""")
+
+
+def test_cut_and_fill_from_the_polygon_card(ran):
+    r = ran["cutfill_ui"]
+    assert r["intro"].startswith("Cut and fill: the earth to move")
+    assert r["off"] == "Cut and fill needs terrain: turn TERRAIN on in Map view, then run it again."
+    assert r["junk"] == "Write the target height in metres, such as 412.5 (or 1350 ft)."
+    # Empty target: the mean ground height (10 m on a 0 to 20 m ramp), so cut equals fill.
+    assert r["meanTarget"] == "10"
+    lines = r["meanText"].split("\n")
+    assert lines[1] == "Balanced: the cut fills the low ground"
+    assert lines[2] == "Ground 0 m to 20 m, mean 10 m; target 10 m"
+    assert lines[3].startswith("4,096 points over 1.23 sq km") and "(grid 64 x 64)" in lines[3]
+    assert lines[3].endswith("terrain Esri World Elevation 3D")
+    res = r["res"]
+    # Target 0 m: every cell is cut, on average 10 m over the whole area, nothing filled.
+    assert res["fill"] == 0 and res["cells"] == 4096 and res["nx"] == 64 and res["ny"] == 64
+    assert res["cut"] == pytest.approx(10 * res["area"], rel=1e-6)
+    assert res["net"] == res["cut"] and res["min"] > 0 and res["max"] < 20
+    assert r["overlay"] == 1 and r["props"]["type"] == "Cut and fill"
+    rows = dict(r["props"]["detail_rows"])
+    assert rows["TARGET"] == "0 m" and rows["FILL"] == "0 m\u00b3" and rows["NET"].endswith(" to haul away")
+    assert rows["KEY"] == "red is ground cut away, blue is ground filled"
+    assert r["canvas"] == [64, 64] and r["paints"] == 4096
+    assert r["again"].startswith("Cut 12,3") and r["againTarget"] == "0"
+    assert r["pinHas"] == 0
+    assert r["notPoly"] == {"error": "Cut and fill needs a polygon."}
+    assert r["left"] == 0
 
 
 scenario("grid", r"""
@@ -1417,7 +1592,11 @@ def test_profile_and_line_of_sight_from_the_toolbar(ran):
     assert r["curve"][0].startswith("LOS blocked 55.") and " (at " in r["curve"][0]
     assert r["curve"][1:] == ["#ff4040", "los"]
     assert r["curveInfo"].endswith("(terrain off: earth curve only)")
-    assert r["profileInfo"] == "Min 0 m  max 500 m  climb 500 m  descent 500 m"
+    lines = r["profileInfo"].split("\n")
+    assert lines[0] == "Min 0 m  median 0 m  max 500 m"
+    assert lines[1] == "Climb 500 m  descent 500 m"
+    assert lines[2].startswith("Slope max ") and lines[2].endswith("  over 11.1 km")
+    assert " (red)  mean " in lines[2]
     assert r["chartCalls"] >= 2 and r["chartShown"] == ""
     assert r["blocked"][0].startswith("LOS blocked 11.1 km (at ") and r["blocked"][1] == "#ff4040"
     assert r["clear"] == ["LOS clear 11.1 km", "#00e676"]
@@ -1705,3 +1884,174 @@ def test_terrain_loaded_later_by_the_page_is_noticed(ran):
     assert r["before"] == [False, "mt-btn"]
     assert r["elev"] == "Elev 1,234 m / 4,049 ft"
     assert r["after"] == [True, "page", "mt-btn active"]
+
+
+# --- placemarks with text and a photo (G9) ------------------------------------------
+
+scenario("placemark_kml", r"""
+  var M = window.SDAMapTools;
+  var pin = { id: 'p1', kind: 'pin', name: 'Gate', color: '#ff4040', points: [[7.5, 12.0]],
+              description: 'Gate 3\r\nopen 08:00', photo: 'https://example.org/a.jpg' };
+  var kml = M.drawingsToKML([pin]);
+  var back = M.kmlToDrawings(kml);
+  var tricky = 'a ]]> b <i>x</i> & c\n\n  indented';
+  var cdataKml = M.drawingsToKML([{ kind: 'pin', points: [[0, 0]], description: tricky }]);
+  // Google Earth writes escaped HTML with an image; My Maps adds gx_media_links.
+  var ge = '<kml><Document><Placemark><name>Hut</name><description>&lt;b&gt;Hut&lt;/b&gt; &amp;amp; spring&lt;br/&gt;Water all year' +
+    '&lt;img src="https://upload.wikimedia.org/x.jpg?a=1&amp;amp;b=2" width="300"/&gt;</description>' +
+    '<Point><coordinates>8,46</coordinates></Point></Placemark>' +
+    '<Placemark><name>Map pin</name><description><![CDATA[Picnic<script>alert(1)</script>]]></description>' +
+    '<ExtendedData><Data name="gx_media_links"><value>https://example.org/p.jpg</value></Data></ExtendedData>' +
+    '<Point><coordinates>9,46</coordinates></Point></Placemark></Document></kml>';
+  var gj = M.geoJSONToDrawings(JSON.stringify(M.drawingsToGeoJSON([pin]))).drawings[0];
+  var gpx = M.gpxToDrawings('<gpx><wpt lat="1" lon="2"><name>W</name><desc>Spring here</desc></wpt></gpx>').drawings[0];
+  function photoOf(u) { return M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], photo: u }).photo; }
+  return {
+    kml: { description: back.drawings[0].description, photo: back.drawings[0].photo },
+    kmlHasImg: kml.indexOf('<img src="https://example.org/a.jpg"') >= 0 && kml.indexOf('<description><![CDATA[') >= 0,
+    photo_http: photoOf('http://example.org/a.jpg'),
+    photos: [photoOf('javascript:alert(1)'), photoOf('https://exa mple.org/a.jpg'), photoOf('https://a.org/x"onerror="y'),
+             photoOf('  https://a.org/x.jpg  '), photoOf(42), photoOf('data:image/png;base64,AAAA')],
+    cdata: cdataKml,
+    cdataBack: M.kmlToDrawings(cdataKml).drawings[0].description,
+    tricky: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: tricky }).description,
+    long: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: new Array(2101).join('x') }).description.length,
+    controls: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: 'a\u0000b\tc\r\nd' }).description,
+    ge: M.kmlToDrawings(ge).drawings.map(function (d) { return [d.description, d.photo]; }),
+    geojson: [gj.description, gj.photo], gpx: gpx.description,
+    plain: [M.sanitizeDrawing({ kind: 'line', points: [[0, 0], [1, 1]] }).description,
+            M.sanitizeDrawing({ kind: 'line', points: [[0, 0], [1, 1]] }).photo],
+    noDesc: M.drawingsToKML([{ kind: 'pin', points: [[0, 0]], name: 'x' }]).indexOf('<description>') < 0
+  };
+""")
+
+
+def test_pin_text_and_photo_roundtrip_kml(ran):
+    r = ran["placemark_kml"]
+    assert r["kml"] == {"description": "Gate 3\nopen 08:00", "photo": "https://example.org/a.jpg"}
+    assert r["kmlHasImg"] is True
+    assert r["geojson"] == ["Gate 3\nopen 08:00", "https://example.org/a.jpg"]
+    assert r["gpx"] == "Spring here"
+    assert r["noDesc"] is True
+
+
+def test_pin_rejects_non_https_photo(ran):
+    r = ran["placemark_kml"]
+    assert r["photo_http"] == ""
+    assert r["photos"] == ["", "", "", "https://a.org/x.jpg", "", ""]
+    assert r["plain"] == ["", ""]
+
+
+def test_cdata_end_is_split(ran):
+    r = ran["placemark_kml"]
+    assert "]]]]><![CDATA[>" in r["cdata"]
+    # Markup the owner typed comes back as the same text, never as tags.
+    assert r["cdataBack"] == r["tricky"] == "a ]]> b <i>x</i> & c\n\n  indented"
+
+
+def test_description_is_plain_text_capped_with_line_breaks(ran):
+    r = ran["placemark_kml"]
+    assert r["long"] == 2000
+    assert r["controls"] == "a b c\nd"
+
+
+def test_google_earth_descriptions_import_as_text_and_photo(ran):
+    r = ran["placemark_kml"]
+    assert r["ge"] == [
+        ["Hut & spring\nWater all year", "https://upload.wikimedia.org/x.jpg?a=1&b=2"],
+        ["Picnic", "https://example.org/p.jpg"],
+    ]
+
+
+scenario("placemark_card", r"""
+  var s = start();
+  var mt = s.mt;
+  var M = window.SDAMapTools;
+  var sc = s.ctx.viewer.scene;
+  var d = mt.addPin(2, 3, 'Gate');
+  var ents = mt.dataSources.drawings.entities.values;
+  sc.pick = function () { return { id: ents[0] }; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var card = byClass(document.body, 'mt-card')[0];
+  var emptyText = byClass(card, 'mt-card-text')[0].textContent;
+  byText(card, 'EDIT').click();
+  card = byClass(document.body, 'mt-card')[0];
+  var area = findAll(card, function (c) { return c.tagName === 'TEXTAREA'; })[0];
+  var url = byClass(card, 'mt-card-url')[0];
+  area.value = 'Gate 3\nopen 08:00 <b>not bold</b>';
+  url.value = 'http://example.org/a.jpg';
+  byText(card, 'SAVE').click();
+  var refused = byClass(card, 'mt-card-msg')[0].textContent;
+  var unsaved = M.drawings()[0].photo;
+  url.value = 'https://example.org/a.jpg';
+  area.fire('input');
+  var count = byClass(card, 'mt-card-count')[0].textContent;
+  byText(card, 'SAVE').click();
+  var card2 = byClass(document.body, 'mt-card')[0];
+  var text = byClass(card2, 'mt-card-text')[0];
+  var img = findAll(card2, function (c) { return c.tagName === 'IMG'; })[0];
+  var credit = findAll(card2, function (c) { return c.tagName === 'A'; })[0];
+  img.fire('error');
+  var broken = byClass(card2, 'mt-card-photo')[0].textContent;
+  var stored = JSON.parse(localStorage.getItem(M.STORE_KEYS.drawings))[0];
+  var ent = mt.dataSources.drawings.entities.values[0];
+  // Clicks during a drawing session keep drawing, and Escape closes the card.
+  document.fire('keydown', { key: 'Escape' });
+  var closed = byClass(document.body, 'mt-card').length;
+  // The list's note button opens the same card.
+  byText(s.ctx.mount, 'i').click();
+  var fromList = byClass(document.body, 'mt-card').length;
+  mt.closeCard();
+  sc.pick = function () { return undefined; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var missNone = byClass(document.body, 'mt-card').length;
+  return {
+    emptyText: emptyText, refused: refused, unsaved: unsaved, count: count,
+    text: [text.textContent, text.children.length], img: [img.src, img.referrerPolicy, img.alt],
+    credit: [credit.href, credit.textContent, credit.rel], broken: broken,
+    stored: [stored.description, stored.photo], rows: ent.properties.detail_rows,
+    status: mt.ui.status.textContent, closed: closed, fromList: fromList, missNone: missNone, id: d.id
+  };
+""")
+
+
+def test_pin_card_shows_text_and_photo(ran):
+    r = ran["placemark_card"]
+    assert r["emptyText"] == "No text yet. EDIT adds a note and a photo."
+    assert r["refused"] == "A photo address must start with https://."
+    assert r["unsaved"] == ""
+    assert r["count"] == "33 / 2,000"
+    # The text goes in through textContent, so the tags stay text.
+    assert r["text"] == ["Gate 3\nopen 08:00 <b>not bold</b>", 0]
+    assert r["img"] == ["https://example.org/a.jpg", "no-referrer", "Photo for Gate"]
+    assert r["credit"] == ["https://example.org/a.jpg", "Photo: example.org", "noopener noreferrer"]
+    assert r["broken"] == "The photo at example.org did not load."
+    assert r["stored"] == ["Gate 3\nopen 08:00 <b>not bold</b>", "https://example.org/a.jpg"]
+    assert r["rows"] == [["NOTE", "Gate 3\nopen 08:00 <b>not bold</b>"], ["PHOTO", "https://example.org/a.jpg"]]
+    assert r["status"] == "Saved the text and photo on Gate."
+    assert r["closed"] == 0 and r["fromList"] == 1 and r["missNone"] == 0
+
+
+scenario("height_exaggerated", r"""
+  var s = start();
+  var mt = s.mt;
+  var sc = s.ctx.viewer.scene;
+  var surface = 100;
+  sc.pickPositionSupported = true;
+  sc.pickPosition = function (pos) { return { lon: -10 + pos.x * 0.02, lat: 6 - pos.y * 0.02, h: surface }; };
+  mt.setExaggeration(2);
+  byText(s.ctx.mount, 'HGT').click();
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  surface = 150;
+  mt.state.lastMove = 0;
+  act(mt, 'MOUSE_MOVE', at(lonX(1), latY(1)));
+  var live = mt.ui.live.textContent;
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  return { live: live, name: window.SDAMapTools.drawings()[0].name };
+""")
+
+
+def test_height_measure_undoes_vertical_exaggeration(ran):
+    r = ran["height_exaggerated"]
+    assert r["live"] == "Height 25 m up"
+    assert r["name"] == "Height 25 m up"

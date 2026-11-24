@@ -7,12 +7,20 @@ local time zone) and Wikidata answer from the fake fetch table.
 
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
-from sda.places import CATEGORIES
+from sda.places import (
+    CATEGORIES,
+    CATEGORY_NAMES,
+    STREET_CATEGORIES,
+    STREET_KINDS,
+    parse_places,
+)
 from tests.globe_vm import JS_DIR, NODE, run_scenarios, value
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,10 +78,34 @@ def scenario(name: str, body: str) -> None:
     SCENARIOS[name] = body
 
 
+def street_answer(category: str) -> dict:
+    """What GET /api/places answers for the Hamburg fixture, built by the server's parser."""
+    data = json.loads((ROOT / "tests" / "data" / "overpass_street_hamburg.json")
+                      .read_text(encoding="utf-8"))
+    rows = [asdict(p) | {"open_now": None} for p in parse_places(data, category)]
+    return {"category": category, "name": CATEGORY_NAMES[category], "places": rows,
+            "count": len(rows), "truncated": False, "limit": 2000, "street": True,
+            "hours_zone": "UTC+01:00",
+            "attribution": "Places: OpenStreetMap contributors (ODbL), via Overpass"}
+
+
+STREET_PRELUDE = "var STREET = " + json.dumps(
+    {k: street_answer(k) for k in ("hydrants", "lamps", "signals")}) + ";\n" + r"""
+var STREET_KIND_NAMES = """ + json.dumps(STREET_KINDS) + r""";
+route('/api/places?category=hydrants', STREET.hydrants);
+route('/api/places?category=lamps', STREET.lamps);
+route('/api/places?category=signals', STREET.signals);
+function streetPoints(key) {
+  var ds = v.dataSources.list.filter(function (d) { return d.name === 'sda-street-' + key; })[0];
+  return ds ? ds.entities.values : [];
+}
+"""
+
+
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory) -> dict:
     return run_scenarios(tmp_path_factory.mktemp("places"), ["places.js"], SCENARIOS,
-                         extra_prelude=PRELUDE)
+                         extra_prelude=PRELUDE + STREET_PRELUDE)
 
 
 scenario("rows", r"""
@@ -155,8 +187,15 @@ scenario("categories", r"""
 def test_categories_match_the_server(ran):
     cats = value(ran, "categories")
     assert [c["key"] for c in cats] == list(CATEGORIES)
-    assert all(c["row"] == "Explore nearby" and c["belowM"] == 20000 for c in cats)
+    for c in cats:
+        if c["key"] in STREET_CATEGORIES:
+            assert c["row"] == "Street infrastructure" and c["belowM"] == 5000
+        else:
+            assert c["row"] == "Explore nearby" and c["belowM"] == 20000
     assert all(re.fullmatch(r"#[0-9a-f]{6}", c["color"]) and c["label"] for c in cats)
+    assert len({c["color"] for c in cats}) == len(cats)
+    assert {c["key"]: c["label"] for c in cats} == CATEGORY_NAMES | {
+        "health": "Hospitals, clinics, pharmacies"}
 
 
 scenario("explore", r"""
@@ -369,6 +408,287 @@ scenario("static", r"""
 def test_static_demo_says_it_needs_the_server(ran):
     r = value(ran, "static")
     assert r == {"status": "Explore nearby needs the live server.", "reqs": 0}
+
+
+# ---------------------------------------------------------------- street infrastructure (G10)
+
+scenario("street_helpers", r"""
+  var P = SDAPlaces;
+  return {
+    hydrant: P.tagRows({ emergency: 'fire_hydrant', 'fire_hydrant:type': 'pillar', ref: '4572',
+      'fire_hydrant:diameter': '150', colour: 'red;white', note: 'by the kerb' }),
+    charger: P.tagRows({ amenity: 'charging_station', capacity: '4', 'socket:type2': '2',
+      'socket:type2_combo': '2', 'socket:type2:output': '22 kW', 'socket:chademo': 'yes',
+      fee: 'yes', operator: 'Ionity' }),
+    both: P.tagRows({ ref: 'A', 'fire_hydrant:ref': 'B' }),
+    none: P.tagRows(null),
+    all: P.osmTagRows({ ref: '1', emergency: 'fire_hydrant' }),
+    sources: [P.sourceName('osm'), P.sourceName('mapillary'), P.sourceName(undefined)],
+    kinds: Object.keys(STREET_KIND_NAMES).map(function (k) { return [k, P.kindName(k)]; }),
+    box: P.boxAround(53.551, 9.993, 0.015, 0.02),
+    visible: [P.visibleAt(4999, 'hydrants'), P.visibleAt(5000, 'hydrants'),
+      P.visibleAt(19000, 'food')]
+  };
+""")
+
+
+def test_street_helpers(ran):
+    r = value(ran, "street_helpers")
+    assert r["hydrant"] == [["Reference", "4572"], ["Hydrant type", "pillar"],
+                            ["Diameter (mm)", "150"], ["Colour", "red, white"]]
+    assert r["charger"] == [["Charging points", "4"], ["Fee", "yes"], ["Operator", "Ionity"],
+                            ["Sockets", "chademo (yes), type2 x2, type2 combo x2"]]
+    assert r["both"] == [["Reference", "A"]]
+    assert r["none"] == []
+    assert r["all"] == [["emergency", "fire_hydrant"], ["ref", "1"]]
+    assert r["sources"] == ["OSM tag", "Mapillary detection", "OSM tag"]
+    # One kind vocabulary: the globe names every server kind the same way.
+    assert dict(r["kinds"]) == STREET_KINDS
+    box = r["box"]
+    assert box["key"] == "53.56,10"
+    assert box["north"] - box["south"] <= 0.04 and box["east"] - box["west"] <= 0.04
+    assert box["south"] < 53.551 < box["north"] and box["west"] < 9.993 < box["east"]
+    assert r["visible"] == [True, False, True]
+
+
+scenario("street", r"""
+  SDAPlaces.init(ctx);
+  var buttons = {};
+  byClass(mount, 'pl-cat').forEach(function (b) { buttons[b.getAttribute('data-category')] = b; });
+  var rows = byClass(mount, 'pl-row-title').map(function (t) { return t.textContent; });
+  // Too high: nothing asked for, and a sentence.
+  setCamera(v, 9.993, 53.551, 9000);
+  buttons.hydrants.fire('click');
+  await settle();
+  var high = { state: SDAPlaces.state(), reqs: placeReqs().length };
+  setCamera(v, 9.993, 53.551, 1500);
+  v.camera.moveEnd.raiseEvent();
+  await settle();
+  buttons.lamps.fire('click');
+  buttons.signals.fire('click');
+  await settle();
+  // Explore nearby keeps working beside the street layers.
+  await SDAPlaces.choose('food');
+  await settle();
+  var low = SDAPlaces.state();
+  var hyd = streetPoints('hydrants');
+  var first = hyd[0];
+  var active = Object.keys(buttons).filter(function (k) { return buttons[k].has('active'); });
+  var reqs = placeReqs();
+  first.sdaPick();
+  await settle();
+  var c = card();
+  var out = {
+    rows: rows, high: high, low: low, active: active, reqs: reqs,
+    counts: [hyd.length, streetPoints('lamps').length, streetPoints('signals').length],
+    firstId: first.id, firstName: first.name, firstType: first.properties.type,
+    firstRows: first.properties.detail_rows, size: first.point.pixelSize, label: !!first.label,
+    clamp: first.point.heightReference,
+    streetStatus: byClass(mount, 'pl-status')[0].textContent,
+    cardName: byClass(c, 'pl-card-name')[0].textContent,
+    cardKind: byClass(c, 'pl-card-kind')[0].textContent,
+    cardRows: cardRowsText(),
+    tagRows: byClass(c, 'pl-card-tag').length,
+    sub: byClass(c, 'pl-card-sub')[0].textContent,
+    links: byTag(c, 'A').map(function (a) { return [a.textContent, a.getAttribute('href')]; }),
+    foot: byClass(c, 'pl-card-foot').map(function (f) { return f.textContent; }),
+    intel: INTEL.slice()
+  };
+  // Off again: its points go, the others stay.
+  buttons.lamps.fire('click');
+  await settle();
+  out.afterOff = SDAPlaces.state().street;
+  out.lampSource = streetPoints('lamps').length;
+  await SDAPlaces.setEnabled(false);
+  out.allOff = SDAPlaces.state();
+  out.sources = v.dataSources.list.map(function (d) { return d.name; });
+  return out;
+""")
+
+
+def test_street_layers_draw_together_and_answer_with_tags(ran):
+    r = value(ran, "street")
+    assert r["rows"] == ["Explore nearby", "Street infrastructure"]
+    assert r["high"]["reqs"] == 0
+    assert r["high"]["state"]["street"] == {"hydrants": {"points": 0, "shown": False}}
+    assert r["high"]["state"]["streetStatus"] == (
+        "Street infrastructure appears below 5 km. Zoom in on a street.")
+    assert r["counts"] == [3, 3, 3]
+    assert sorted(r["active"]) == ["food", "hydrants", "lamps", "signals"]
+    assert r["low"]["category"] == "food" and r["low"]["places"] == 3
+    assert r["low"]["street"] == {k: {"points": 3, "shown": True}
+                                  for k in ("hydrants", "lamps", "signals")}
+    street_reqs = [q for q in r["reqs"] if "category=food" not in q]
+    assert len(street_reqs) == 3
+    assert street_reqs[0].startswith("/api/places?category=hydrants&south=53.545&west=9.985&"
+                                     "north=53.575&east=10.015")
+    assert r["streetStatus"] == ("3 fire hydrants. 3 street lights. 3 traffic lights. "
+                                 "Click a point for its OSM tags.")
+    assert r["firstId"] == "street-node/2331058341" and r["firstName"] == "Fire hydrant 4572"
+    assert r["firstType"] == "Street: Fire hydrant"
+    assert ["Hydrant type", "underground"] in r["firstRows"]
+    assert ["Source", "OSM tag (OpenStreetMap contributors, ODbL)"] in r["firstRows"]
+    assert ["OSM ID", "node/2331058341"] in r["firstRows"]
+    assert r["size"] == 7 and r["label"] is False and r["clamp"] == 1
+    assert r["cardName"] == "Fire hydrant 4572"
+    assert r["cardKind"] == "Fire hydrant. Source: OSM tag"
+    rows = r["cardRows"]
+    assert rows[:4] == [["Reference", "4572"], ["Hydrant type", "underground"],
+                        ["Position", "sidewalk"], ["Diameter (mm)", "150"]]
+    assert ["fire_hydrant:diameter", "150"] in rows and ["emergency", "fire_hydrant"] in rows
+    assert r["tagRows"] == 5 and r["sub"] == "OSM tags (5)"
+    assert ["On OpenStreetMap", "https://www.openstreetmap.org/node/2331058341"] in r["links"]
+    assert any("OpenStreetMap contributors (ODbL)" in f for f in r["foot"])
+    assert "Street: Fire hydrant 4572" in r["intel"]
+    assert set(r["afterOff"]) == {"hydrants", "signals"} and r["lampSource"] == 0
+    assert r["allOff"]["street"] == {} and r["allOff"]["category"] is None
+    assert r["allOff"]["streetStatus"] == "Turn on any number of these, then zoom in on a street."
+    assert r["sources"] == ["sda-places"]
+
+
+scenario("street_failures", r"""
+  SDAPlaces.init(ctx);
+  setCamera(v, 9.993, 53.551, 1500);
+  route('/api/places?category=drains', { category: 'drains', places: [], count: 0,
+    error: 'The free Overpass server asked us to slow down (429); places will load again.' });
+  route('/api/places?category=covers', { category: 'covers', places: [], count: 0 });
+  route('/api/places?category=defibrillators', { detail: 'Zoom in to see street infrastructure' },
+    400);
+  await SDAPlaces.toggle('drains', true);
+  await settle();
+  var busy = SDAPlaces.state().streetStatus;
+  await SDAPlaces.toggle('covers');
+  await settle();
+  var none = SDAPlaces.state().streetStatus;
+  await SDAPlaces.toggle('drains', false);
+  await SDAPlaces.toggle('covers', false);
+  await SDAPlaces.toggle('defibrillators');
+  await settle();
+  var refused = SDAPlaces.state().streetStatus;
+  await SDAPlaces.toggle('defibrillators', false);
+  ctx.isStatic = true;
+  SDAPlaces.init(ctx);
+  await SDAPlaces.toggle('hydrants');
+  return { busy: busy, none: none, refused: refused, stat: SDAPlaces.state().streetStatus,
+    unknown: SDAPlaces.toggle('casinos') instanceof Promise };
+""")
+
+
+def test_street_failures_are_sentences(ran):
+    r = value(ran, "street_failures")
+    assert "429" in r["busy"] and "Click a point" not in r["busy"]
+    assert r["none"].endswith("No maintenance covers mapped in OpenStreetMap near the view.")
+    assert r["refused"] == "Zoom in to see street infrastructure"
+    assert r["stat"] == "Street infrastructure needs the live server."
+    assert r["unknown"] is True
+
+
+# ---------------------------------------------------------------- Mapillary detections (G10b)
+
+
+def mapillary_answer(category: str, token: bool) -> dict:
+    """GET /api/places for Hamburg with Mapillary merged as the server does it."""
+    from sda import mapillary_features as mf
+    answer = street_answer(category)
+    features = json.loads((ROOT / "tests" / "data" / "mapillary_map_features_hamburg.json")
+                          .read_text(encoding="utf-8"))
+    dets = mf.parse_map_features(features, category) if token else []
+    rows, merged = mf.merge(answer["places"], dets)
+    answer.update(places=rows, count=len(rows),
+                  mapillary={"used": token, "detections": len(dets), "merged": merged,
+                             "shown": len(dets) - merged, "truncated": False})
+    if not token:
+        answer["mapillary_note"] = mf.TOKEN_NOTE
+    return answer
+
+
+MAPILLARY_PRELUDE = "var MLY = " + json.dumps({
+    "hydrants": mapillary_answer("hydrants", True),
+    "lamps": mapillary_answer("lamps", False),
+    "signals": mapillary_answer("signals", False),
+}) + ";\n"
+
+
+scenario("mapillary", MAPILLARY_PRELUDE + r"""
+  SDAPlaces.init(ctx);
+  setCamera(v, 9.993, 53.551, 1500);
+  route('/api/places?category=hydrants', MLY.hydrants);
+  await SDAPlaces.toggle('hydrants', true);
+  await settle();
+  var withToken = SDAPlaces.state().streetStatus;
+  var pts = streetPoints('hydrants');
+  var byId = {};
+  pts.forEach(function (e) { byId[e.id] = e; });
+  var osm = byId['street-node/2331058341'];
+  var det = byId['street-mapillary/511870373499117'];
+  osm.sdaPick();
+  await settle();
+  var oc = card();
+  var osmCard = { kind: byClass(oc, 'pl-card-kind')[0].textContent, rows: cardRowsText(),
+    foot: byClass(oc, 'pl-card-foot')[0].textContent };
+  det.sdaPick();
+  await settle();
+  var dc = card();
+  var detCard = { name: byClass(dc, 'pl-card-name')[0].textContent,
+    kind: byClass(dc, 'pl-card-kind')[0].textContent, rows: cardRowsText(),
+    sub: byClass(dc, 'pl-card-sub').length,
+    links: byTag(dc, 'A').map(function (a) { return [a.textContent, a.getAttribute('href')]; }),
+    foot: byClass(dc, 'pl-card-foot')[0].textContent };
+  await SDAPlaces.toggle('hydrants', false);
+  // No token: two layers, one sentence.
+  route('/api/places?category=lamps', MLY.lamps);
+  route('/api/places?category=signals', MLY.signals);
+  await SDAPlaces.toggle('lamps', true);
+  await SDAPlaces.toggle('signals', true);
+  await settle();
+  return { withToken: withToken, ids: pts.map(function (e) { return e.id; }),
+    rings: [osm.point.outlineColor === Cesium.Color.BLACK,
+      det.point.outlineColor === Cesium.Color.WHITE, det.point.outlineWidth],
+    osmRows: osm.properties.detail_rows, detRows: det.properties.detail_rows,
+    detType: det.properties.type, osmCard: osmCard, detCard: detCard,
+    noToken: SDAPlaces.state().streetStatus,
+    seen: SDAPlaces.seenRows({ source: 'mapillary', first_seen: 'bad', last_seen: null }),
+    credit: SDAPlaces.CREDIT };
+""")
+
+
+def test_mapillary_detections_on_the_globe(ran):
+    r = value(ran, "mapillary")
+    # Five points: three OSM hydrants (one also seen by Mapillary) and two detections only.
+    assert r["ids"] == ["street-node/2331058341", "street-node/2331058345",
+                        "street-node/2331061791", "street-mapillary/511870373499117",
+                        "street-mapillary/853220146276630"]
+    assert r["withToken"] == ("5 fire hydrants (2 from Mapillary detections, 1 also seen by "
+                              "Mapillary). Click a point for its OSM tags.")
+    assert r["rings"] == [True, True, 2]
+    assert ["Also seen by Mapillary",
+            "first seen 2017-06-20, last seen 2023-08-14, 2 detections"] in r["osmRows"]
+    assert ["Source", "OSM tag (OpenStreetMap contributors, ODbL)"] in r["osmRows"]
+    assert r["osmCard"]["kind"] == "Fire hydrant. Source: OSM tag, also seen by Mapillary"
+    assert ["Also seen by Mapillary",
+            "first seen 2017-06-20, last seen 2023-08-14, 2 detections"] in r["osmCard"]["rows"]
+    assert "Mapillary contributors (CC BY-SA 4.0)" in r["osmCard"]["foot"]
+    assert r["detType"] == "Street: Fire hydrant"
+    assert r["detRows"] == [["First seen", "2022-04-11"], ["Last seen", "2024-09-30"],
+                            ["Detected as", "object--fire-hydrant"],
+                            ["Source",
+                             "Mapillary detection (Mapillary contributors, CC BY-SA 4.0)"],
+                            ["Mapillary ID", "511870373499117"]]
+    d = r["detCard"]
+    assert d["name"] == "Fire hydrant" and d["kind"] == "Fire hydrant. Source: Mapillary detection"
+    assert d["rows"] == [["First seen", "2022-04-11"], ["Last seen", "2024-09-30"],
+                         ["Detected as", "object--fire-hydrant"]]
+    assert d["sub"] == 0  # no OSM tags section for a detection
+    assert d["links"] == [["On Mapillary",
+                           "https://www.mapillary.com/app/?lat=53.552&lng=9.992&z=20"]]
+    assert d["foot"].startswith("Data: Mapillary contributors (CC BY-SA 4.0), detected by "
+                                "computer vision")
+    assert r["noToken"] == (
+        "3 street lights. 3 traffic lights. Click a point for its OSM tags. Mapillary "
+        "detections need a free MAPILLARY_TOKEN (mapillary.com/dashboard/developers, no card); "
+        "showing OpenStreetMap points only.")
+    assert r["seen"] == []
+    assert "Mapillary contributors (CC BY-SA 4.0)" in r["credit"]
 
 
 def test_page_registers_the_module():

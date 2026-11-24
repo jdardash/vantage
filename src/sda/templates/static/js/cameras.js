@@ -54,6 +54,7 @@
   var YT_EMBED = 'https://www.youtube-nocookie.com/embed/';
   var YT_QUERY = '?autoplay=1&mute=1&playsinline=1&modestbranding=1&rel=0';
   var YT_ID = /^[A-Za-z0-9_-]{11}$/;
+  var SERVED_PATH = /^\/api\/cameras\/\d{1,9}\/stream$/;
 
   var GROUPS = [
     { key: 'traffic', label: 'Traffic', color: '#ff9f1a' },
@@ -143,6 +144,11 @@
         url = safeHttpUrl(url);
         return url ? { mode: 'video', src: url, refreshS: 0, link: link || url } : none;
       case 'hls':
+        // A stream the server must locate first (Mississippi DOT moves its
+        // streams between servers): the app path redirects to where it is now.
+        if (typeof cam.feed_path === 'string' && SERVED_PATH.test(cam.feed_path)) {
+          return { mode: 'hls', src: (api || '') + cam.feed_path, refreshS: 0, link: link };
+        }
         url = safeHttpUrl(url);
         return url ? { mode: 'hls', src: url, refreshS: 0, link: link || url } : none;
       case 'youtube':
@@ -983,6 +989,10 @@
       frame.appendChild(bar);
       frame.appendChild(media);
       frame.appendChild(foot);
+      // "View cone" control from static/js/camview.js: the ground this camera can see.
+      if (global.SDACamView && typeof global.SDACamView.attach === 'function') {
+        try { global.SDACamView.attach(cam, bar, frame); } catch (e) { /* the card works without it */ }
+      }
       return { root: frame, media: media, foot: foot };
     }
 
@@ -1134,8 +1144,9 @@
             'python -m sda.cameras import';
         } else {
           m.summaryEl.textContent = withCommas(s.count) + ' public cameras in ' +
-            s.country_count + ' countries (' + withCommas(s.playable) +
-            ' play here), from ' + s.source_count + ' sources. ' + textOr(s.attribution, '');
+            s.country_count + ' countries (' + withCommas(s.playable) + ' play here' +
+            (isNum(s.live_video) ? ', ' + withCommas(s.live_video) + ' of them live video' : '') +
+            '), from ' + s.source_count + ' sources. ' + textOr(s.attribution, '');
         }
         buildChips();
         return s;

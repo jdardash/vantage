@@ -1,0 +1,15 @@
+[Countries]
+[Airports]
+[FIRs]
+;ICAO|NAME|CALLSIGN PREFIX|FIR BOUNDARY
+;dummy codes for Adria CTR
+CZQX|Gander|GAND|CZQX
+CZQX|Gander|YQX|CZQX
+EGTT|London|LON|EGTT
+KZDV|Denver|DEN|KZDV
+KZKC|Kansas City|MCI|KZKC
+KZKC|Kansas City|KC|KZKC
+KZKC-W|Kansas City (West)|MCI_W|KZKC-W
+KZKC-W|Kansas City (West)|KC_W|KZKC-W
+KZME|Memphis|MEM|KZME
+[UIRs]

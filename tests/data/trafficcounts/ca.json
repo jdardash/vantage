@@ -1,0 +1,69 @@
+{
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID": 1001,
+    "AHEAD_AADT": "293000",
+    "BACK_AADT": "279000",
+    "RTE": "110",
+    "RTE_SFX": "",
+    "DESCRIPTION": "LOS ANGELES, 5TH/6TH STREETS",
+    "AHEAD_PEAK_HOUR": "17600"
+   },
+   "geometry": {
+    "x": -118.25882,
+    "y": 34.05282
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 1002,
+    "AHEAD_AADT": "279000",
+    "BACK_AADT": "293000",
+    "RTE": "110",
+    "RTE_SFX": "",
+    "DESCRIPTION": "LOS ANGELES, 3RD/4TH STREETS",
+    "AHEAD_PEAK_HOUR": "16700"
+   },
+   "geometry": {
+    "x": -118.25704,
+    "y": 34.05511
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 1003,
+    "AHEAD_AADT": "279000",
+    "BACK_AADT": "293000",
+    "RTE": "110",
+    "RTE_SFX": "",
+    "DESCRIPTION": "LOS ANGELES, 3RD/4TH STREETS",
+    "AHEAD_PEAK_HOUR": "16700"
+   },
+   "geometry": {
+    "x": -118.25699,
+    "y": 34.05494
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 1004,
+    "AHEAD_AADT": "162000",
+    "BACK_AADT": "279000",
+    "RTE": "110",
+    "RTE_SFX": "",
+    "DESCRIPTION": "LOS ANGELES, JCT. RTE. 101L",
+    "AHEAD_PEAK_HOUR": "9700"
+   },
+   "geometry": {
+    "x": -118.24883,
+    "y": 34.06271
+   }
+  }
+ ]
+}

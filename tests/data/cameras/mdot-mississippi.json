@@ -1,0 +1,40 @@
+{
+ "d": [
+  {
+   "__type": "mdottraffic.mapMarker",
+   "markerid": "camsite_1",
+   "tooltip": "I-55 at Lakeland Dr",
+   "lat": 32.33378,
+   "lon": -90.16269,
+   "framehtml": "<iframe class=\"cameraBubble\"  id=\"ifrmMapBubble\" name=\"ifrmMapBubble\" scrolling=\"auto\" frameborder=\"0\"  webkitallowfullscreen=\"true\" mozallowfullscreen=\"true\" allowfullscreen=\"true\" src=\"mapbubbles/camerasite.aspx?site=1\" ></iframe>",
+   "markergroup": "map-cameras",
+   "icontype": "cameras",
+   "dialogurl": null,
+   "zindex": 0
+  },
+  {
+   "__type": "mdottraffic.mapMarker",
+   "markerid": "camsite_2",
+   "tooltip": "Lakeland Dr at Ridgewood Rd",
+   "lat": 32.33418,
+   "lon": -90.14179,
+   "framehtml": "<iframe class=\"cameraBubble\"  id=\"ifrmMapBubble\" name=\"ifrmMapBubble\" scrolling=\"auto\" frameborder=\"0\"  webkitallowfullscreen=\"true\" mozallowfullscreen=\"true\" allowfullscreen=\"true\" src=\"mapbubbles/camerasite.aspx?site=2\" ></iframe>",
+   "markergroup": "map-cameras",
+   "icontype": "cameras",
+   "dialogurl": null,
+   "zindex": 0
+  },
+  {
+   "__type": "mdottraffic.mapMarker",
+   "markerid": "camsite_3",
+   "tooltip": "Lakeland Dr at Airport Rd",
+   "lat": 32.33787,
+   "lon": -90.09265,
+   "framehtml": "<iframe class=\"cameraBubble\"  id=\"ifrmMapBubble\" name=\"ifrmMapBubble\" scrolling=\"auto\" frameborder=\"0\"  webkitallowfullscreen=\"true\" mozallowfullscreen=\"true\" allowfullscreen=\"true\" src=\"mapbubbles/camerasite.aspx?site=3\" ></iframe>",
+   "markergroup": "map-cameras",
+   "icontype": "cameras",
+   "dialogurl": null,
+   "zindex": 0
+  }
+ ]
+}

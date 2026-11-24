@@ -12,18 +12,25 @@ source (only their processed images are ever shown):
   never logged or returned.
 
 Each image keeps its capture time, so older captures at the same spot stay
-apart and can be stepped through. Boxes are rounded outward to 0.001 degrees and
-cached for an hour per source; a failed answer is never cached and becomes a
-sentence for the user, never an empty layer passed off as no coverage.
+apart and can be stepped through (Google's Street View back in time): a search
+can be limited to captures on or after ``after`` and on or before ``before``
+(whole UTC days), which both sources apply upstream so older pictures are not
+lost behind the 500 cap of a busy box, and ``captures_by_month`` picks the
+nearest picture of each month within 15 m of a point for the "Also seen" row.
+Boxes are rounded outward to 0.001 degrees and cached for an hour per source;
+a failed answer is never cached and becomes a sentence for the user, never an
+empty layer passed off as no coverage.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from datetime import time as dtime
 from typing import Any
 
 import httpx
@@ -46,6 +53,8 @@ USER_AGENT = "vantage/0.2 (worldview street-level imagery)"
 TOKEN_ENV = "MAPILLARY_TOKEN"
 
 MAX_SPAN_DEG = 0.02
+CAPTURE_RADIUS_M = 15.0
+CAPTURE_RADIUS_MAX_M = 100.0
 MAX_IMAGES = 500
 CACHE_TTL_S = 3600.0
 CACHE_MAX = 256
@@ -115,7 +124,14 @@ class SourceDown(Exception):
 
 
 # (source, rounded box) -> (monotonic time, images)
-_cache: dict[tuple[str, tuple[float, float, float, float]], tuple[float, list[StreetImage]]] = {}
+# Whole UTC days (after, before), either open; (None, None) is no limit.
+DateWindow = tuple[date | None, date | None]
+NO_WINDOW: DateWindow = (None, None)
+
+# (source, rounded box, date window) -> (monotonic time, images)
+_cache: dict[
+    tuple[str, tuple[float, float, float, float], DateWindow], tuple[float, list[StreetImage]]
+] = {}
 
 
 def clear_cache() -> None:
@@ -338,19 +354,57 @@ async def _get_json(
     return data
 
 
-async def fetch_panoramax(box: tuple[float, float, float, float]) -> Mapping[str, Any]:
-    """Panoramax's STAC search for one box (south, west, north, east)."""
+def window_bounds(window: DateWindow) -> tuple[str | None, str | None]:
+    """The window as ISO instants: after's first second, before's last second (UTC)."""
+    after, before = window
+    start = datetime.combine(after, dtime(0, 0, 0), tzinfo=UTC) if after else None
+    end = datetime.combine(before, dtime(23, 59, 59), tzinfo=UTC) if before else None
+    return iso_utc(start), iso_utc(end)
+
+
+def in_window(img: StreetImage, window: DateWindow) -> bool:
+    """True when the picture's capture day is inside the window (undated ones only with none)."""
+    after, before = window
+    if after is None and before is None:
+        return True
+    if img.captured is None:
+        return False
+    day = img.captured.astimezone(UTC).date()
+    return (after is None or day >= after) and (before is None or day <= before)
+
+
+async def fetch_panoramax(
+    box: tuple[float, float, float, float], window: DateWindow = NO_WINDOW,
+) -> Mapping[str, Any]:
+    """Panoramax's STAC search for one box (south, west, north, east).
+
+    A date window becomes the STAC ``datetime`` interval (``..`` for an open end).
+    """
+    params: dict[str, Any] = {"bbox": _bbox(box), "limit": MAX_IMAGES}
+    start, end = window_bounds(window)
+    if start or end:
+        params["datetime"] = f"{start or '..'}/{end or '..'}"
     return await _get_json(
-        PANORAMAX_URL, {"bbox": _bbox(box), "limit": MAX_IMAGES}, {},
-        PANORAMAX_HOST, PANORAMAX_DOWN, PANORAMAX_BUSY,
+        PANORAMAX_URL, params, {}, PANORAMAX_HOST, PANORAMAX_DOWN, PANORAMAX_BUSY,
     )
 
 
-async def fetch_mapillary(box: tuple[float, float, float, float], token: str) -> Mapping[str, Any]:
-    """Mapillary's ``/images`` for one box; the token travels in a header only."""
+async def fetch_mapillary(
+    box: tuple[float, float, float, float], token: str, window: DateWindow = NO_WINDOW,
+) -> Mapping[str, Any]:
+    """Mapillary's ``/images`` for one box; the token travels in a header only.
+
+    A date window becomes ``start_captured_at`` / ``end_captured_at``.
+    """
+    params: dict[str, Any] = {"bbox": _bbox(box), "fields": MAPILLARY_FIELDS, "limit": MAX_IMAGES}
+    start, end = window_bounds(window)
+    if start:
+        params["start_captured_at"] = start
+    if end:
+        params["end_captured_at"] = end
     return await _get_json(
         MAPILLARY_URL,
-        {"bbox": _bbox(box), "fields": MAPILLARY_FIELDS, "limit": MAX_IMAGES},
+        params,
         {"Authorization": f"OAuth {token}"},
         MAPILLARY_HOST, MAPILLARY_DOWN, MAPILLARY_BUSY, MAPILLARY_REFUSED,
     )
@@ -358,16 +412,20 @@ async def fetch_mapillary(box: tuple[float, float, float, float], token: str) ->
 
 async def _source_box(
     source: str, box: tuple[float, float, float, float], token: str,
+    window: DateWindow = NO_WINDOW,
 ) -> list[StreetImage]:
-    key = (source, box)
+    key = (source, box, window)
     now = time.monotonic()
     hit = _cache.get(key)
     if hit is not None and now - hit[0] < CACHE_TTL_S:
         return hit[1]
+    # A window is only passed when set, so a fetcher stub without one still works.
+    extra: dict[str, Any] = {"window": window} if window != NO_WINDOW else {}
     if source == "panoramax":
-        images = parse_panoramax(await fetch_panoramax(box))
+        images = parse_panoramax(await fetch_panoramax(box, **extra))
     else:
-        images = parse_mapillary(await fetch_mapillary(box, token))
+        images = parse_mapillary(await fetch_mapillary(box, token, **extra))
+    images = [i for i in images if in_window(i, window)]
     if len(_cache) >= CACHE_MAX:
         _cache.pop(next(iter(_cache)))
     _cache[key] = (now, images)
@@ -398,8 +456,10 @@ def merge(
     return out, total > len(out)
 
 
-async def lookup(south: float, west: float, north: float, east: float) -> dict[str, Any]:
-    """Images in a box already checked by the route (small, non-empty)."""
+async def _gather(
+    south: float, west: float, north: float, east: float, window: DateWindow = NO_WINDOW,
+) -> tuple[list[StreetImage], dict[str, Any]]:
+    """Merged pictures in a box, and the answer's shared fields (sources, failures, notes)."""
     token = os.environ.get(TOKEN_ENV, "").strip()
     sources = ["panoramax"] + (["mapillary"] if token else [])
     per_source: list[list[StreetImage]] = []
@@ -411,7 +471,7 @@ async def lookup(south: float, west: float, north: float, east: float) -> dict[s
         seen: set[str] = set()
         try:
             for part in split_box(south, west, north, east):
-                for img in await _source_box(source, rounded_box(*part), token):
+                for img in await _source_box(source, rounded_box(*part), token, window):
                     if img.id not in seen:
                         seen.add(img.id)
                         got.append(img)
@@ -422,17 +482,102 @@ async def lookup(south: float, west: float, north: float, east: float) -> dict[s
         truncated = truncated or len(got) >= MAX_IMAGES
         per_source.append(got)
     images, cut = merge(per_source)
-    out: dict[str, Any] = {
-        "images": [i.to_dict() for i in images],
-        "count": len(images),
+    meta: dict[str, Any] = {
         "truncated": truncated or cut,
         "sources": sources,
         "failed": failed,
         "attribution": [ATTRIBUTION[s] for s in sources],
-        "blurred": "Faces and number plates are blurred by each source before publication.",
     }
     if not token:
-        out["note"] = TOKEN_NOTE
+        meta["note"] = TOKEN_NOTE
     if errors:
-        out["error"] = " ".join(errors)
+        meta["error"] = " ".join(errors)
+    return images, meta
+
+
+async def lookup(
+    south: float, west: float, north: float, east: float,
+    after: date | None = None, before: date | None = None,
+) -> dict[str, Any]:
+    """Images in a box already checked by the route (small, non-empty).
+
+    ``after`` / ``before`` keep captures from that UTC day on / up to that day.
+    """
+    images, meta = await _gather(south, west, north, east, (after, before))
+    out: dict[str, Any] = {
+        "images": [i.to_dict() for i in images],
+        "count": len(images),
+        **meta,
+        "blurred": "Faces and number plates are blurred by each source before publication.",
+    }
+    if after or before:
+        out["after"] = after.isoformat() if after else None
+        out["before"] = before.isoformat() if before else None
     return out
+
+
+# ---------------------------------------------------------------- back in time
+
+
+def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    """Metres between two points (equirectangular, fine below a few km)."""
+    dlon = (lon2 - lon1 + 180.0) % 360.0 - 180.0
+    x = math.radians(dlon) * math.cos(math.radians((lat1 + lat2) / 2.0))
+    y = math.radians(lat2 - lat1)
+    return math.hypot(x, y) * 6371008.8
+
+
+def capture_month(img: StreetImage) -> str:
+    """``2021-09``, or "" for an undated picture."""
+    return img.captured.astimezone(UTC).strftime("%Y-%m") if img.captured else ""
+
+
+def captures_by_month(
+    images: list[StreetImage], lon: float, lat: float, radius_m: float = CAPTURE_RADIUS_M,
+) -> list[StreetImage]:
+    """The nearest dated picture of each month within ``radius_m`` of a point, oldest first.
+
+    This is what "Also seen 2019-06, 2021-09" lists for an open picture: one
+    stop per month the spot was captured, the closest picture of that month.
+    """
+    best: dict[str, tuple[float, StreetImage]] = {}
+    for img in images:
+        month = capture_month(img)
+        if not month:
+            continue
+        d = distance_m(lon, lat, img.lon, img.lat)
+        if d > radius_m:
+            continue
+        held = best.get(month)
+        if held is None or d < held[0]:
+            best[month] = (d, img)
+    return [best[m][1] for m in sorted(best)]
+
+
+async def captures_near(
+    lat: float, lon: float, radius_m: float = CAPTURE_RADIUS_M,
+) -> dict[str, Any]:
+    """Every month a spot was captured: the nearest picture of each within ``radius_m``.
+
+    Asks both sources for a box just round the point (rounded out to the 0.001
+    degree grid and cached like any other box), so the 500 cap of a wide view
+    never hides an older capture here.
+    """
+    dlat = radius_m / 111_000.0
+    dlon = radius_m / (111_000.0 * max(0.01, math.cos(math.radians(lat))))
+    south, north = max(-90.0, lat - dlat), min(90.0, lat + dlat)
+    west = (lon - dlon + 180.0) % 360.0 - 180.0
+    east = (lon + dlon + 180.0) % 360.0 - 180.0
+    images, meta = await _gather(south, west, north, east)
+    months = captures_by_month(images, lon, lat, radius_m)
+    meta.pop("truncated", None)
+    return {
+        "lat": lat,
+        "lon": lon,
+        "radius_m": radius_m,
+        "captures": [{**i.to_dict(), "month": capture_month(i)} for i in months],
+        "months": [capture_month(i) for i in months],
+        "count": len(months),
+        **meta,
+    }
+

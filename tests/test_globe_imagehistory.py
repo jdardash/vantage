@@ -25,6 +25,9 @@ Layers.prototype.remove = function (l) { var at = this.list.indexOf(l);
 Layers.prototype.contains = function (l) { return this.list.indexOf(l) >= 0; };
 Layers.prototype.indexOf = function (l) { return this.list.indexOf(l); };
 Layers.prototype.raiseToTop = function (l) { this.remove(l); this.list.push(l); };
+Layers.prototype.get = function (i) { return this.list[i]; };
+Object.defineProperty(Layers.prototype, 'length', {
+  get: function () { return this.list.length; } });
 Cesium.UrlTemplateImageryProvider = UrlTemplateImageryProvider;
 Cesium.Credit = Credit;
 Cesium.ImageryLayer = ImageryLayer;
@@ -386,3 +389,107 @@ def test_sentinel2_starts_newest_and_off_cleans_up(ran):
     r = value(ran, "switch_and_off")
     assert r["label"] == "2025" and r["layersOn"] == 2
     assert r["layersOff"] == 1 and r["tag"] == 0
+
+
+# ---------------------------------------------------------------- imagery date readout (P7)
+
+READOUT_PRELUDE = r"""
+  var span = new El('span'); span.id = 'imagery-date'; document.body.appendChild(span);
+  var CARDS = [];
+  function esriCtx() {
+    var k = makeCtx();
+    k.viewer.imageryLayers.list.push(new ImageryLayer(new UrlTemplateImageryProvider({
+      url: 'https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/' +
+        'tile/{z}/{y}/{x}', maximumLevel: 19 })));
+    k.showInfoCard = function (c) { CARDS.push(c); };
+    return k;
+  }
+  var KANO_DATE = { date: '2026-01-12', resolution_m: 0.34, source: 'Vantor',
+    name: 'Vivid Mosaic Metro', accuracy_m: 8.47, release: null, release_date: null,
+    cell: { lat: 12.005, lon: 8.585, deg: 0.01 }, attribution: 'Esri' };
+"""
+
+scenario("readout", READOUT_PRELUDE + r"""
+  route('/api/imagery/date', KANO_DATE);
+  var k = esriCtx();
+  var H = window.SDAImageHistory;
+  H.init(k);
+  await settle(); await new Promise(function (r) { setTimeout(r, 80); }); await settle();
+  var text = span.textContent, shown = span.style.display;
+  var url = REQUESTS.filter(function (u) { return u.indexOf('/api/imagery/date') === 0; });
+  span.fire('click');
+  // the same cell again is answered from the module's cache
+  await H.updateReadout();
+  var url2 = REQUESTS.filter(function (u) { return u.indexOf('/api/imagery/date') === 0; });
+  // high above the ground (zoom under 10) the readout hides
+  setCamera(k.viewer, 8.5872, 12.0095, 3000000);
+  await H.updateReadout();
+  var high = span.style.display;
+  H.init(esriCtx());  // a fresh module, the old one cleaned up
+  return { text: text, shown: shown, url: url, calls: url2.length, high: high,
+           card: CARDS[0] && CARDS[0].name, type: CARDS[0] && CARDS[0].type,
+           rows: CARDS[0] && CARDS[0].rows };
+""")
+
+
+def test_imagery_date_readout(ran):
+    r = value(ran, "readout")
+    assert r["text"] == "Imagery 2026-01-12, 0.34 m, Vantor" and r["shown"] == ""
+    assert r["url"] == ["/api/imagery/date?lat=12.00950&lon=8.58720&zoom=16"]
+    assert r["calls"] == 1
+    assert r["high"] == "none"
+    assert r["card"] == "Imagery capture" and r["type"] == "imagery-date"
+    assert ["CAPTURED", "2026-01-12"] in r["rows"] and ["PROVIDER", "Vantor"] in r["rows"]
+    assert ["ACCURACY", "8.5 m"] in r["rows"]
+
+
+scenario("readout_wayback_frame", READOUT_PRELUDE + r"""
+  route('/api/wayback/changes', CHANGES);
+  route('/api/imagery/date', { date: '2013-02-04', resolution_m: 0.5, source: 'CNES/Airbus DS',
+    release: 48925, release_date: '2024-01-10' });
+  var k = esriCtx();
+  var H = window.SDAImageHistory;
+  H.init(k); H.setEnabled(true); await settle();
+  H.showFrame(1);
+  await H.updateReadout();
+  var dated = REQUESTS.filter(function (u) { return u.indexOf('/api/imagery/date') === 0; });
+  var wb = span.textContent;
+  H.setKind('s2'); await settle(); H.showFrame(4); await H.updateReadout();
+  var s2 = span.textContent;
+  return { wb: wb, last: dated[dated.length - 1], s2: s2 };
+""")
+
+
+def test_readout_follows_the_shown_frame(ran):
+    r = value(ran, "readout_wayback_frame")
+    assert r["wb"] == "Imagery 2013-02-04, 0.5 m, CNES/Airbus DS (Wayback 2024-01-10)"
+    assert r["last"].endswith("&release=48925")
+    assert r["s2"] == "Imagery Sentinel-2 cloudless 2020, 10 m, EOX"
+
+
+scenario("readout_quiet_cases", READOUT_PRELUDE + r"""
+  var H = window.SDAImageHistory;
+  // no Esri imagery under the view (only the base layer): nothing to date
+  var plain = makeCtx(); H.init(plain); await H.updateReadout();
+  var none = [span.style.display, REQUESTS.length];
+  // the server is down: a short sentence, never stale text
+  route('/api/imagery/date', {}, 503);
+  var k = esriCtx(); H.init(k); await H.updateReadout();
+  var down = span.textContent;
+  // Google 3D tiles hide the globe surface: the readout hides too
+  k.viewer.scene.globe.show = false; await H.updateReadout();
+  return { none: none, down: down, hidden: span.style.display,
+           fmt: [H.formatImageryDate({ resolution_m: 15, source: 'Earthstar Geographics' }),
+                 H.formatImageryDate({ error: 'x' }), H.formatImageryDate({}),
+                 H.formatImageryDate({ message: 'none', release_date: '2014-02-20' }),
+                 H.zoomForView(465, 12, 1600), H.zoomForView(2e7, 0, 1400)] };
+""")
+
+
+def test_readout_quiet_cases(ran):
+    r = value(ran, "readout_quiet_cases")
+    assert r["none"] == ["none", 0]
+    assert r["down"] == "Imagery date unknown"
+    assert r["hidden"] == "none"
+    assert r["fmt"] == ["Imagery undated, 15 m, Earthstar Geographics", "Imagery date unknown",
+                        "", "Imagery date not recorded (Wayback 2014-02-20)", 18, 3]

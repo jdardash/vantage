@@ -8,6 +8,8 @@
 //                    modules (Sudan, Myanmar, Sahel, Yemen, Syria, Israel and
 //                    Gaza, Lebanon, Somalia, Ethiopia, CAR, Libya, Nigeria,
 //                    Mozambique), CC BY-SA 4.0, each with its revision date.
+//                    An estimated front line (dashed) is drawn between towns
+//                    held by different sides, and its card says it is an estimate.
 //   Verified events  GeoConfirmed, 90 days, every point linking to its sources.
 //   History          UCDP Georeferenced Event Dataset (CC BY 4.0) as a density
 //                    grid with a year filter, single events when close.
@@ -43,6 +45,8 @@
     retaken: { fill: '#0f9d58', alpha: 0.22 }
   };
   var CONTACT_LINE = '#ff3b1f';
+  var ESTIMATED_LINE = '#ffb02e';
+  var ESTIMATE_NOTE = 'Drawn from towns held, not surveyed';
 
   var UCDP_TYPES = [
     { id: 1, label: 'STATE', title: 'State-based conflict', color: '#e4572e' },
@@ -232,6 +236,18 @@
 
   function shortDate(iso) { return str(iso).slice(0, 10); }
 
+  // What a click on an estimated front line says (the theatre's control map in).
+  function frontRows(cm) {
+    var f = (cm && cm.front) || {};
+    var rows = [['ESTIMATE', ESTIMATE_NOTE],
+      ['METHOD', 'Estimated: ' + (str(f.basis) || 'nearest town held, on land')]];
+    if (isNum(f.cell_deg)) rows.push(['GRID', f.cell_deg + ' degree cells']);
+    rows.push(['MAP REVISION', shortDate(cm && cm.revised_at) || 'unknown']);
+    rows.push(['SOURCE', 'Towns held per Wikipedia, ' + (str(cm && cm.module) ||
+      'detailed map') + ' (CC BY-SA 4.0)']);
+    return rows;
+  }
+
   function eventLines(e) {
     var lines = [];
     lines.push([shortDate(e.date), str(e.conflict_name) || str(e.conflict)].filter(Boolean)
@@ -404,6 +420,7 @@
       theatre: 'all', ukraineDate: '', ukraine: null, control: {}, controlOrder: [],
       gc: null, gcDays: 90, gcConflict: '', history: null, historyMode: '',
       historyKey: null, years: null, types: { 1: true, 2: true, 3: true }, acled: null,
+      estDs: null, estLines: 0,
       ds: null, points: null, counts: { front: 0, control: 0, events: 0, history: 0, acled: 0 }
     };
 
@@ -570,12 +587,15 @@
       };
       m.ds = new C.CustomDataSource('conflict-front');
       try { viewer.dataSources.add(m.ds); } catch (e) { /* headless */ }
+      m.estDs = new C.CustomDataSource('conflict-estimated-front');
+      try { viewer.dataSources.add(m.estDs); } catch (e) { /* headless */ }
     }
 
     function showLayers(on) {
       if (!m.points) return;
       Object.keys(m.points).forEach(function (k) { m.points[k].show = on; });
       m.ds.show = on;
+      if (m.estDs) m.estDs.show = on;
     }
 
     function flyTo(lat, lon, height) {
@@ -669,11 +689,14 @@
       if (!coll) return;
       coll.removeAll();
       m.counts.control = 0;
+      m.estLines = 0;
+      if (m.estDs) m.estDs.entities.removeAll();
       if (!m.enabled || !m.sub.front) return;
       m.controlOrder.forEach(function (slug) {
         if (m.theatre !== 'all' && m.theatre !== slug) return;
         var cm = m.control[slug];
         if (!cm || !cm.marks) return;
+        drawEstimatedFront(cm);
         var colors = (cm.legend || []).map(function (p) {
           return C.Color.fromCssColorString(str(p.hex) || '#b0b0b0');
         });
@@ -696,6 +719,30 @@
       });
     }
 
+    // Dashed lines between towns held by different sides: an estimate, said on the card.
+    function drawEstimatedFront(cm) {
+      var lines = (cm.front && cm.front.lines) || [];
+      if (!m.estDs || !lines.length) return;
+      var rows = frontRows(cm);
+      var color = C.Color.fromCssColorString(ESTIMATED_LINE);
+      var material = C.PolylineDashMaterialProperty
+        ? new C.PolylineDashMaterialProperty({ color: color, dashLength: 14 }) : color;
+      lines.forEach(function (ln) {
+        var flat = flatPositions(ln);
+        if (flat.length < 4) return;
+        m.estDs.entities.add({
+          name: 'Estimated front: ' + (str(cm.name) || 'theatre'),
+          polyline: { positions: C.Cartesian3.fromDegreesArray(flat), width: 2.5,
+            clampToGround: true, material: material },
+          properties: {
+            type: 'Estimated front line', source: 'Wikipedia', estimate: true,
+            date: shortDate(cm.revised_at), detail_rows: rows
+          }
+        });
+        m.estLines++;
+      });
+    }
+
     function drawLegend() {
       m.legendEl.replaceChildren();
       if (!m.sub.front) return;
@@ -709,6 +756,9 @@
       var maps = m.controlOrder.filter(function (k) {
         return m.theatre === 'all' || m.theatre === k;
       }).map(function (k) { return m.control[k]; });
+      if (m.estLines) {
+        items.push({ hex: ESTIMATED_LINE, text: 'Estimated front (from towns held)' });
+      }
       partyLegend(maps, m.theatre === 'all' ? 10 : 16).forEach(function (p) {
         items.push({ hex: p.hex, text: p.party + (m.theatre === 'all' ? ' (' + p.theatre + ')'
           : '') });
@@ -741,6 +791,9 @@
       } else if (loaded.length > 1) {
         parts.push(loaded.length + ' other theatres, ' + withCommas(m.counts.control) +
           ' places.');
+      }
+      if (m.estLines) {
+        parts.push('Dashed lines are estimated fronts drawn from towns held, not surveyed.');
       }
       m.frontInfo.textContent = parts.join(' ');
     }
@@ -1216,6 +1269,8 @@
         showLayers(false);
         if (m.points) Object.keys(m.points).forEach(function (k) { m.points[k].removeAll(); });
         if (m.ds) m.ds.entities.removeAll();
+        if (m.estDs) m.estDs.entities.removeAll();
+        m.estLines = 0;
         Object.keys(m.counts).forEach(function (k) { m.counts[k] = 0; });
         setCount();
         setStatus('');
@@ -1279,6 +1334,8 @@
     daysBefore: daysBefore,
     recentEvents: recentEvents,
     partyLegend: partyLegend,
+    frontRows: frontRows,
+    ESTIMATED_LINE: ESTIMATED_LINE,
     eventLines: eventLines,
     eventLinks: eventLinks,
     ucdpLines: ucdpLines,

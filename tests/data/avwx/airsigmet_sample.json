@@ -1,0 +1,90 @@
+[
+ {
+  "icaoId": "KKCI",
+  "alphaChar": "C",
+  "seriesId": "OSCAR 3",
+  "receiptTime": "2026-11-24T06:49:02.689Z",
+  "creationTime": "2026-11-24T06:48:00.000Z",
+  "validTimeFrom": 1795502880,
+  "validTimeTo": 1795517280,
+  "airSigmetType": "SIGMET",
+  "hazard": "TURB",
+  "altitudeHi1": null,
+  "altitudeHi2": 37000,
+  "altitudeLow1": 23000,
+  "altitudeLow2": null,
+  "movementDir": 180,
+  "movementSpd": 0,
+  "rawAirSigmet": "WSUS05 KKCI 240648\nSLCO WS 240648\nSIGMET OSCAR 3 VALID UNTIL 241048\nMT WY CO\nFROM 30NW HVR TO 40NNE GGW TO 60WNW RAP TO 40NNE DEN TO DBL TO\n30NW HVR\nOCNL SEV TURB BTN FL230 AND FL370. DUE TO WNDSHR ASSOCD WITH\nJTST. CONDS CONTG BYD 1048Z.\n....",
+  "postProcessFlag": 0,
+  "severity": 5,
+  "coords": [
+   {
+    "lon": -110.307,
+    "lat": 48.892
+   },
+   {
+    "lon": -106.251,
+    "lat": 48.836
+   },
+   {
+    "lon": -104.304,
+    "lat": 44.347
+   },
+   {
+    "lon": -104.333,
+    "lat": 40.427
+   },
+   {
+    "lon": -106.9,
+    "lat": 39.44
+   },
+   {
+    "lon": -110.307,
+    "lat": 48.892
+   }
+  ]
+ },
+ {
+  "icaoId": "KKCI",
+  "alphaChar": "",
+  "seriesId": "9C",
+  "receiptTime": "2026-11-24T06:46:16.683Z",
+  "creationTime": "2026-11-24T06:55:00.000Z",
+  "validTimeFrom": 1795503300,
+  "validTimeTo": 1795510500,
+  "airSigmetType": "SIGMET",
+  "hazard": "CONVECTIVE",
+  "altitudeHi1": 42000,
+  "altitudeHi2": 42000,
+  "altitudeLow1": null,
+  "altitudeLow2": null,
+  "movementDir": 270,
+  "movementSpd": 15,
+  "rawAirSigmet": "WSUS32 KKCI 240655\nMKCC WST 240655\nCONVECTIVE SIGMET 9C\nVALID UNTIL 0855Z\nFL AL MS LA CSTL WTRS\nFROM 50SSE SJI-50S CEW-130SE LEV-80SSE LEV-50SSE SJI\nAREA EMBD TS MOV FROM 27015KT. TOPS TO FL420.",
+  "postProcessFlag": 0,
+  "severity": 5,
+  "coords": [
+   {
+    "lon": -87.985,
+    "lat": 29.964
+   },
+   {
+    "lon": -86.68,
+    "lat": 29.998
+   },
+   {
+    "lon": -88.374,
+    "lat": 27.64
+   },
+   {
+    "lon": -89.511,
+    "lat": 27.954
+   },
+   {
+    "lon": -87.985,
+    "lat": 29.964
+   }
+  ]
+ }
+]

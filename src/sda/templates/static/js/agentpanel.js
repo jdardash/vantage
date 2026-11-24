@@ -2,6 +2,19 @@
 // to the server's agent (POST /agent/chat), show the tool calls it made, and
 // carry out the view actions it returns (fly_to).
 //
+// Two backends, chosen once from GET /api/assistant/status when the panel starts:
+//
+//   claude-code  the owner's own Claude plan through the Claude Code CLI
+//                (sda/routes/assistant.py). Questions go to POST
+//                /api/assistant/chat with the camera view, and the Look button
+//                adds a JPEG of the globe. Title "Claude (your plan)".
+//   agent        the server's agent (POST /agent/chat) exactly as before: the
+//                status route is missing, unreadable, or says Claude Code is not
+//                set up on this computer (that sentence stays on screen).
+//   none         the status route answered with the owner-only refusal, or this
+//                is the static build. The sentence is shown and the chat box is
+//                not.
+//
 // Everything that does not need a DOM is a plain function on window.SDAAgentPanel
 // so it can be tested under Node: request body, transcript entries, client
 // actions, error sentences, health text. The DOM layer below only wires those to
@@ -41,7 +54,17 @@
   var TOOL_ERROR_CHARS = 140;
   var HINT_CHARS = 300;
 
-  var SUPPORTED_ACTIONS = { fly_to: true };
+  // The owner's Claude (sda/routes/assistant.py). The server stops a turn at
+  // 120 s (TURN_TIMEOUT_S); the client waits a minute longer.
+  var ASSISTANT_TIMEOUT_MS = 180000;
+  var ASSISTANT_TITLE = 'Claude (your plan)';
+  var ASSISTANT_PROVIDER = 'Claude Code';
+  var ASSISTANT_MAX_CHARS = 4000;     // max_length on AssistantChatRequest.message
+  var MAX_IMAGE_CHARS = 2000000;      // max_length on AssistantChatRequest.image
+  var SNAPSHOT_MAX_WIDTH = 1280;
+  var SNAPSHOT_QUALITY = 0.8;
+  var LOOK_PROMPT = 'What am I looking at?';
+  var OWNER_ONLY = "The assistant runs only on the owner's own computer.";
 
   // One-click prompts. Each names the tools it leans on, and the tests check
   // those names against the server's real tool catalogue (GET /agent/tools), so
@@ -225,16 +248,174 @@
     return 'Fly to ' + (label ? label : '(no target)');
   }
 
+  // Every client action this panel knows, by type: the words for the transcript.
+  // Carrying one out is the DOM layer's matching entry in its own table
+  // (actionHandlers in buildPanel). A new action type is one entry in each.
+  var ACTION_TYPES = {
+    fly_to: { describe: describeAction }
+  };
+
+  function isKnownAction(item) {
+    return isObject(item) && typeof item.type === 'string' &&
+      Object.prototype.hasOwnProperty.call(ACTION_TYPES, item.type);
+  }
+
+  function describeAnyAction(action) {
+    return isKnownAction(action) ? ACTION_TYPES[action.type].describe(action) : '';
+  }
+
+  // ---------------------------------------------------------------------
+  // More hands (Task A4): layers, basemap, time, look and routes
+  // ---------------------------------------------------------------------
+  //
+  // The owner's assistant (sda/assistant_tools.py) can also return
+  //   set_layer   {id, on, kind: 'data'|'page', name}  a P1 data layer through
+  //               SDADataLayers.setLayer, or a page layer through its
+  //               layer-<id> checkbox and the page's toggleLayer
+  //   set_basemap {name, label}                         the page's setBasemap
+  //   set_time    {live: true} or {live: false, iso}    the simulation clock
+  //   look        {}                                    a picture of the globe
+  //                                                     goes back as the next turn
+  //   show_route  {mode, from: {name, lat, lon}, to}    the directions panel
+  //                                                     (SDADirections) draws it
+  // The server has already checked each one; the page checks again here.
+
+  var LOOK_REPLY = 'Here is the picture of the globe you asked for with look(), taken ' +
+    'after your changes. Use it to answer my question.';
+  var LOOK_MIN_WAIT_MS = 3500;   // a fly_to takes FLY_DURATION_S, then tiles load
+  var LOOK_MAX_WAIT_MS = 12000;
+
+  function textOf(v, fallback) {
+    return (typeof v === 'string' && v) ? v : fallback;
+  }
+
+  function placeWords(p) {
+    var q = isObject(p) ? p : {};
+    var name = textOf(q.name, '');
+    if (name) return name.split(',')[0].trim() || name;
+    return isNum(q.lat) && isNum(q.lon) ? trimNumber(q.lat) + ', ' + trimNumber(q.lon) : '?';
+  }
+
+  function describeSetLayer(a) {
+    return 'Layer ' + (a.on === false ? 'off' : 'on') + ': ' + textOf(a.name, textOf(a.id, '?'));
+  }
+
+  function describeSetBasemap(a) {
+    var label = textOf(a.label, textOf(a.name, '?'));
+    return 'Basemap: ' + label.split(' (')[0];
+  }
+
+  function describeSetTime(a) {
+    if (a.live === true) return 'Time: live';
+    return 'Time: ' + textOf(a.iso, '?').replace('T', ' ').replace(/Z$/, '') + ' UTC';
+  }
+
+  function describeLook() {
+    return 'Look at the view';
+  }
+
+  function describeShowRoute(a) {
+    return 'Route by ' + textOf(a.mode, 'road') + ': ' + placeWords(a.from) + ' to ' + placeWords(a.to);
+  }
+
+  ACTION_TYPES.set_layer = { describe: describeSetLayer };
+  ACTION_TYPES.set_basemap = { describe: describeSetBasemap };
+  ACTION_TYPES.set_time = { describe: describeSetTime };
+  ACTION_TYPES.look = { describe: describeLook };
+  ACTION_TYPES.show_route = { describe: describeShowRoute };
+
+  function readPoint(p) {
+    if (!isObject(p) || !isNum(p.lat) || !isNum(p.lon)) return null;
+    if (p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) return null;
+    return { lat: p.lat, lon: p.lon, name: textOf(p.name, '') };
+  }
+
+  // Carry out a set_layer, set_basemap, set_time or show_route action through
+  // the page's own functions, passed in as `page` so Node tests can stand in:
+  //   {dataLayers, layerBox(id), toggleLayer(id, on), setBasemap(name), goLive(),
+  //    setClockDate(date), timeState, updateTimeDisplay(), directions}
+  // Returns {ok, text} or {ok: false, verb, reason}; never throws.
+  function applyPageAction(action, page) {
+    var a = isObject(action) ? action : {};
+    var pg = isObject(page) ? page : {};
+    var type = a.type;
+    var text = isKnownAction(a) ? describeAnyAction(a) : '';
+    function fail(verb, reason) { return { ok: false, verb: verb, reason: reason }; }
+    try {
+      if (type === 'set_layer') {
+        var id = textOf(a.id, '');
+        var on = a.on !== false;
+        var verb = 'switch ' + (on ? 'on' : 'off') + ' the layer';
+        if (!id) return fail(verb, 'the action named no layer.');
+        if (a.kind === 'data') {
+          var dl = pg.dataLayers;
+          if (!dl || typeof dl.setLayer !== 'function') {
+            return fail(verb, 'the data layer catalog is not loaded on this page.');
+          }
+          if (!dl.setLayer(id, on)) {
+            return fail(verb, '"' + textOf(a.name, id) + '" is not available on this page.');
+          }
+          return { ok: true, text: text };
+        }
+        var box = typeof pg.layerBox === 'function' ? pg.layerBox(id) : null;
+        if (!box && typeof pg.toggleLayer !== 'function') {
+          return fail(verb, 'this page has no "' + id + '" layer.');
+        }
+        var was = box ? !!box.checked : null;
+        if (box) box.checked = on;
+        if (was !== on && typeof pg.toggleLayer === 'function') pg.toggleLayer(id, on);
+        return { ok: true, text: text };
+      }
+      if (type === 'set_basemap') {
+        if (typeof pg.setBasemap !== 'function') return fail('change the basemap', 'this page cannot change its basemap.');
+        pg.setBasemap(textOf(a.name, ''));
+        return { ok: true, text: text };
+      }
+      if (type === 'set_time') {
+        if (a.live === true) {
+          if (typeof pg.goLive !== 'function') return fail('set the time', 'this page has no live clock.');
+          pg.goLive();
+          return { ok: true, text: text };
+        }
+        var when = new Date(textOf(a.iso, ''));
+        if (isNaN(when.getTime())) return fail('set the time', 'the action had no readable time.');
+        if (typeof pg.setClockDate !== 'function') return fail('set the time', 'this page has no clock to set.');
+        var ts = isObject(pg.timeState) ? pg.timeState : null;
+        if (ts) ts.live = false;
+        pg.setClockDate(when);
+        if (ts) ts.windowStart = new Date(when.getTime() - 12 * 3600000);
+        if (typeof pg.updateTimeDisplay === 'function') pg.updateTimeDisplay();
+        return { ok: true, text: text };
+      }
+      if (type === 'show_route') {
+        var d = pg.directions;
+        var from = readPoint(a.from);
+        var to = readPoint(a.to);
+        if (!from || !to) return fail('draw the route', 'the route had no usable start or end.');
+        if (!d || typeof d.setFrom !== 'function' || typeof d.setTo !== 'function') {
+          return fail('draw the route', 'the directions panel is not on this page.');
+        }
+        if (typeof d.setEnabled === 'function') d.setEnabled(true);
+        if (typeof d.setMode === 'function' && typeof a.mode === 'string') d.setMode(a.mode);
+        if (!d.setFrom(from) || !d.setTo(to)) {
+          return fail('draw the route', 'the directions panel did not take the points.');
+        }
+        if (typeof d.go === 'function') d.go();
+        return { ok: true, text: text };
+      }
+    } catch (err) {
+      return fail('carry out "' + String(type) + '"', 'the page failed (' + ((err && err.message) || 'error') + ').');
+    }
+    return fail('carry out the action', 'this page has no "' + String(type) + '" action.');
+  }
+
   // The client actions a response carries, in order. Types this panel does not
   // know are dropped, so a newer server can add one without breaking an older page.
   function extractActions(resp) {
     var out = [];
     if (!resp || !Array.isArray(resp.actions)) return out;
     for (var i = 0; i < resp.actions.length; i++) {
-      var item = resp.actions[i];
-      if (isObject(item) && typeof item.type === 'string' && SUPPORTED_ACTIONS[item.type] === true) {
-        out.push(item);
-      }
+      if (isKnownAction(resp.actions[i])) out.push(resp.actions[i]);
     }
     return out;
   }
@@ -266,7 +447,7 @@
 
     var actions = extractActions(r);
     for (var j = 0; j < actions.length; j++) {
-      entries.push({ kind: 'action', text: describeAction(actions[j]), action: actions[j] });
+      entries.push({ kind: 'action', text: describeAnyAction(actions[j]), action: actions[j] });
     }
 
     if (r.stop_reason === 'max_iterations') {
@@ -494,6 +675,163 @@
   }
 
   // ---------------------------------------------------------------------
+  // The owner's Claude (sda/routes/assistant.py)
+  // ---------------------------------------------------------------------
+
+  // GET /api/assistant/status -> {backend, text, note, chat}.
+  //   available                     claude-code, chat on
+  //   backend null (anyone else)    none: the refusal sentence, no chat box
+  //   backend named, not available  agent, with the reason kept as a note
+  //   unreadable                    agent, as the panel always worked
+  function describeAssistantStatus(status) {
+    if (!isObject(status) || typeof status.available !== 'boolean') {
+      return { backend: 'agent', text: '', note: '', chat: true };
+    }
+    var reason = typeof status.reason === 'string' ? status.reason.trim() : '';
+    if (status.available === true) {
+      return {
+        backend: 'claude-code',
+        text: 'Answers from Claude on your own plan, through Claude Code on this computer.',
+        note: '', chat: true
+      };
+    }
+    if (status.backend == null) {
+      return { backend: 'none', text: reason || OWNER_ONLY, note: '', chat: false };
+    }
+    return {
+      backend: 'agent', text: '',
+      note: 'Claude: ' + (reason || 'not available on this computer.') +
+        ' Using the server agent instead.',
+      chat: true
+    };
+  }
+
+  // The camera as the assistant's view object (AssistantChatRequest.view):
+  // degrees, metres, and the simulation time. Inputs are the raw pieces so
+  // this is testable: a Cesium Cartographic (radians, metres), heading and
+  // pitch in radians, and the simulation Date. Null when the camera is unknown.
+  function buildViewContext(parts) {
+    var p = parts || {};
+    var cam = p.camera;
+    if (!cam || !isNum(cam.latitude) || !isNum(cam.longitude) || !isNum(cam.height)) return null;
+    var heading = isNum(p.heading) ? p.heading / DEG : 0;
+    heading = ((heading % 360) + 360) % 360;
+    var pitch = isNum(p.pitch) ? p.pitch / DEG : -90;
+    var lon = ((cam.longitude / DEG + 180) % 360 + 360) % 360 - 180;
+    var when = (p.time instanceof Date && isFinite(p.time.getTime())) ? p.time : new Date();
+    return {
+      lat: round(Math.max(-90, Math.min(90, cam.latitude / DEG)), 5),
+      lon: round(lon, 5),
+      height_m: round(Math.max(-1000, cam.height), 1),
+      heading_deg: round(heading, 1),
+      pitch_deg: round(Math.max(-90, Math.min(90, pitch)), 1),
+      time_iso: when.toISOString()
+    };
+  }
+
+  // The JSON body for POST /api/assistant/chat. The server keeps the last ten
+  // exchanges under session_id, so only the new question is sent.
+  function buildAssistantBody(conversation, text, view, image) {
+    var body = { message: clip(String(text == null ? '' : text).trim(), ASSISTANT_MAX_CHARS) };
+    var sid = conversation && conversation.sessionId;
+    if (typeof sid === 'string' && sid) body.session_id = sid;
+    if (isObject(view)) body.view = view;
+    if (typeof image === 'string' && /^data:image\/(jpeg|png);base64,/.test(image) &&
+        image.length <= MAX_IMAGE_CHARS) {
+      body.image = image;
+    }
+    return body;
+  }
+
+  // Claude writes markdown. The panel never parses it into elements: an image
+  // or link element would load a URL the model chose (and could leak the
+  // conversation in its query string). The marks are taken out of the text
+  // instead, and every URL stays visible as plain text the owner can copy.
+  function tidyReply(text) {
+    return String(text == null ? '' : text)
+      .replace(/!\[([^\]\n]*)\]\(([^)\s]*)[^)\n]*\)/g, function (m, alt, url) {
+        return (alt ? 'image "' + alt + '"' : 'image') + ' (' + url + ')';
+      })
+      .replace(/\[([^\]\n]+)\]\(([^)\s]*)[^)\n]*\)/g, function (m, label, url) {
+        return label === url ? url : label + ' (' + url + ')';
+      })
+      .replace(/^#{1,6}[ \t]+/gm, '')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/`([^`\n]+)`/g, '$1');
+  }
+
+  // AssistantChatResponse ({reply, actions, trace: [{tool, input, ok}],
+  // session_id, model}) in the agent's shape, so one renderer shows both.
+  function normalizeAssistantResponse(resp) {
+    var r = isObject(resp) ? resp : {};
+    var trace = [];
+    var list = Array.isArray(r.trace) ? r.trace : [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (!isObject(t) || typeof t.tool !== 'string' || !t.tool) continue;
+      trace.push({
+        name: t.tool,
+        arguments: isObject(t.input) ? t.input : {},
+        ok: t.ok === true,
+        error: t.ok === true ? '' : 'the tool reported an error'
+      });
+    }
+    return {
+      text: typeof r.reply === 'string' ? tidyReply(r.reply) : '',
+      trace: trace,
+      actions: Array.isArray(r.actions) ? r.actions : [],
+      session_id: typeof r.session_id === 'string' ? r.session_id : '',
+      provider: ASSISTANT_PROVIDER,
+      model: typeof r.model === 'string' ? r.model : ''
+    };
+  }
+
+  // The assistant's failures are already sentences written by the server (the
+  // owner-only refusal, the plan limit, not signed in, busy, too slow), so a
+  // string detail is shown as it is. Everything else reads as for the agent.
+  function describeAssistantError(err) {
+    var e = isObject(err) ? err : {};
+    var body = isObject(e.body) ? e.body : {};
+    if (e.kind === 'http' && typeof body.detail === 'string' && body.detail &&
+        !isNum(body.retry_after_seconds) && e.status !== 422) {
+      return { message: body.detail, hint: '' };
+    }
+    if (e.kind === 'http' && e.status === 404) {
+      return { message: 'This server has no assistant endpoint. It may be an older build.', hint: '' };
+    }
+    return describeError(err);
+  }
+
+  // A JPEG data URL of what the canvas shows, at most maxWidth pixels wide,
+  // through an offscreen canvas made with doc.createElement. Too large for the
+  // route (MAX_IMAGE_CHARS) means a lower quality, then half the width. '' when
+  // the canvas cannot be read.
+  function snapshotCanvas(canvas, maxWidth, doc) {
+    if (!canvas || !isNum(canvas.width) || !isNum(canvas.height) ||
+        canvas.width <= 0 || canvas.height <= 0) return '';
+    var limit = (isNum(maxWidth) && maxWidth >= 64) ? Math.floor(maxWidth) : SNAPSHOT_MAX_WIDTH;
+    var tries = [[limit, SNAPSHOT_QUALITY], [limit, 0.6], [Math.floor(limit / 2), 0.6]];
+    for (var i = 0; i < tries.length; i++) {
+      var width = Math.min(canvas.width, tries[i][0]);
+      var url;
+      if (width === canvas.width) {
+        url = canvas.toDataURL('image/jpeg', tries[i][1]);
+      } else {
+        var height = Math.max(1, Math.round(canvas.height * width / canvas.width));
+        var small = doc.createElement('canvas');
+        small.width = width;
+        small.height = height;
+        small.getContext('2d').drawImage(canvas, 0, 0, width, height);
+        url = small.toDataURL('image/jpeg', tries[i][1]);
+      }
+      if (typeof url === 'string' && url.length <= MAX_IMAGE_CHARS &&
+          /^data:image\/(jpeg|png);base64,/.test(url)) return url;
+    }
+    return '';
+  }
+
+  // ---------------------------------------------------------------------
   // Panel (DOM layer)
   // ---------------------------------------------------------------------
 
@@ -528,7 +866,10 @@
     '.agentpanel-row .mode-btn { flex: 1 1 auto; }',
     '.agentpanel-disclaimer { font-size: 8px; color: var(--hud-dim, #7a5500); line-height: 1.3;',
     '  margin-top: 6px; }',
-    '.agentpanel-disclaimer:empty { display: none; }'
+    '.agentpanel-disclaimer:empty { display: none; }',
+    '.agentpanel-claude-note { font-size: 9px; color: #ff8800; margin: 0 0 6px; line-height: 1.35; }',
+    '.agentpanel-claude-note:empty { display: none; }',
+    '.agentpanel [hidden] { display: none !important; }'
   ].join('\n');
 
   var MAX_LOG_ENTRIES = 300;
@@ -634,12 +975,19 @@
     body.appendChild(health);
 
     if (ctx.isStatic) {
+      // The static build never asks for the assistant or the agent.
       health.textContent = 'The agent needs the live server, so it is off in this static demo.';
-      return { focus: function () { return false; } };
+      return {
+        focus: function () { return false; },
+        backend: function () { return 'none'; },
+        viewContext: function () { return null; },
+        snapshot: function () { return ''; }
+      };
     }
 
     health.textContent = 'Checking the agent...';
     var healthHint = el('div', 'agentpanel-hint');
+    var claudeNote = el('div', 'agentpanel-claude-note');
     var starters = el('div', 'agentpanel-starters');
     var log = el('div', 'agentpanel-log');
     log.setAttribute('role', 'log');
@@ -654,9 +1002,12 @@
     var disclaimer = el('div', 'agentpanel-disclaimer');
 
     var controls = []; // buttons that sit idle while a request is in flight
-    var state = { busy: false, timer: null, startedAt: 0, conversation: { sessionId: null } };
+    var state = { busy: false, timer: null, startedAt: 0, conversation: { sessionId: null },
+                  backend: 'pending' };
+    var backendReady = null; // a promise of the backend, set by checkBackend()
 
     body.appendChild(healthHint);
+    body.appendChild(claudeNote);
     body.appendChild(starters);
     body.appendChild(log);
     body.appendChild(status);
@@ -677,6 +1028,68 @@
               HEALTH_TIMEOUT_MS)
         .then(function (res) { showHealth(describeHealth(res.body)); },
               function () { showHealth(describeHealth(null)); });
+    }
+
+    // The chat box and everything that only makes sense with it.
+    var chatParts = [starters, log, status, input, row, disclaimer];
+
+    function useBackend(info) {
+      state.backend = info.backend;
+      if (info.backend === 'claude-code') {
+        title.textContent = ASSISTANT_TITLE;
+        health.className = 'agentpanel-health';
+        health.textContent = info.text;
+        input.placeholder = 'Ask Claude about anything on the globe';
+        input.setAttribute('aria-label', 'Message to Claude');
+        lookBtn.hidden = false;
+      } else if (info.backend === 'none') {
+        health.className = 'agentpanel-health agentpanel-bad';
+        health.textContent = info.text;
+        healthHint.textContent = '';
+        chatParts.forEach(function (node) { node.hidden = true; });
+      } else {
+        claudeNote.textContent = info.note;
+        checkHealth();
+      }
+      return state.backend;
+    }
+
+    // Ask the server once which backend answers. Anything but a readable status
+    // keeps the agent, which is how the panel worked before the assistant.
+    function checkBackend() {
+      backendReady = request(api + '/api/assistant/status',
+                             { method: 'GET', headers: { Accept: 'application/json' } },
+                             HEALTH_TIMEOUT_MS)
+        .then(function (res) { return describeAssistantStatus(res.body); },
+              function () { return describeAssistantStatus(null); })
+        .then(useBackend)
+        .then(null, function () { state.backend = 'agent'; return 'agent'; });
+      return backendReady;
+    }
+
+    function viewNow() {
+      return guard(function () {
+        var camera = ctx.viewer && ctx.viewer.camera;
+        if (!camera) return null;
+        var when = (typeof ctx.simNow === 'function') ? ctx.simNow() : null;
+        return buildViewContext({
+          camera: camera.positionCartographic,
+          heading: camera.heading,
+          pitch: camera.pitch,
+          time: when
+        });
+      }) || null;
+    }
+
+    // preserveDrawingBuffer is false, so the canvas is only readable in the
+    // tick it was drawn: render, then read, with nothing in between.
+    function snapshotNow(maxWidth) {
+      return guard(function () {
+        var viewer = ctx.viewer;
+        if (!viewer || !viewer.scene || !viewer.scene.canvas) return '';
+        if (typeof viewer.render === 'function') viewer.render();
+        return snapshotCanvas(viewer.scene.canvas, maxWidth, document);
+      }) || '';
     }
 
     // ---- Page access -------------------------------------------------------
@@ -727,22 +1140,105 @@
       });
     }
 
+    // One handler per client action type (ACTION_TYPES holds their words). Each
+    // returns {ok, reason, text} so the caller can report what did not happen.
+    var actionHandlers = {
+      fly_to: function (action) {
+        var plan = planFlyTo(action, liveSats());
+        if (!plan.ok) return plan;
+        if (plan.select && typeof ctx.selectSatellite === 'function') {
+          guard(function () { ctx.selectSatellite(plan.noradId); });
+        }
+        if (plan.flight) flyCamera(plan.flight);
+        feed((state.backend === 'claude-code' ? 'Claude: ' : 'Agent: ') + plan.text);
+        return plan;
+      }
+    };
+
+
+    // A4: the page's own functions are globals of worldview.html (toggleLayer,
+    // setBasemap, goLive, setClockDate, timeState, updateTimeDisplay), as the
+    // other modules that switch layers already use them.
+    function pageHooks() {
+      var doc = global.document;
+      return {
+        dataLayers: global.SDADataLayers || null,
+        layerBox: function (id) {
+          return doc && typeof doc.getElementById === 'function' ? doc.getElementById('layer-' + id) : null;
+        },
+        toggleLayer: global.toggleLayer,
+        setBasemap: global.setBasemap,
+        goLive: global.goLive,
+        setClockDate: global.setClockDate,
+        timeState: global.timeState,
+        updateTimeDisplay: global.updateTimeDisplay,
+        directions: global.SDADirections || null
+      };
+    }
+
+    ['set_layer', 'set_basemap', 'set_time', 'show_route'].forEach(function (type) {
+      actionHandlers[type] = function (action) {
+        var plan = applyPageAction(action, pageHooks());
+        if (plan.ok) feed((state.backend === 'claude-code' ? 'Claude: ' : 'Agent: ') + plan.text);
+        return plan;
+      };
+    });
+
+    // look: once the view has settled, a picture goes back to Claude as the next
+    // turn. One automatic picture per question, so a model that keeps asking
+    // cannot loop; the Look button and the action chip still send another.
+    function sendLookPicture() {
+      if (state.busy) {
+        showStatus('Claude asked to see the view; press Look to send it.');
+        return;
+      }
+      var picture = snapshotNow(SNAPSHOT_MAX_WIDTH);
+      if (!picture) {
+        addEntry({ kind: 'note', text: 'The globe view could not be captured, so Claude did not get its picture.' });
+        return;
+      }
+      state.autoLook = true;
+      submit(LOOK_REPLY, false, picture);
+    }
+
+    actionHandlers.look = function () {
+      var verb = 'look at the view';
+      if (state.backend !== 'claude-code') return { ok: false, verb: verb, reason: 'only Claude on your plan can see the globe.' };
+      if (state.lookSent) {
+        return { ok: false, verb: verb, reason: 'Claude already had one picture for this question; press Look to send another.' };
+      }
+      state.lookSent = true;
+      var started = Date.now();
+      (function wait() {
+        var loaded = guard(function () { return ctx.viewer.scene.globe.tilesLoaded; });
+        var waited = Date.now() - started;
+        // ctx.lookWaitMs shortens both waits in tests, keeping their ratio.
+        var least = isNum(ctx.lookWaitMs) ? ctx.lookWaitMs : LOOK_MIN_WAIT_MS;
+        var most = least * (LOOK_MAX_WAIT_MS / LOOK_MIN_WAIT_MS);
+        if (waited >= most || (waited >= least && loaded !== false)) {
+          sendLookPicture();
+        } else {
+          if (!state.busy) showStatus('Taking a picture for Claude once the view settles...');
+          global.setTimeout(wait, Math.min(400, least));
+        }
+      })();
+      return { ok: true, text: describeLook() };
+    };
+
     // Carry out one client action. Returns the plan so the caller can report a
     // view that could not be moved.
     function applyAction(action) {
-      var plan = planFlyTo(action, liveSats());
-      if (!plan.ok) return plan;
-      if (plan.select && typeof ctx.selectSatellite === 'function') {
-        guard(function () { ctx.selectSatellite(plan.noradId); });
+      var type = isObject(action) ? action.type : '';
+      if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(actionHandlers, type)) {
+        return { ok: false, reason: 'this page has no "' + String(type) + '" action.' };
       }
-      if (plan.flight) flyCamera(plan.flight);
-      feed('Agent: ' + plan.text);
-      return plan;
+      return actionHandlers[type](action);
     }
 
     function replay(action) {
+      if (isObject(action) && action.type === 'look') state.lookSent = false;
       var plan = applyAction(action);
-      if (!plan.ok) addEntry({ kind: 'note', text: 'Could not move the view: ' + plan.reason });
+      if (!plan.ok) addEntry({ kind: 'note', text: 'Could not ' + (plan.verb || 'move the view') + ': ' + plan.reason });
     }
 
     // ---- Transcript --------------------------------------------------------
@@ -758,7 +1254,7 @@
           node.appendChild(button('Retry', 'agentpanel-retry', function () {
             if (state.busy) return;
             if (node.parentNode) node.parentNode.removeChild(node);
-            submit(entry.retryText, true);
+            submit(entry.retryText, true, entry.retryImage);
           }));
         }
       } else {
@@ -779,6 +1275,7 @@
     }
 
     function workingText(seconds) {
+      if (state.backend === 'claude-code') return 'Claude is working... ' + formatElapsed(seconds);
       return 'Working... ' + formatElapsed(seconds) +
         (seconds >= 15 ? ' (a local model can take a minute or more)' : '');
     }
@@ -799,7 +1296,7 @@
         var notes = [];
         extractActions(resp).forEach(function (action) {
           var plan = applyAction(action);
-          if (!plan.ok) notes.push({ kind: 'note', text: 'Could not move the view: ' + plan.reason });
+          if (!plan.ok) notes.push({ kind: 'note', text: 'Could not ' + (plan.verb || 'move the view') + ': ' + plan.reason });
         });
         var entries = responseToEntries(resp, elapsed);
         var last = entries[entries.length - 1];
@@ -813,27 +1310,67 @@
       }
     }
 
-    function onFailure(err, message) {
+    function onFailure(err, message, image) {
       try {
+        if (state.backend === 'claude-code') {
+          var said = describeAssistantError(err);
+          addEntry({ kind: 'error', text: said.message, hint: said.hint,
+                     retryText: message, retryImage: image });
+          // Not signed in or the plan at its limit: the status line says so too,
+          // so the panel never looks ready when it is not.
+          if (err && err.kind === 'http' && err.status === 503) {
+            health.className = 'agentpanel-health agentpanel-bad';
+            health.textContent = said.message;
+          }
+          finish();
+          return;
+        }
         var info = describeError(err);
         addEntry({ kind: 'error', text: info.message, hint: info.hint, retryText: message });
       } finally {
-        finish();
-        checkHealth(); // the status line may have changed (a provider now cooling down)
+        if (state.busy) {
+          finish();
+          checkHealth(); // the status line may have changed (a provider now cooling down)
+        }
       }
     }
 
-    // Send `text` (default: the input box). A retry resends without adding a
-    // second copy of the user's message to the transcript.
-    function submit(text, isRetry) {
+    // POST the question to whichever backend answers and render the result.
+    function send(message, image) {
+      var assistant = state.backend === 'claude-code';
+      var payload = assistant
+        ? buildAssistantBody(state.conversation, message, viewNow(), image)
+        : buildRequestBody(state.conversation, message, currentScene(), ctx.maxIterations);
+      request(api + (assistant ? '/api/assistant/chat' : '/agent/chat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload)
+      }, assistant && !isNum(ctx.timeoutMs) ? ASSISTANT_TIMEOUT_MS : timeoutMs).then(function (res) {
+        var answer = assistant ? normalizeAssistantResponse(res.body) : res.body;
+        onAnswer(answer, (Date.now() - state.startedAt) / 1000);
+      }, function (err) {
+        onFailure(err, message, image);
+      }).then(null, function (err) {
+        // Rendering itself failed. The globe and the panel stay usable.
+        if (global.console && console.warn) console.warn('agent panel: ' + (err && err.message));
+        finish();
+      });
+    }
+
+    // Send `text` (default: the input box), with an optional picture of the
+    // view for the assistant. A retry resends without adding a second copy of
+    // the user's message to the transcript. A question asked before the panel
+    // knows its backend waits for it rather than guessing.
+    function submit(text, isRetry, image) {
       if (state.busy) return;
       var message = String(text == null ? input.value : text).trim();
       if (!message) return;
+      if (state.autoLook) state.autoLook = false; else if (!isRetry) state.lookSent = false;
 
       state.busy = true;
       setBusy(true);
       if (!isRetry) {
-        addEntry({ kind: 'user', text: message });
+        addEntry({ kind: 'user', text: image ? message + ' [with a picture of the view]' : message });
         if (text == null) input.value = '';
       }
       state.startedAt = Date.now();
@@ -842,19 +1379,12 @@
         showStatus(workingText((Date.now() - state.startedAt) / 1000));
       }, 1000);
 
-      var payload = buildRequestBody(state.conversation, message, currentScene(), ctx.maxIterations);
-      request(api + '/agent/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload)
-      }, timeoutMs).then(function (res) {
-        onAnswer(res.body, (Date.now() - state.startedAt) / 1000);
-      }, function (err) {
-        onFailure(err, message);
-      }).then(null, function (err) {
-        // Rendering itself failed. The globe and the panel stay usable.
-        if (global.console && console.warn) console.warn('agent panel: ' + (err && err.message));
-        finish();
+      Promise.resolve(backendReady).then(function () {
+        if (state.backend === 'none') {
+          finish();
+          return;
+        }
+        send(message, state.backend === 'claude-code' ? image : undefined);
       });
     }
 
@@ -893,6 +1423,24 @@
     var sendBtn = button('Send', 'agentpanel-send', function () { submit(); });
     row.appendChild(sendBtn);
     controls.push(sendBtn);
+
+    // Look: a picture of the globe as it is now goes with the question, to the
+    // owner's Claude only. The box's own text is the question when it has any.
+    var lookBtn = button('Look', 'agentpanel-look', function () {
+      if (state.busy || state.backend !== 'claude-code') return;
+      var typed = input.value.trim();
+      var picture = snapshotNow(SNAPSHOT_MAX_WIDTH);
+      if (!picture) {
+        showStatus('The globe view could not be captured, so nothing was sent.');
+        return;
+      }
+      if (typed) input.value = '';
+      submit(typed || LOOK_PROMPT, false, picture);
+    });
+    lookBtn.title = 'Send Claude a picture of the globe as it is now';
+    lookBtn.hidden = true;
+    row.appendChild(lookBtn);
+    controls.push(lookBtn);
 
     // Dictation uses the browser's own SpeechRecognition where it exists. In
     // Chrome that sends audio to the browser vendor's speech service; nothing
@@ -959,15 +1507,19 @@
     row.appendChild(clearBtn);
     controls.push(clearBtn);
 
-    checkHealth();
+    checkBackend();
 
     return {
       focus: function () {
+        if (state.backend === 'none') return false;
         root.classList.remove('collapsed');
         guard(function () { if (root.scrollIntoView) root.scrollIntoView({ block: 'nearest' }); });
         input.focus();
         return true;
-      }
+      },
+      backend: function () { return state.backend === 'pending' ? 'agent' : state.backend; },
+      viewContext: viewNow,
+      snapshot: snapshotNow
     };
   }
 
@@ -990,10 +1542,38 @@
     return guard(function () { return active.focus(); }) === true;
   }
 
+  // Which backend answers: 'claude-code' (the owner's plan), 'agent' (the
+  // server's agent) or 'none' (not the owner, or the static build). Before the
+  // status answer arrives it is 'agent', what the panel used before.
+  function backend() {
+    if (!active) return 'none';
+    return guard(function () { return active.backend(); }) || 'none';
+  }
+
+  // {lat, lon, height_m, heading_deg, pitch_deg, time_iso} for the camera now.
+  function viewContext() {
+    if (!active) return null;
+    return guard(function () { return active.viewContext(); }) || null;
+  }
+
+  // A JPEG data URL of the globe, at most maxWidth (default 1280) pixels wide.
+  function snapshot(maxWidth) {
+    if (!active) return '';
+    var width = isNum(maxWidth) ? maxWidth : SNAPSHOT_MAX_WIDTH;
+    return guard(function () { return active.snapshot(width); }) || '';
+  }
+
   global.SDAAgentPanel = {
     init: init,
     focus: focus,
+    backend: backend,
+    viewContext: viewContext,
+    snapshot: snapshot,
     REQUEST_TIMEOUT_MS: REQUEST_TIMEOUT_MS,
+    ASSISTANT_TIMEOUT_MS: ASSISTANT_TIMEOUT_MS,
+    ASSISTANT_TITLE: ASSISTANT_TITLE,
+    LOOK_PROMPT: LOOK_PROMPT,
+    ACTION_TYPES: ACTION_TYPES,
     DEFAULT_FLY_HEIGHT_KM: DEFAULT_FLY_HEIGHT_KM,
     STARTERS: STARTERS,
     lookupSat: lookupSat,
@@ -1008,6 +1588,16 @@
     planFlyTo: planFlyTo,
     classifyThrown: classifyThrown,
     describeError: describeError,
-    describeHealth: describeHealth
+    describeHealth: describeHealth,
+    describeAnyAction: describeAnyAction,
+    describeAssistantStatus: describeAssistantStatus,
+    buildViewContext: buildViewContext,
+    buildAssistantBody: buildAssistantBody,
+    normalizeAssistantResponse: normalizeAssistantResponse,
+    tidyReply: tidyReply,
+    describeAssistantError: describeAssistantError,
+    snapshotCanvas: snapshotCanvas
   };
+  global.SDAAgentPanel.applyPageAction = applyPageAction;
+  global.SDAAgentPanel.LOOK_REPLY = LOOK_REPLY;
 })(typeof window !== 'undefined' ? window : this);

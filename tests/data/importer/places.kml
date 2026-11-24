@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Kano sites</name>
+<Style id="red"><IconStyle><color>ff0000ff</color></IconStyle></Style>
+<Placemark><name>Kano City Hall</name><styleUrl>#red</styleUrl>
+<description>Open 08:00 to 16:00</description>
+<ExtendedData><Data name="kind"><value>office</value></Data><Data name="staff"><value>120</value></Data></ExtendedData>
+<Point><coordinates>8.5167,12.0001,0</coordinates></Point></Placemark>
+<Placemark><name>Kurmi Market</name>
+<ExtendedData><SchemaData schemaUrl="#s"><SimpleData name="kind">market</SimpleData><SimpleData name="staff">15</SimpleData></SchemaData></ExtendedData>
+<Point><coordinates>8.5122,11.9922</coordinates></Point></Placemark>
+<Placemark><name>Airport road</name><LineString><coordinates>8.52,12.0 8.53,12.03 8.525,12.047</coordinates></LineString></Placemark>
+<Placemark><name>Old city</name><Polygon><outerBoundaryIs><LinearRing><coordinates>
+8.50,11.99 8.53,11.99 8.53,12.01 8.50,12.01 8.50,11.99</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+</Document></kml>

@@ -133,7 +133,10 @@ var Cesium = {
       return out;
     }
   },
-  NearFarScalar: function () {}
+  NearFarScalar: function () {},
+  PolylineDashMaterialProperty: function (o) {
+    this.color = o.color; this.dashLength = o.dashLength;
+  }
 };
 var window = this;
 this.Cesium = Cesium;
@@ -665,6 +668,70 @@ def test_disable_clears_everything(ran):
     a = ran["enable"]["after"]
     assert a == {"count": "0", "entities": 0, "control": 0, "shown": [False, False, False],
                  "info": 0, "enabled": False}
+
+
+# --- estimated front lines in the Wikipedia theatres ---------------------------------
+
+scenario("estimated_front", r"""
+  liveRoutes();
+  route('/api/conflict/control/sudan', Object.assign({}, SUDAN, {
+    module: 'Module:2023 Sudanese Clashes detailed map',
+    front: { lines: [[[30.2, 13.0], [30.25, 13.5], [30.3, 14.0]], [[31, 12]]],
+      method: 'estimated', basis: 'nearest town held within 40 km, on land', cell_deg: 0.05 }
+  }));
+  var k = makeCtx(2e7);
+  window.SDAConflict.init(k.ctx);
+  window.SDAConflict.setEnabled(true);
+  await settle();
+  var est = k.ctx.viewer._sources[1];
+  var lines = est.entities.values.map(function (e) {
+    return { name: e.name, type: e.properties.type, estimate: e.properties.estimate,
+      rows: e.properties.detail_rows, n: e.polyline.positions.length,
+      dashed: e.polyline.material.dashLength > 0, color: e.polyline.material.color.css,
+      ground: e.polyline.clampToGround };
+  });
+  var out = { lines: lines, legend: legendTexts(k), front: text(k.ctx.mount, 'conflict-view'),
+    ukraineEntities: entities(k).length, count: countEl.textContent };
+  // one theatre: Ukraine hides the estimated lines, Sudan shows them
+  var sel = selects(k.ctx.mount)[0];
+  sel.value = 'ukraine'; sel.fire('change');
+  await settle();
+  out.onUkraine = est.entities.values.length;
+  sel.value = 'sudan'; sel.fire('change');
+  await settle();
+  out.onSudan = est.entities.values.length;
+  window.SDAConflict.setEnabled(false);
+  out.after = [est.entities.values.length, est.show];
+  return out;
+""")
+
+
+def test_estimated_front_is_drawn_dashed_and_says_it_is_an_estimate(ran):
+    r = ran["estimated_front"]
+    assert len(r["lines"]) == 1  # the one-point line is skipped
+    line = r["lines"][0]
+    assert line["name"] == "Estimated front: Sudan"
+    assert line["type"] == "Estimated front line" and line["estimate"] is True
+    assert line["n"] == 3 and line["dashed"] and line["color"] == "#ffb02e" and line["ground"]
+    assert line["rows"] == [
+        ["ESTIMATE", "Drawn from towns held, not surveyed"],
+        ["METHOD", "Estimated: nearest town held within 40 km, on land"],
+        ["GRID", "0.05 degree cells"],
+        ["MAP REVISION", "2026-11-15"],
+        ["SOURCE", "Towns held per Wikipedia, Module:2023 Sudanese Clashes detailed map "
+                   "(CC BY-SA 4.0)"]]
+    assert "Estimated front (from towns held)" in r["legend"]
+    assert r["front"].endswith("Dashed lines are estimated fronts drawn from towns held, "
+                               "not surveyed.")
+    assert r["count"] == "11"  # the estimate adds no places to the count
+    assert r["onUkraine"] == 0 and r["onSudan"] == 1
+    assert r["after"] == [0, False]
+
+
+def test_estimated_front_absent_draws_nothing(ran):
+    # the plain Sudan fixture carries no front: no second-source entities, no legend row
+    assert "Estimated front (from towns held)" not in ran["enable"]["legend"]
+    assert "Dashed lines" not in ran["enable"]["front"]
 
 
 # --- theatre select and date picker ----------------------------------------------------
