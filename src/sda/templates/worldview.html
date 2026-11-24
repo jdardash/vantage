@@ -885,6 +885,8 @@
 
   <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
   <div id="ext-maptools"></div>
+  <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
+  <div id="ext-directions"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -1235,6 +1237,7 @@
 <script src="static/js/clouds.js"></script>
 <script src="static/js/tour.js"></script>
 <script src="static/js/presentation.js"></script>
+<script src="static/js/directions.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
 
@@ -1611,6 +1614,7 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
+  { global: 'SDADirections', mount: 'ext-directions' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
 ];
 
