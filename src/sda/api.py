@@ -51,6 +51,7 @@ from sda.routes.forecast import router as forecast_router
 from sda.routes.history import router as history_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
+from sda.routes.landclassify import router as landclassify_router
 from sda.routes.mapsoverlays import router as mapsoverlays_router
 from sda.routes.knowledge import router as knowledge_router
 from sda.routes.maritime import router as maritime_router
@@ -1081,6 +1082,7 @@ app.include_router(conjlive_router)
 app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
+app.include_router(landclassify_router)
 
 
 def run() -> None:
