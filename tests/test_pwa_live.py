@@ -370,3 +370,13 @@ def test_demo_worker_clicks_land_on_the_demo_root(tmp_path):
     got = value(res, "demo")
     assert got["posted"] == 1
     assert got["opened"] == ["http://127.0.0.1:8088/vantage/#v=1&sel=25544"]
+
+
+def test_every_script_the_globe_loads_is_in_the_offline_shell():
+    """A module added to worldview.html but not to SHELL would be missing offline."""
+    html = (TEMPLATES / "worldview.html").read_text(encoding="utf-8")
+    shell = (STATIC / "sw.js").read_text(encoding="utf-8")
+    loaded = set(re.findall(r"static/js/([A-Za-z0-9_-]+\.js)", html))
+    assert loaded, "no module scripts found in worldview.html"
+    missing = sorted(js for js in loaded if f"'./static/js/{js}'" not in shell)
+    assert missing == [], missing
