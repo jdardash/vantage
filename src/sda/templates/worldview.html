@@ -632,6 +632,9 @@
   <!-- 3D city: Google Photorealistic 3D Tiles or OpenStreetMap buildings (static/js/buildings3d.js) -->
   <div id="ext-buildings3d"></div>
 
+  <!-- Explore nearby: places with hours, phone and website from OpenStreetMap (static/js/places.js) -->
+  <div id="ext-places"></div>
+
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
 
@@ -1262,6 +1265,7 @@
 <script src="static/js/buildings3d.js"></script>
 <script src="static/js/scenarios.js"></script>
 <script src="static/js/sitewatch.js"></script>
+<script src="static/js/places.js"></script>
 
 <script>
 // ============================================================
@@ -1644,6 +1648,8 @@ var EXTENSIONS = [
   { global: 'SDARefLayers', mount: 'ext-reflayers' }
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
   { global: 'SDASiteWatch', mount: 'ext-sitewatch' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAPlaces', mount: 'ext-places' }
 ];
 
 function wirePanelCollapse(h3) {
