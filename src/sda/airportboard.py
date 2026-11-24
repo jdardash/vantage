@@ -83,6 +83,7 @@ TRANSITION_GAP_S = 1200.0  # two reports further apart than this are not one mov
 DEDUPE_S = 600.0
 POSITION_MAX_AGE_S = 300.0
 SAMPLE_GAP_S = 300.0
+DUE_DROP_S = 300.0  # an arrival estimate this far in the past is dropped
 FINAL_KM = 15.0
 FINAL_MAX_HEIGHT_M = 1000.0
 FINAL_POINTING_DEG = 30.0
@@ -247,7 +248,9 @@ def inbound_estimate(pos: Mapping[str, Any], lat: float, lon: float,
     eta = float(pos.get("t") or now) + seconds + allowance
     return {"distance_nm": round(dist_nm, 1), "eta_t": eta, "eta": utc_iso(eta),
             "minutes": max(0, round((eta - now) / 60.0)),
-            "allowance_min": round(allowance / 60.0), "estimate": True}
+            "allowance_min": round(allowance / 60.0),
+            "position_age_s": max(0, round(now - float(pos.get("t") or now))),
+            "estimate": True}
 
 
 def _route_airports(route: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -762,6 +765,10 @@ async def live_positions(icao: str, lat: float, lon: float, now: float,
         sources.append(POSITION_CREDITS["adsblol"])
     meta = {"count": len(merged), "opensky_age_s": round(osky_age) if osky_age is not None
             else None, "adsblol_sample": sample, "sources": sources}
+    if merged and not osky_near:
+        meta["note"] = ("Positions come from adsb.lol, asked at most every 5 minutes for "
+                        "this airport to stay inside the shared daily budget; turn on the "
+                        "Aircraft layer for OpenSky positions every 10 seconds.")
     if not merged:
         meta["note"] = (f"No live positions within {BOARD_RADIUS_NM:.0f} nm of {icao} yet. "
                         "Turn on the Aircraft layer (OpenSky), or wait for the adsb.lol "
@@ -882,8 +889,8 @@ def build_board(
                 continue
             basis = "track"
         est = inbound_estimate(p, lat, lon, now)
-        if est is None:
-            continue
+        if est is None or est["eta_t"] < now - DUE_DROP_S:
+            continue  # no estimate, or due long enough ago that it has most likely landed
         inbound.append({**_ac(p), **est, "origin": origin, "basis": basis})
     inbound.sort(key=lambda r: r["eta_t"])
     outbound.sort(key=lambda r: (r["callsign"] or r["hex"]))

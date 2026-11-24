@@ -63,11 +63,11 @@
     return a.icao + (city ? ' ' + city : '');
   }
 
-  // "est. 14:05Z (in 12 min)", or "est. now" once the estimate has passed.
+  // "est. 14:05Z (in 12 min)", or "est. due 14:05Z" once the estimate has passed.
   function etaText(r) {
     if (!r || !isStr(r.eta)) return 'est. unknown';
     var mins = isNum(r.minutes) ? r.minutes : null;
-    if (mins !== null && mins <= 0) return 'est. now';
+    if (mins !== null && mins <= 0) return 'est. due ' + hhmm(r.eta);
     return 'est. ' + hhmm(r.eta) + (mins !== null ? ' (in ' + mins + ' min)' : '');
   }
 
@@ -302,6 +302,8 @@
           ['Distance', isNum(r.distance_nm) ? r.distance_nm.toFixed(1) + ' nm' : ''],
           ['Altitude', altText(r.alt_ft, !!r.on_ground)],
           ['Ground speed', isNum(r.gs_kt) ? r.gs_kt + ' kt' : ''],
+          ['Position age', isNum(r.position_age_s) ? (r.position_age_s < 90 ?
+            r.position_age_s + ' s' : Math.round(r.position_age_s / 60) + ' min') : ''],
           ['Method', 'Distance over ground speed' + (r.allowance_min ?
             ', plus ' + r.allowance_min + ' min for the approach' : '') +
             '. Not from an airline schedule.']

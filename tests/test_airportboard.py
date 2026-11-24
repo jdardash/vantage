@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +90,10 @@ def test_inbound_estimate():
     close = ab.inbound_estimate(pos("b", lat, lon, gs_kt=200.0), KSFO["lat"], KSFO["lon"], NOW)
     assert close is not None and close["minutes"] == 6 and close["allowance_min"] == 0
     # No ground speed, or too slow to be flying an approach: no estimate.
+    # A position five minutes old: the estimate counts from when it was seen.
+    old = ab.inbound_estimate(pos("e", lat, lon, gs_kt=200.0, t=NOW - 300), KSFO["lat"],
+                              KSFO["lon"], NOW)
+    assert old is not None and old["minutes"] == 1 and old["position_age_s"] == 300
     assert ab.inbound_estimate(pos("c", lat, lon), KSFO["lat"], KSFO["lon"], NOW) is None
     assert ab.inbound_estimate(pos("d", lat, lon, gs_kt=20.0), KSFO["lat"], KSFO["lon"],
                                NOW) is None
@@ -109,6 +114,15 @@ def test_inbound_sorted_by_estimate_and_routed():
     assert [r["callsign"] for r in out["inbound"]] == ["UAL2", "UAL1"]
     assert out["inbound"][0]["origin"]["icao"] == "KDEN"
     assert all(r["basis"] == "route" for r in out["inbound"])
+
+
+def test_long_overdue_arrival_dropped():
+    lat, lon = offset(KSFO["lat"], KSFO["lon"], 70.0, 10.0)
+    # Seen 20 minutes ago 10 km out: it has landed or gone around since; not on the board.
+    stale = pos("aaaaaa", lat, lon, callsign="UAL2", gs_kt=150.0, track=250.0, alt_m=600.0,
+                t=NOW - 1200)
+    out = ab.build_board(KSFO, [stale], {"UAL2": ROUTE_DEN_SFO}, [], RUNWAYS, NOW)
+    assert out["inbound"] == []
 
 
 def test_track_inferred_inbound():
@@ -344,7 +358,7 @@ def _fake_board(monkeypatch, positions: list[dict[str, Any]]) -> None:
 def test_no_schedule_sentence(monkeypatch):
     b = offset(KSFO["lat"], KSFO["lon"], 70.0, 50.0)
     _fake_board(monkeypatch, [pos("bbbbbb", *b, callsign="UAL2", gs_kt=250.0, track=250.0,
-                                  alt_m=3000.0)])
+                                  alt_m=3000.0, t=time.time())])
     app = FastAPI()
     app.include_router(router)
     r = TestClient(app).get("/api/airports/ksfo/board")

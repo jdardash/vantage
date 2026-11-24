@@ -143,7 +143,7 @@ def test_board_model(ran):
     assert m["metarLine"].startswith("VFR  KSFO 240756Z")
     assert any("owners' request" in n for n in m["notes"])
     assert any("empty, not quiet" in n for n in m["notes"])
-    assert r["eta"] == ["est. 07:26Z (in 6 min)", "est. now", "est. unknown"]
+    assert r["eta"] == ["est. 07:26Z (in 6 min)", "est. due 07:26Z", "est. unknown"]
     assert r["codes"] == ["KSFO", "SFO", None, None]
     assert r["bars"][1]["frac"] == 1 and r["bars"][1]["n"] == 4
     assert r["bars"][0]["n"] == 0
