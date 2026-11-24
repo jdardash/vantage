@@ -90,6 +90,13 @@
     return GIBS + spec.layer + '/default/default/' + spec.tms + '/{z}/{y}/{x}.png?_=' + slot;
   }
 
+  // A past frame (B7, static/js/loops.js): GIBS takes an ISO time in place of
+  // "default" and answers with the newest frame at or before it, so a loop asks
+  // for exact 10-minute steps and the browser cache keeps each one.
+  function timeUrl(spec, iso) {
+    return GIBS + spec.layer + '/default/' + iso + '/' + spec.tms + '/{z}/{y}/{x}.png';
+  }
+
   function wmsUrl(spec, slot) {
     return NOWCOAST + '?service=WMS&version=1.3.0&request=GetMap&layers=' + spec.layer +
       '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=256&height=256' +
@@ -427,6 +434,7 @@
     CloudProvider: CloudProvider,
     slotFor: slotFor,
     urlFor: urlFor,
+    timeUrl: timeUrl,
     cloudPixels: cloudPixels,
     utcClock: utcClock
   };

@@ -156,6 +156,7 @@ var SHELL = [
   './static/js/importer.js',
   './static/js/avwx.js',
   './static/js/offline.js',
+  './static/js/loops.js',
   './static/data/sky.json',
   './static/data/sky8.json',
   './static/data/dso.json',

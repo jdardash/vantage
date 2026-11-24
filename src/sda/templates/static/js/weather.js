@@ -100,6 +100,15 @@
   var RADAR_RECHECK_MS = 250;
   var RADAR_MAX_WAIT_MS = 3000;  // advance anyway when tiles are this slow
   var DEFAULT_RADAR_OPACITY = 70;
+  // B7: the radar can come from NEXRAD instead, drawn by static/js/loops.js
+  // (SDALoops.showUsRadar) as a 24-hour loop that reaches back to 1995.
+  var RADAR_SOURCES = ['rainviewer', 'iem'];
+  var RADAR_SOURCE_LABELS = {
+    rainviewer: 'RainViewer: global, last 2 h',
+    iem: 'NEXRAD (IEM): US, 24 h loop and archive'
+  };
+  var IEM_RADAR_LINE = 'Radar: NEXRAD via Iowa Environmental Mesonet, a 24-hour US loop in ' +
+    'the Radar and satellite loops panel.';
 
   // ---- wind --------------------------------------------------------------
   var WIND_REFRESH_MS = 30 * 60 * 1000;
@@ -615,6 +624,7 @@
       cyc: { storms: [], data: null, root: null, timer: null, seq: 0, selected: null }
     };
     for (var bi = 0; bi < WIND_BUCKETS; bi++) m.wind.buckets.push([]);
+    m.radar.source = 'rainviewer';
 
     function note(msg) {
       try { if (typeof ctx.addIntelItem === 'function') ctx.addIntelItem(msg); } catch (e) {
@@ -693,6 +703,21 @@
 
       // radar
       var radar = el('div', 'weather-radar');
+      var srcRow = el('div', 'weather-radar-source-row');
+      srcRow.style.margin = '4px 0';
+      ui.radarSource = el('select', 'weather-radar-source');
+      RADAR_SOURCES.forEach(function (k) {
+        var o = el('option', null, RADAR_SOURCE_LABELS[k]);
+        o.value = k;
+        ui.radarSource.appendChild(o);
+      });
+      ui.radarSource.value = m.radar.source;
+      ui.radarSource.style.fontSize = '10px';
+      ui.radarSource.addEventListener('change', function () {
+        setRadarSource(ui.radarSource.value);
+      });
+      srcRow.appendChild(ui.radarSource);
+      radar.appendChild(srcRow);
       var playRow = el('div', 'weather-play-row');
       playRow.style.display = 'flex';
       playRow.style.alignItems = 'center';
@@ -755,7 +780,7 @@
       body.appendChild(cyc);
 
       var credit = el('div', 'weather-credit',
-        'Radar: RainViewer. Wind: Open-Meteo (CC BY 4.0). Cyclones: NOAA NHC, GDACS.');
+        'Radar: RainViewer, or NEXRAD via Iowa Environmental Mesonet. Wind: Open-Meteo (CC BY 4.0). Cyclones: NOAA NHC, GDACS.');
       credit.style.fontSize = '8px';
       credit.style.marginTop = '6px';
       credit.style.opacity = '0.7';
@@ -950,7 +975,33 @@
       });
     }
 
+    // NEXRAD is drawn by static/js/loops.js; false when that module is absent.
+    function radarHandOff(on) {
+      var loops = global.SDALoops;
+      if (!loops || typeof loops.showUsRadar !== 'function') return false;
+      try { return loops.showUsRadar(!!on) !== false; } catch (e) { return false; }
+    }
+
+    function setRadarSource(name) {
+      if (RADAR_SOURCES.indexOf(name) < 0 || name === m.radar.source) return;
+      var was = m.on.radar;
+      if (was) radarOff();
+      m.radar.source = name;
+      if (m.ui.radarSource) m.ui.radarSource.value = name;
+      if (was) radarOn();
+    }
+
     function radarOn() {
+      if (m.radar.source === 'iem') {
+        m.on.radar = true;
+        if (radarHandOff(true)) {
+          setStatus('radar', IEM_RADAR_LINE);
+          noteOnce('radar', IEM_RADAR_LINE);
+          return;
+        }
+        m.radar.source = 'rainviewer';
+        if (m.ui.radarSource) m.ui.radarSource.value = 'rainviewer';
+      }
       m.on.radar = true;
       m.failed.radar = false;
       m.lastLine.radar = '';
@@ -960,6 +1011,7 @@
 
     function radarOff() {
       var r = m.radar;
+      if (r.source === 'iem') radarHandOff(false);
       m.on.radar = false;
       r.seq++;
       r.playing = false;
@@ -1629,6 +1681,7 @@
     m.playRadar = playRadar;
     m.showFrame = showFrame;
     m.setRadarOpacity = setRadarOpacity;
+    m.setRadarSource = setRadarSource;
     m.selectStorm = selectStorm;
     m.refresh = refresh;
     m.state = state;
@@ -1660,6 +1713,7 @@
     playRadar: function (on) { if (current) current.playRadar(on); },
     setRadarFrame: function (i) { if (current) current.showFrame(i); },
     setRadarOpacity: function (v) { if (current) current.setRadarOpacity(v); },
+    setRadarSource: function (name) { if (current) current.setRadarSource(name); },
     selectStorm: function (id) { return current ? current.selectStorm(id, true) : null; },
     useForecastWind: function (spec) { return current ? current.useForecastWind(spec) : false; },
     refresh: function () { return current ? current.refresh() : Promise.resolve(null); },

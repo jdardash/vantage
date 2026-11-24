@@ -593,3 +593,14 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | DeepStateMap front line and areas | DeepStateMap | Left out: its licence (deepstatemap.live/license-en.html, updated 2025-09-03) prohibits "proxying, or other methods of transferring the API to third parties" |
 | ACLED events | ACLED | Left out: the EULA (acleddata.com/eula) forbids providing "direct access to any of the Licensed Content" |
 | Satellite paths | The loaded element set (CelesTrak or Space-Track) propagated with SGP4 (WGS72) here | Computed by Vantage; the element set's epoch and source are in the file |
+
+## Radar and satellite loops, and a radar nowcast (task B7)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| US radar loop and archive in `static/js/loops.js` (source `iem`, and the NEXRAD choice in `weather.js`) | Iowa Environmental Mesonet tile cache, `mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-YYYYMMDDHHMM/{z}/{x}/{y}.png` (from 14 Nov 2010) and `USCOMP-N0R` (1 Jan 1995 to 13 Nov 2010), both probed 2026-11-24; tiles read by the browser, two frames ahead at most, over the lower 48 only | Keyless public service; IEM asks for light use; credited on screen ("NEXRAD via Iowa Environmental Mesonet") |
+| Satellite loops (sources `goes_east`, `goes_west`, `himawari`, `geocolor`) | NASA GIBS WMTS (`epsg3857/best`) with the time in the tile path; `clouds.js` gains `timeUrl()` for it. GetCapabilities read 2026-11-24 lists the last 100 intervals of each layer, and tiles answer for about 90 days (GOES-East band 13 from 2026-08-25), so the picker reaches 90 days back | NASA EOSDIS open data; NOAA GOES and JMA Himawari credited on screen |
+| Global radar loop and the nowcast's input | RainViewer Weather Maps API (`api.rainviewer.com/public/weather-maps.json`, `tilecache.rainviewer.com`), 2 hours, zoom 0 to 7, no nowcast frames | "Personal and educational use only", attribution asked; credited "Weather data by RainViewer" |
+| Point rain beside the nowcast | Open-Meteo forecast API, `minutely_15=precipitation`, read by the browser | CC BY 4.0 data, non-commercial use; credited on screen |
+| Nowcast method in `loops.js` (`blockMotion`, `extrapolate`) | The extrapolation baseline of pysteps (`pysteps.motion` block and Lucas-Kanade motion fields, `pysteps.extrapolation.semilagrangian`), https://github.com/pySTEPS/pysteps; method only, written here, no code copied | BSD-3-Clause, Copyright (c) 2019, PySteps developers |
+| Donor search | `reference/satvis` shows live IEM N0R through WMS only; nothing in `reference/` loops archived radar or nowcasts, so the loop player follows this repo's `weather.js` and the rest is ours | Ours |
