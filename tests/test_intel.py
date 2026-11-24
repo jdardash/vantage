@@ -677,7 +677,7 @@ def test_instability_route_scores_every_feed(client: TestClient, feeds: Feeds) -
     src = body["sources"]
     assert src["fires"]["ok"] and src["who"]["count"] == 12 and src["feodo"]["count"] == 5
     assert src["gdelt"]["ok"] and src["quakes"]["count"] == 4
-    assert src["weather"]["note"] == "NWS alerts cover the United States only"
+    assert src["weather"]["note"] == intel.WEATHER_NOTE
     # Cached: a second read within five minutes fetches nothing new.
     before = len(feeds.calls)
     client.get("/api/intel/instability")

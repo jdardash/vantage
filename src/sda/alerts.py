@@ -99,6 +99,10 @@ class WebhookTarget(BaseModel):
 class AlertRules(BaseModel):
     """Thresholds that decide whether an event is worth announcing."""
 
+    # A docked or co-orbiting event has no Pc for this rule to test; with the rule on
+    # it alerts "Pc not applicable" when its miss is within the screen's threshold
+    # (dispatch_alerts(screen_threshold_km=...)), or, with no threshold passed, within
+    # the floor CO_ORBIT_ALERT_MISS_KM (10 km, the default screen), or at MODERATE+.
     pc_threshold: float | None = Field(default=1e-4, ge=0.0, le=1.0)
     min_risk: RiskLevel | None = RiskLevel.HIGH
     alert_on_pc_increase: bool = True
@@ -276,8 +280,14 @@ def evaluate_event(
     event: ConjunctionEvent,
     rules: AlertRules,
     previous_pc: float | None = None,
+    screen_threshold_km: float | None = None,
 ) -> list[str]:
-    """Reasons this event should alert. An empty list means stay quiet."""
+    """Reasons this event should alert. An empty list means stay quiet.
+
+    ``screen_threshold_km`` is the miss threshold of the screen that produced the
+    event; a docked or co-orbiting event with no Pc alerts when its miss is within
+    it. None uses the floor ``CO_ORBIT_ALERT_MISS_KM``.
+    """
     reasons: list[str] = []
     pc = event_probability(event)
 
@@ -285,7 +295,8 @@ def evaluate_event(
         reasons.append(f"Pc {pc:.3e} at or above threshold {rules.pc_threshold:.3e}")
     if rules.pc_threshold is not None:
         # The Pc rule is on but this pair has no Pc to test: say so, never stay quiet.
-        substitute = co_orbit_reason(event, CO_ORBIT_ALERT_MISS_KM)
+        miss_limit = CO_ORBIT_ALERT_MISS_KM if screen_threshold_km is None else screen_threshold_km
+        substitute = co_orbit_reason(event, miss_limit)
         if substitute is not None:
             reasons.append(substitute)
 
@@ -469,12 +480,16 @@ def dispatch_alerts(
     config: AlertConfig | None = None,
     client: httpx.Client | None = None,
     now: datetime | None = None,
+    screen_threshold_km: float | None = None,
 ) -> list[Alert]:
     """Evaluate events, send webhooks for the ones that pass, and log them.
 
     Safe to call from a route after every screening run: deduplication and the
     Pc trend memory live here, so callers do not need any state of their own.
-    Delivery failures are recorded on the alert rather than raised.
+    Delivery failures are recorded on the alert rather than raised. Pass the
+    screen's ``threshold_km`` as ``screen_threshold_km`` (as fleet screening does)
+    so a docked or co-orbiting event with no Pc alerts anywhere inside it; without
+    it the floor ``CO_ORBIT_ALERT_MISS_KM`` applies.
     """
     active = get_config() if config is None else config
     moment = datetime.now(UTC) if now is None else now
@@ -488,7 +503,7 @@ def dispatch_alerts(
         previous_pc = _last_pc.get(pair)
         pc = event_probability(event)
 
-        reasons = evaluate_event(event, active.rules, previous_pc)
+        reasons = evaluate_event(event, active.rules, previous_pc, screen_threshold_km)
         if pc is not None:
             _last_pc[pair] = pc
 

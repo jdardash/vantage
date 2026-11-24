@@ -24,8 +24,8 @@ upstream sees at most a handful of requests an hour:
   export instead. ``fetch_gdelt_events`` and ``parse_gdelt_export`` are public
   for other routes to reuse.
 * This application's own feeds, by import from sda.routes.worldview and
-  sda.routes.eonet: USGS quakes, NASA FIRMS fires (needs FIRMS_MAP_KEY), NWS
-  alerts (United States only) and NASA EONET.
+  sda.routes.eonet: USGS quakes, NASA FIRMS fires (needs FIRMS_MAP_KEY), official
+  weather warnings (NWS, MeteoAlarm, ECCC and JMA, sda.warnings) and NASA EONET.
 
 Local time uses the IANA database (tzdata's zone.tab), taking the zone nearest
 the capital. Exchange hours are a static table of regular sessions; holidays,
@@ -142,6 +142,8 @@ QUAKE_TTL_S = 600.0
 SNAPSHOT_TTL_S = 300.0
 WINDOW_H = 24
 
+WEATHER_NOTE = ("Weather warnings: US (NWS), Europe and Israel (MeteoAlarm), Canada (ECCC)"
+                " and Japan (JMA)")
 CONVERGENCE_KINDS = ("quake", "fire", "eonet", "weather", "gdelt", "outage", "outbreak")
 COUNTRY_WIDE_KINDS = frozenset({"outage", "outbreak"})
 CONVERGENCE_MIN_KINDS = 3
@@ -168,8 +170,8 @@ INSTABILITY_FORMULA: tuple[str, ...] = (
     " past day",
     "fires = 10 x min(1, log10(1 + F) / log10(2001)); F = FIRMS VIIRS detections in 24 h"
     " (needs FIRMS_MAP_KEY)",
-    "weather_alerts = 5 x min(1, (2 X + S) / 6); X and S = active NWS Extreme and Severe"
-    " alerts (United States only)",
+    "weather_alerts = 5 x min(1, (2 X + S) / 6); X and S = active Extreme and Severe official"
+    " warning areas (NWS, MeteoAlarm, ECCC, JMA)",
     "outbreaks = 10 x min(1, O / 2); O = WHO Disease Outbreak News items naming the country"
     " in 30 days",
 )
@@ -1714,7 +1716,7 @@ async def _weather() -> tuple[list[dict[str, Any]], str]:
     try:
         res = await wv.proxy_weather_alerts()
     except Exception:
-        return [], "NWS alerts unavailable"
+        return [], "Weather warnings unavailable"
     rows = res.get("alerts") if isinstance(res.get("alerts"), list) else []
     return rows or [], _text(res.get("error"), 160)
 
@@ -1835,7 +1837,7 @@ async def snapshot(force: bool = False) -> dict[str, Any] | None:
             "quakes": {"ok": not q_err, "count": len(quakes), "note": q_err},
             "fires": {"ok": f_key and not f_err, "count": len(fires), "note": f_err},
             "weather": {"ok": not w_err, "count": len(alerts),
-                        "note": w_err or "NWS alerts cover the United States only"},
+                        "note": w_err or WEATHER_NOTE},
             "eonet": {"ok": not e_err, "count": len(eonet), "note": e_err},
             "who": {"ok": not who_err, "count": len(who), "note": who_err},
             "feodo": {"ok": not c2_err, "count": sum(a["servers"] for a in c2.values()),
@@ -1936,7 +1938,7 @@ def country_wide_kinds(snap: dict[str, Any]) -> dict[str, set[str]]:
 CONVERGENCE_METHOD = (
     "Events from the last 24 h are binned on a grid of cell_deg degrees. A cell is drawn"
     " when at least three kinds meet there, two of them located events in the cell"
-    " (quakes, fires, EONET, NWS alerts, GDELT unrest). Internet outages (IODA, 24 h) and"
+    " (quakes, fires, EONET, weather warnings, GDELT unrest). Internet outages (IODA, 24 h) and"
     " WHO outbreaks (30 days) are country-wide and count for every cell that holds an"
     " event in that country. Score = 25 per kind + 2 per event up to 25, at most 100."
 )

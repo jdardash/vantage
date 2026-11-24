@@ -11,9 +11,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import gzip
+import hashlib
 import json
 import math
 import os
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,10 +26,13 @@ import httpx
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import Response as PlainResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
+from sda import __version__ as SDA_VERSION
 from sda import spaceweather
+from sda import warnings as weather_warnings
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
 from sda.models import ConjunctionEvent, ConjunctionRequest, TLERecord
@@ -151,6 +156,90 @@ def worldview_static(asset_path: str) -> FileResponse:
             "Service-Worker-Allowed": "/",
             "Cache-Control": "no-cache",
         },
+    )
+
+
+# --- PWA on the live app: the service worker at the root, and its manifest ---
+
+SERVICE_WORKER_PATH: Path = STATIC_DIR / "sw.js"
+_WORLDVIEW_TEMPLATE: Path = STATIC_DIR.parent / "worldview.html"
+_SW_VERSION_LINE = re.compile(r"^(var CACHE_VERSION = ')([^']+)(';)$", re.MULTILINE)
+_SW_GLOBE_LINE = re.compile(r"^var GLOBE_PAGE = '\./';$", re.MULTILINE)
+
+
+def static_tree_stamp() -> str:
+    """A short hash of the app version and every static file's size and mtime.
+
+    Stamped onto the worker's cache name, so any changed asset makes the browser
+    see a new worker, which deletes the old cache when it activates.
+    """
+    digest = hashlib.sha256(SDA_VERSION.encode("ascii"))
+    files = [p for p in STATIC_DIR.rglob("*") if p.is_file()] + [_WORLDVIEW_TEMPLATE]
+    for path in sorted(files):
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        rel = path.relative_to(STATIC_DIR.parent).as_posix()
+        digest.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    return digest.hexdigest()[:12]
+
+
+def live_service_worker() -> str:
+    """templates/static/sw.js as the live app serves it from the origin root.
+
+    Two lines change: the cache name gains the static tree stamp, and the globe
+    page (where a notification click lands) becomes ./worldview, since the live
+    scope is / and / is the dashboard. The demo build copies the file unchanged.
+    """
+    source = SERVICE_WORKER_PATH.read_text(encoding="utf-8")
+    stamp = static_tree_stamp()
+    source = _SW_VERSION_LINE.sub(
+        lambda m: f"{m.group(1)}{m.group(2)}-{stamp}{m.group(3)}", source, count=1
+    )
+    return _SW_GLOBE_LINE.sub("var GLOBE_PAGE = './worldview';", source, count=1)
+
+
+@router.get("/sw.js", include_in_schema=False)
+def service_worker() -> PlainResponse:
+    """The globe's service worker, served from the root so its scope covers /worldview."""
+    return PlainResponse(
+        content=live_service_worker(),
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+def live_manifest() -> dict[str, Any]:
+    """The demo's web manifest with the live app's start page, scope and icon paths."""
+    manifest: dict[str, Any] = json.loads(
+        (STATIC_DIR / "manifest.webmanifest").read_text(encoding="utf-8")
+    )
+    manifest.update(
+        {
+            "id": "/worldview",
+            "start_url": "/worldview",
+            "scope": "/",
+            "description": (
+                "Space-domain awareness on a live 3D globe: the satellite catalog, "
+                "conjunction screening, pass alerts and live OSINT layers."
+            ),
+        }
+    )
+    for icon in manifest.get("icons", []):
+        src = str(icon.get("src", ""))
+        if src and not src.startswith("/"):
+            icon["src"] = "/static/" + src
+    return manifest
+
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest() -> PlainResponse:
+    """The live app's web manifest: installs /worldview, not the dashboard at /."""
+    return PlainResponse(
+        content=json.dumps(live_manifest(), indent=2),
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -2053,9 +2142,43 @@ def _alert_rings(geometry: object) -> list[list[float]]:
 @router.get(
     "/api/weather-alerts",
     tags=["WorldView"],
-    summary="Active National Weather Service alerts (United States)",
+    summary="Active official weather warnings: US, Europe, Canada and Japan",
 )
 async def proxy_weather_alerts() -> dict:
+    """Active warning areas from four official sources, each row tagged with its source.
+
+    NOAA's National Weather Service (US), MeteoAlarm (38 European countries and Israel),
+    Environment and Climate Change Canada and the Japan Meteorological Agency,
+    all keyless (sda.warnings). ``sources`` gives each one's count, credit and
+    error; ``error`` is set only when every source failed.
+    """
+    nws = await _nws_alerts()
+    world = await weather_warnings.world_alerts()
+    nws_rows = nws.get("alerts") or []
+    nws_status: dict[str, Any] = {"name": _NWS_SOURCE, "count": len(nws_rows),
+                                  "credit": "NOAA National Weather Service (public domain)"}
+    if nws.get("error"):
+        nws_status["error"] = nws["error"]
+    rows = weather_warnings.merge_alerts([(_NWS_SOURCE, nws_rows)]) + world["alerts"]
+    rows.sort(key=lambda r: -weather_warnings.severity_rank(str(r.get("severity") or "")))
+    sources = [nws_status, *world["sources"]]
+    out: dict[str, Any] = {
+        "alerts": rows,
+        "count": len(rows),
+        "source": "; ".join(s["name"] for s in sources),
+        "sources": sources,
+        "notes": [*world["notes"], *(s["error"] for s in sources if s.get("error"))],
+    }
+    failed = [s["error"] for s in sources if s.get("error") and not s.get("count")]
+    if not rows and len(failed) == len(sources):
+        out["error"] = "No warning source answered: " + "; ".join(failed)
+    return out
+
+
+_NWS_SOURCE = "NOAA National Weather Service"
+
+
+async def _nws_alerts() -> dict:
     """Active NWS alert polygons.
 
     Source: api.weather.gov, keyless, US coverage only. Alerts without a
@@ -2087,6 +2210,10 @@ async def proxy_weather_alerts() -> dict:
             "expires": props.get("expires") or "",
             "color": _NWS_SEVERITY_COLORS.get(severity, "#8899aa"),
             "rings": rings,
+            "onset": props.get("onset") or props.get("effective") or "",
+            "sender": props.get("senderName") or "",
+            "country": "US",
+            "source": _NWS_SOURCE,
         })
 
     return _cache_put("weather-alerts", {

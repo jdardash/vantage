@@ -463,7 +463,7 @@ def test_helpers(ran):
         "Tokyo Stock Exchange: MIDDAY BREAK (12:00 local), opens 12:30 local"
         " [09:00-11:30, 12:30-15:30 Mon-Fri]",
         ""]
-    assert h["events"] == ("quakes 2 | fires 0 | NWS alerts 0 | EONET 0 | GDELT events 40"
+    assert h["events"] == ("quakes 2 | fires 0 | weather warnings 0 | EONET 0 | GDELT events 40"
                            " (unrest 6) | outage sources 0 | WHO outbreaks 30 d 1")
     assert h["time"] == ["10:30 Fri 2026-11-20 (UTC+05:30, Asia/Kolkata)", "unknown"]
     assert h["malware"] == ["QakBot 2, Emotet 1", ""]
@@ -567,7 +567,7 @@ def test_card_shows_every_section_and_links_only_https(ran):
         "Europe | Western Europe | Europe & Central Asia | High income",
         "Capital Bern. Local time 06:00 Fri 2026-11-20 (UTC+01:00, Europe/Zurich)",
         "INSTABILITY (THIS APPLICATION'S HEURISTIC)", "outbreaks 5",
-        "quakes 0 | fires 0 | NWS alerts 0 | EONET 0 | GDELT events 4 (unrest 1)",
+        "quakes 0 | fires 0 | weather warnings 0 | EONET 0 | GDELT events 4 (unrest 1)",
         "Population: 9.09 million (2025)", "GDP (current US$): $1.04 trillion (2025)",
         "GDP per capita (current US$): $114,769 (2025)",
         "Inflation, consumer prices (annual %): 0.2% (2025)",

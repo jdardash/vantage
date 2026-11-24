@@ -790,6 +790,8 @@
             card.appendChild(b);
           });
         } : null);
+        // Estimated arrivals and departures board (airportboard.js).
+        if (d.kind === 'airport' && global.SDAAirportBoard) global.SDAAirportBoard.attach(m.card, (d.fields || {}).icao);
         setStatus('');
         note('Infrastructure: ' + model.title + (model.subtitle ? ', ' + model.subtitle : ''));
       }).catch(function () { setStatus('The card did not load.'); });

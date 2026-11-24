@@ -17,9 +17,12 @@ def build_satrec(tle: TLERecord) -> Satrec:
 
 
 def datetime_to_jd(dt: datetime) -> tuple[float, float]:
-    """Convert a datetime to Julian date pair (jd, fr)."""
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    """Convert a datetime to Julian date pair (jd, fr).
+
+    A naive datetime is taken as UTC; an aware one is converted to UTC first, so
+    the same instant gives the same pair whatever its offset.
+    """
+    dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
     jd, fr = jday(
         dt.year, dt.month, dt.day,
         dt.hour, dt.minute,

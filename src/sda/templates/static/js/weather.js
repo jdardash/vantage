@@ -37,6 +37,13 @@
 // at the same pace at any zoom, and the particle count backs off when a frame
 // takes too long.
 //
+// Forecast wind (B6): SDAWeather.useForecastWind(spec) swaps the live 10 m
+// grid for a regional field from the forecast panel (static/js/forecast.js):
+// wind at a pressure level for the hour on its slider, cell centres from
+// spec.west / spec.south every spec.step degrees, u and v in m/s. Particles
+// are seeded inside that box and die at its edge; null hands back the live
+// grid.
+//
 // Cyclones: GET /api/weather/cyclones, NOAA NHC storms with forecast track,
 // points and cone, plus GDACS events for the other basins. Markers carry
 // id.sdaPick, so the page's click handler opens the storm in the panel.
@@ -261,6 +268,37 @@
              maxSpeed: round(top, 2), latLimit: Math.min(la1, -south) };
   }
 
+  // A regional field from the forecast panel's grid: spec.cols by spec.rows
+  // cell centres, rows given south to north, u/v in m/s (null where missing).
+  // Stored like the global grid (rows from la1 running south) and marked
+  // regional so sampleWind answers NaN outside it.
+  function forecastField(spec) {
+    if (!spec || !finite(spec.west) || !finite(spec.south) || !finite(spec.step) ||
+        spec.step <= 0 || !finite(spec.cols) || !finite(spec.rows) || spec.cols < 2 ||
+        spec.rows < 2) return null;
+    var nx = spec.cols, ny = spec.rows, n = nx * ny;
+    if (!Array.isArray(spec.u) || !Array.isArray(spec.v) || spec.u.length !== n ||
+        spec.v.length !== n) return null;
+    var U = new Float32Array(n);
+    var V = new Float32Array(n);
+    var top = 0;
+    for (var r = 0; r < ny; r++) {
+      for (var c = 0; c < nx; c++) {
+        var from = r * nx + c, to = (ny - 1 - r) * nx + c;
+        var a = spec.u[from], b = spec.v[from];
+        var ok = finite(a) && finite(b) && Math.abs(a) <= 150 && Math.abs(b) <= 150;
+        U[to] = ok ? a : NaN;
+        V[to] = ok ? b : NaN;
+        if (ok) top = Math.max(top, Math.sqrt(a * a + b * b));
+      }
+    }
+    var lo1 = normLon(spec.west + spec.step / 2);
+    var la1 = spec.south + (ny - 0.5) * spec.step;
+    return { nx: nx, ny: ny, lo1: lo1, la1: la1, dx: spec.step, dy: spec.step, u: U, v: V,
+             maxSpeed: round(top, 2), latLimit: 90, regional: true,
+             label: typeof spec.label === 'string' ? spec.label : '' };
+  }
+
   // Bilinear u, v at (lon, lat), wrapped at the antimeridian, clamped at the
   // first and last rows. Adapted from gods-eye-view src/layers/wind/model.js.
   function sampleWind(field, lon, lat, out) {
@@ -272,6 +310,14 @@
     }
     var nx = field.nx, ny = field.ny;
     var x = ((((lon - field.lo1) % 360) + 360) % 360) / field.dx;
+    if (field.regional) {
+      var yr = (field.la1 - lat) / field.dy;
+      if (x > nx - 1 || yr < 0 || yr > ny - 1) {
+        out.u = NaN;
+        out.v = NaN;
+        return out;
+      }
+    }
     var y = clamp((field.la1 - lat) / field.dy, 0, ny - 1);
     var x0 = Math.floor(x);
     var tx = x - x0;
@@ -564,7 +610,7 @@
         cssH: 0, dpr: 1, particles: [], count: 0, target: 0, listening: false,
         lastFrame: 0, cam: null, ema: 0, cooldown: 0, colors: bucketColors(),
         buckets: [], scratch: { u: 0, v: 0 }, a: { x: 0, y: 0 }, b: { x: 0, y: 0 },
-        cart: null, win: null, pick: null, drawn: 0
+        cart: null, win: null, pick: null, drawn: 0, override: null
       },
       cyc: { storms: [], data: null, root: null, timer: null, seq: 0, selected: null }
     };
@@ -1038,10 +1084,18 @@
           if (!carto) continue;
           var lat = carto.latitude / DEG;
           if (!finite(lat) || Math.abs(lat) >= limit) continue;
-          p.lon = normLon(carto.longitude / DEG);
+          var lonP = normLon(carto.longitude / DEG);
+          if (w.field && w.field.regional && !finite(sampleWind(w.field, lonP, lat, {}).u)) continue;
+          p.lon = lonP;
           p.lat = lat;
           placed = true;
         } catch (e) { break; }
+      }
+      if (!placed && w.field && w.field.regional) {
+        var f = w.field;
+        p.lon = normLon(f.lo1 + rand() * (f.nx - 1) * f.dx);
+        p.lat = f.la1 - rand() * (f.ny - 1) * f.dy;
+        placed = true;
       }
       if (!placed) {
         var g = seedGlobal(rand, limit);
@@ -1171,7 +1225,9 @@
       var w = m.wind;
       cancel(w.timer);
       w.timer = null;
-      if (!m.on.wind || ctx.isStatic) return Promise.resolve(null);
+      if (!m.on.wind) return Promise.resolve(null);
+      if (w.override) return Promise.resolve(showOverride());
+      if (ctx.isStatic) return Promise.resolve(null);
       var seq = ++w.seq;
       if (!w.field) setStatus('wind', 'Loading the Open-Meteo wind grid...');
       return global.fetch(windUrl(api)).then(function (resp) {
@@ -1210,6 +1266,32 @@
         scheduleWind(WIND_BUILD_POLL_MS);
         return null;
       });
+    }
+
+    // The forecast panel's field in place of the live grid (see useForecastWind).
+    function showOverride() {
+      var w = m.wind;
+      w.seq++;
+      w.field = w.override;
+      w.meta = { resolution: w.field.dx, complete: true, filled: w.field.nx * w.field.ny,
+        total: w.field.nx * w.field.ny, maxSpeed: w.field.maxSpeed, validTime: null,
+        stale: false, forecast: true };
+      if (windCanvas()) windListen(true);
+      setStatus('wind', 'Wind from the forecast panel: ' + (w.field.label || 'forecast grid') +
+        ', max ' + w.field.maxSpeed.toFixed(1) + ' m/s (Open-Meteo, CC BY 4.0)');
+      return w.field;
+    }
+
+    function useForecastWind(spec) {
+      var w = m.wind;
+      var field = spec ? forecastField(spec) : null;
+      var had = !!w.override;
+      w.override = field;
+      if (!m.on.wind) return !!field;
+      w.particles = [];
+      if (field) { showOverride(); return true; }
+      if (had) { w.field = null; loadWind(); }
+      return false;
     }
 
     function windOn() {
@@ -1552,6 +1634,7 @@
     m.state = state;
     m.windFrame = windFrame;
     m.radarTick = radarTick;
+    m.useForecastWind = useForecastWind;
     return m;
   }
 
@@ -1578,6 +1661,7 @@
     setRadarFrame: function (i) { if (current) current.showFrame(i); },
     setRadarOpacity: function (v) { if (current) current.setRadarOpacity(v); },
     selectStorm: function (id) { return current ? current.selectStorm(id, true) : null; },
+    useForecastWind: function (spec) { return current ? current.useForecastWind(spec) : false; },
     refresh: function () { return current ? current.refresh() : Promise.resolve(null); },
     state: function () { return current ? current.state() : null; },
     // test and debugging hooks: one wind frame, one radar tick
@@ -1608,6 +1692,7 @@
     frameLabel: frameLabel,
     makeBudget: makeBudget,
     cleanWindGrid: cleanWindGrid,
+    forecastField: forecastField,
     sampleWind: sampleWind,
     stepParticle: stepParticle,
     windRgb: windRgb,

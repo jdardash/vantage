@@ -191,6 +191,47 @@ return { name: ds.name, n: ents.length, names: ents.map(function (x) { return x.
   status: status(2), req: REQUESTS.slice() };
 """)
 
+scenario("air_pollen_choice", r"""
+// Madrid-like cells with the pollen fields /api/airquality now carries.
+var AQP = JSON.parse(JSON.stringify(AQ));
+AQP.points[0].pollen = { alder: 0, birch: 25.4, grass: 0, mugwort: 0.7, olive: 0, ragweed: 0 };
+AQP.points[1].pollen = { alder: 0, birch: 0, grass: 0, mugwort: 0, olive: 0, ragweed: 0 };
+AQP.points[2].pollen = { alder: null, birch: null, grass: null, mugwort: null, olive: null,
+  ragweed: null };
+route('/api/airquality', AQP);
+SDAMapsOverlays.init(ctx);
+var sel = byTag(ctx.mount, 'SELECT')[0];
+var options = sel.children.map(function (o) { return [o.value, o.textContent]; });
+SDAMapsOverlays.setLayer('air', true);
+await settle();
+var reqs = REQUESTS.length;
+sel.value = 'birch'; sel.fire('change');
+var ents = v.dataSources.list[0].entities.values;
+var out = { options: options, names: ents.map(function (x) { return x.name; }),
+  colours: ents.map(function (x) { return x.rectangle.material.css; }),
+  label: ents[0].label.text, type: ents[0].properties.type,
+  rows: ents[0].properties.detail_rows, status: status(2),
+  chips: byClass(ctx.mount, 'sdamo-chip').slice(0, 5).map(function (c) { return c.textContent; }),
+  sameRequests: REQUESTS.length === reqs, state: SDAMapsOverlays.state().airMetric };
+SDAMapsOverlays.setAirMetric('olive');
+out.oliveStatus = status(2);
+out.oliveNames = v.dataSources.list[0].entities.values.map(function (x) { return x.name; });
+route('/api/airquality', AQ);
+SDAMapsOverlays.setAirMetric('aqi');
+out.back = v.dataSources.list[0].entities.values[0].name;
+out.bogus = (SDAMapsOverlays.setAirMetric('pine'), SDAMapsOverlays.state().airMetric);
+return out;
+""")
+
+scenario("air_pollen_outside", r"""
+route('/api/airquality', AQ);   // the Delhi grid: no pollen field at all
+SDAMapsOverlays.init(ctx);
+SDAMapsOverlays.setLayer('air', true);
+await settle();
+SDAMapsOverlays.setAirMetric('grass');
+return status(2);
+""")
+
 scenario("air_reload_rules", r"""
 route('/api/airquality', AQ);
 SDAMapsOverlays.init(ctx);
@@ -392,7 +433,7 @@ def test_panel(ran):
     r = value(ran, "panel")
     assert r["ok"] and r["title"] == "Traffic, transit and air"
     assert r["labels"] == ["Live traffic (TomTom)", "Transit lines (OpenRailwayMap)",
-                           "Air quality (US AQI)", "Public GPS traces (OpenStreetMap)",
+                           "Air quality (US AQI) and pollen", "Public GPS traces (OpenStreetMap)",
                            "Traffic counts with year (state DOTs)"]
     assert r["status"][0].startswith("Off.") and "free key" in r["status"][0]
     assert r["status"][1].startswith("Off.") and r["status"][2].startswith("Off.")
@@ -475,6 +516,40 @@ def test_air_cells(ran):
     assert r["status"] == ("In view: median US AQI 163 (Unhealthy), worst 169 (Unhealthy). "
                            "CAMS model hour 02:00 UTC; a model estimate, not station readings.")
     assert r["req"] == ["/api/airquality?south=28.400&west=76.900&north=28.880&east=77.500"]
+
+
+@needs_node
+def test_air_pollen_choice(ran):
+    r = value(ran, "air_pollen_choice")
+    assert r["options"][0] == ["aqi", "US AQI"]
+    assert [o[0] for o in r["options"][1:]] == ["alder", "birch", "grass", "mugwort", "olive",
+                                                "ragweed"]
+    assert r["options"][2][1] == "Birch pollen (Europe)"
+    # Switching species redraws the cells already loaded: no second request.
+    assert r["sameRequests"] and r["state"] == "birch"
+    assert r["names"] == ["Birch pollen: Moderate (25.4 grains/m3)",
+                          "Birch pollen: None (0 grains/m3)", "Birch pollen: No data"]
+    assert r["colours"] == ["#fed976", "#c6dbef", "#808080"]
+    assert r["label"] == "25" and r["type"] == "pollen"
+    rows = dict(map(tuple, r["rows"]))
+    assert rows["BIRCH POLLEN"] == "25.4 grains/m3 (Moderate)"
+    assert rows["MUGWORT POLLEN"] == "0.7 grains/m3 (None)"
+    assert "one general scale" in rows["POLLEN BANDS"] and rows["US AQI"] == "157"
+    # The median of the two cells with values (25.4 and 0) is 12.7, shown as 13.
+    assert r["status"].startswith("In view: birch pollen median 13 grains/m3 (Moderate), "
+                                  "worst 25.4 (Moderate).")
+    assert "Europe only" in r["status"]
+    assert r["chips"] == ["<1", "1-9", "10-49", "50-199", "200+"]
+    assert r["oliveNames"][0].startswith("Olive pollen: None")
+    assert "olive pollen median 0" in r["oliveStatus"]
+    assert r["back"].startswith("Air quality: ") and r["bogus"] == "aqi"
+
+
+@needs_node
+def test_air_pollen_no_data_outside_europe(ran):
+    r = value(ran, "air_pollen_outside")
+    assert r == ("No grass pollen values for this view: the CAMS pollen forecast covers Europe "
+                 "only.")
 
 
 @needs_node

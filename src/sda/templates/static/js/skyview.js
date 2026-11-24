@@ -23,6 +23,20 @@
  * few degrees of the zenith, and both enableInputs and
  * enableCollisionDetection come off while the module owns the camera.
  *
+ * Deeper sky (B16): zoomed in under 30 deg, the stars between magnitude 5.5
+ * and 8 load from static/data/sky8.json (d3-celestial stars.8.json, BSD-3) and
+ * the limit rises 2.5 magnitudes, as binoculars give. Deep-sky objects (all 110
+ * Messier objects, NGC and IC to magnitude 10, named ones to 12) come from
+ * static/data/dso.json, an OpenNGC extract (CC BY-SA 4.0), and are drawn as
+ * ellipses at their catalogued size and angle, coloured by type; Messier ones
+ * always, the rest once zoomed in. Comets come from /api/smallbodies/comets
+ * (MPC osculating elements, COBS magnitudes) and are placed here for the clock
+ * time by two-body motion (a universal-variable Kepler solve, light time
+ * applied) against astronomy-engine's Earth; asteroids and comets by name come
+ * from /api/smallbodies/lookup (JPL Horizons hourly positions for 24 h, JPL
+ * SBDB elements outside that window). Every card says where the position came
+ * from and how approximate it is.
+ *
  * Contract: window.SDASkyView.init(ctx) with ctx.viewer, ctx.mount,
  * ctx.satEngine, ctx.addIntelItem; enter({lat, lon}) / exit() / isActive().
  * Every string from data reaches the page through textContent, never as markup.
@@ -33,6 +47,13 @@
   var ASTRO_SRC = 'https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js';
   var ASTRO_SRI = 'sha384-LTVHvxfbG3XHla4Lu0C0s9U18B2sBOuzJIeOoVHm2t05SOOORvMbBMEVjXrGau9g';
   var SKY_DATA_PATH = 'static/data/sky.json';
+  var SKY8_DATA_PATH = 'static/data/sky8.json';
+  var DSO_DATA_PATH = 'static/data/dso.json';
+  var COMETS_PATH = 'api/smallbodies/comets?max_mag=14';
+  var LOOKUP_PATH = 'api/smallbodies/lookup?name=';
+  /** Under this vertical field of view the sky goes deeper: stars to mag 8, all deep sky. */
+  var DEEP_FOVY = 30;
+  var MAX_FOUND = 5;
   var STYLE_ID = 'sda-skyview-style';
   var PANEL_TITLE = 'Sky view';
 
@@ -171,13 +192,25 @@
     return COMPASS[i];
   }
 
-  /** Faintest magnitude the eye picks out with the Sun at this altitude. */
-  function limitingMag(sunAltDeg, noDaylight) {
-    if (noDaylight || sunAltDeg <= -18) return 5.5;
-    if (sunAltDeg <= -12) return 4.5;
-    if (sunAltDeg <= -6) return 3.0;
-    if (sunAltDeg <= -0.8) return 1.5;
-    return -1.5;
+  /**
+   * Faintest magnitude the eye picks out with the Sun at this altitude. Given a
+   * field of view under DEEP_FOVY the view counts as binoculars: 2.5 magnitudes
+   * deeper, to the 8.0 that sky8.json holds (a day sky stays a day sky).
+   */
+  function limitingMag(sunAltDeg, noDaylight, fovyDeg) {
+    var base;
+    if (noDaylight || sunAltDeg <= -18) base = 5.5;
+    else if (sunAltDeg <= -12) base = 4.5;
+    else if (sunAltDeg <= -6) base = 3.0;
+    else if (sunAltDeg <= -0.8) base = 1.5;
+    else base = -1.5;
+    if (isFinite(fovyDeg) && fovyDeg < DEEP_FOVY && base > 0) return Math.min(8, base + 2.5);
+    return base;
+  }
+
+  /** Which star file the view needs: 6 (sky.json, to 5.5) wide, 8 (plus sky8.json) zoomed. */
+  function starTier(fovyDeg) {
+    return isFinite(fovyDeg) && fovyDeg < DEEP_FOVY ? 8 : 6;
   }
 
   function skyState(sunAltDeg) {
@@ -360,6 +393,215 @@
   }
 
   // ---------------------------------------------------------------------
+  // Deep sky and small bodies (pure, exported for tests)
+  // ---------------------------------------------------------------------
+
+  /** OpenNGC types: what the card calls them and the colour they are drawn in. */
+  var DSO_TYPES = {
+    G: { label: 'Galaxy', color: '#ff8f8f' },
+    GPair: { label: 'Galaxy pair', color: '#ff8f8f' },
+    GTrpl: { label: 'Galaxy triplet', color: '#ff8f8f' },
+    GGroup: { label: 'Galaxy group', color: '#ff8f8f' },
+    OCl: { label: 'Open cluster', color: '#ffd84a' },
+    GCl: { label: 'Globular cluster', color: '#ffb347' },
+    'Cl+N': { label: 'Cluster with nebula', color: '#8dffb0' },
+    PN: { label: 'Planetary nebula', color: '#5ee0ff' },
+    Neb: { label: 'Nebula', color: '#8dffb0' },
+    HII: { label: 'Emission nebula (H II region)', color: '#8dffb0' },
+    EmN: { label: 'Emission nebula', color: '#8dffb0' },
+    RfN: { label: 'Reflection nebula', color: '#9fc4ff' },
+    SNR: { label: 'Supernova remnant', color: '#c9a0ff' },
+    DrkN: { label: 'Dark nebula', color: '#9a9a9a' },
+    '*Ass': { label: 'Star cloud or association', color: '#ffd84a' },
+    '**': { label: 'Double star', color: '#f8f7ff' },
+    Other: { label: 'Asterism', color: '#f8f7ff' }
+  };
+
+  function dsoType(code) {
+    return DSO_TYPES[code] || { label: 'Deep-sky object', color: '#cfe3ff' };
+  }
+
+  /** sky8.json's packed integers back to [[ra, dec, mag, bv], ...]. */
+  function unpackFaint(data) {
+    var out = [];
+    if (!data || !data.stars || !data.scale) return out;
+    var s = data.scale;
+    var flat = data.stars;
+    for (var i = 0; i + 3 < flat.length; i += 4) {
+      out.push([flat[i] / s[0], flat[i + 1] / s[1], flat[i + 2] / s[2], flat[i + 3] / s[3]]);
+    }
+    return out;
+  }
+
+  /** dso.json rows to objects, using its own field list. */
+  function parseDso(data) {
+    if (!data || !data.objects || !data.fields) return [];
+    var f = data.fields;
+    return data.objects.map(function (row) {
+      var o = {};
+      f.forEach(function (name, i) { o[name] = row[i]; });
+      return {
+        ra: +o.ra, dec: +o.dec, type: String(o.type || ''), mag: o.mag == null ? null : +o.mag,
+        maj: o.maj_arcmin == null ? null : +o.maj_arcmin,
+        min: o.min_arcmin == null ? null : +o.min_arcmin,
+        pa: o.pa_deg == null ? null : +o.pa_deg, id: String(o.id || ''),
+        messier: +o.messier || 0, name: String(o.name || ''), cons: String(o.const || '')
+      };
+    }).filter(function (o) { return isFinite(o.ra) && isFinite(o.dec); });
+  }
+
+  /** "M31 Andromeda Galaxy", "NGC 7000 North America Nebula", "NGC 6543". */
+  function dsoTitle(o) {
+    var head = o.messier ? 'M' + o.messier : o.id;
+    return o.name ? head + ' ' + o.name : head;
+  }
+
+  /**
+   * J2000 unit vectors round a deep-sky object's outline: semi-axes from the
+   * catalogued size (arcmin), the major axis at pa degrees from north through
+   * east. A missing size is drawn as a 2 arcmin circle.
+   */
+  function dsoEllipse(raDeg, decDeg, majArcmin, minArcmin, paDeg, steps) {
+    var n = steps || 24;
+    var maj = (isFinite(majArcmin) && majArcmin > 0 ? majArcmin : 2) / 120 * D2R;
+    var mi = (isFinite(minArcmin) && minArcmin > 0 ? minArcmin : maj / D2R * 120) / 120 * D2R;
+    var pa = (isFinite(paDeg) ? paDeg : 0) * D2R;
+    var ra = raDeg * D2R;
+    var dec = decDeg * D2R;
+    var c = eqjVector(raDeg, decDeg);
+    var east = [-Math.sin(ra), Math.cos(ra), 0];
+    var north = [-Math.sin(dec) * Math.cos(ra), -Math.sin(dec) * Math.sin(ra), Math.cos(dec)];
+    var u = [0, 1, 2].map(function (k) { return north[k] * Math.cos(pa) + east[k] * Math.sin(pa); });
+    var w = [0, 1, 2].map(function (k) { return -north[k] * Math.sin(pa) + east[k] * Math.cos(pa); });
+    var pts = [];
+    for (var i = 0; i <= n; i++) {
+      var t = 2 * Math.PI * i / n;
+      var a = Math.tan(maj) * Math.cos(t);
+      var b = Math.tan(mi) * Math.sin(t);
+      var p = [c[0] + a * u[0] + b * w[0], c[1] + a * u[1] + b * w[1], c[2] + a * u[2] + b * w[2]];
+      var len = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+      pts.push([p[0] / len, p[1] / len, p[2] / len]);
+    }
+    return pts;
+  }
+
+  var GAUSS_K = 0.01720209895;
+  var OBLIQUITY_RAD_J2000 = 23.4392911 * D2R;
+  var C_AU_PER_DAY = 173.1446326846693;
+  var TT_MINUS_UTC_S = 69.184;
+
+  /** Julian date on the TT scale for a JS Date (UTC + 69.184 s since 2017). */
+  function jdTT(date) {
+    return date.getTime() / 86400000 + 2440587.5 + TT_MINUS_UTC_S / 86400;
+  }
+
+  function stumpff(z) {
+    var s;
+    if (z > 1e-6) { s = Math.sqrt(z); return [(1 - Math.cos(s)) / z, (s - Math.sin(s)) / (s * s * s)]; }
+    if (z < -1e-6) { s = Math.sqrt(-z); return [(Math.cosh(s) - 1) / -z, (Math.sinh(s) - s) / (s * s * s)]; }
+    return [0.5 - z / 24 + z * z / 720, 1 / 6 - z / 120 + z * z / 5040];
+  }
+
+  /**
+   * Orbit-plane position (AU, x towards perihelion) dt days after perihelion, by
+   * the universal-variable Kepler equation (any eccentricity), as
+   * sda.smallbodies._perifocal: e chi^3 S(alpha chi^2) + q chi = k dt.
+   */
+  function perifocal(q, e, dt) {
+    var alpha = (1 - e) / q;
+    if (alpha > 0) {
+      var period = 2 * Math.PI / (GAUSS_K * Math.pow(alpha, 1.5));
+      dt = dt % period;
+      if (dt > period / 2) dt -= period; else if (dt < -period / 2) dt += period;
+    }
+    var target = GAUSS_K * dt;
+    var sign = target >= 0 ? 1 : -1;
+    target = Math.abs(target);
+    var lo = 0;
+    var hi = target / q;
+    var chi = hi;
+    for (var it = 0; it < 200; it++) {
+      var cs = stumpff(alpha * chi * chi);
+      var f = e * chi * chi * chi * cs[1] + q * chi - target;
+      if (Math.abs(f) < 1e-14 * Math.max(1, target)) break;
+      if (f > 0) hi = chi; else lo = chi;
+      var step = chi - f / (e * chi * chi * cs[0] + q);
+      chi = (step > lo && step < hi) ? step : 0.5 * (lo + hi);
+      if (hi - lo < 1e-15) break;
+    }
+    chi *= sign;
+    var c2 = stumpff(alpha * chi * chi);
+    var fl = 1 - chi * chi * c2[0] / q;
+    var gl = dt - chi * chi * chi * c2[1] / GAUSS_K;
+    return [fl * q, gl * GAUSS_K * Math.sqrt((1 + e) / q)];
+  }
+
+  /** Heliocentric J2000 equatorial position (AU) from {q, e, i, node, peri, tp_jd}. */
+  function helioPosition(el, jd) {
+    var p = perifocal(el.q, el.e, jd - el.tp_jd);
+    var i = el.i * D2R;
+    var o = el.node * D2R;
+    var w = el.peri * D2R;
+    var co = Math.cos(o);
+    var so = Math.sin(o);
+    var cw = Math.cos(w);
+    var sw = Math.sin(w);
+    var ci = Math.cos(i);
+    var si = Math.sin(i);
+    var x = (co * cw - so * sw * ci) * p[0] + (-co * sw - so * cw * ci) * p[1];
+    var y = (so * cw + co * sw * ci) * p[0] + (-so * sw + co * cw * ci) * p[1];
+    var z = (sw * si) * p[0] + (cw * si) * p[1];
+    var ce = Math.cos(OBLIQUITY_RAD_J2000);
+    var se = Math.sin(OBLIQUITY_RAD_J2000);
+    return [x, y * ce - z * se, y * se + z * ce];
+  }
+
+  /**
+   * Geocentric astrometric place of a body on osculating elements: earth is the
+   * Earth's heliocentric J2000 equatorial position (AU) at jd (TT). Light time
+   * is iterated. Returns the unit vector, RA (deg), Dec, r and delta (AU).
+   */
+  function smallBodyPlace(el, jd, earth) {
+    var tau = 0;
+    var h = null;
+    var d = null;
+    for (var k = 0; k < 3; k++) {
+      h = helioPosition(el, jd - tau);
+      d = [h[0] - earth[0], h[1] - earth[1], h[2] - earth[2]];
+      tau = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / C_AU_PER_DAY;
+    }
+    var delta = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    var v = [d[0] / delta, d[1] / delta, d[2] / delta];
+    var ra = Math.atan2(v[1], v[0]) * R2D;
+    if (ra < 0) ra += 360;
+    return { v: v, ra: ra, dec: Math.asin(Math.max(-1, Math.min(1, v[2]))) * R2D,
+      r: Math.sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]), delta: delta, helio: h, geo: d };
+  }
+
+  /**
+   * RA/Dec (deg) and magnitude between two hourly Horizons rows for a time in
+   * ms, or null outside the table. RA is interpolated the short way round.
+   */
+  function ephemAt(rows, ms) {
+    if (!rows || rows.length < 2 || !isFinite(ms)) return null;
+    for (var i = 0; i + 1 < rows.length; i++) {
+      var t0 = Date.parse(rows[i].t);
+      var t1 = Date.parse(rows[i + 1].t);
+      if (ms >= t0 && ms <= t1 && t1 > t0) {
+        var f = (ms - t0) / (t1 - t0);
+        var dra = ((((rows[i + 1].ra_deg - rows[i].ra_deg) % 360) + 540) % 360) - 180;
+        var ra = (((rows[i].ra_deg + f * dra) % 360) + 360) % 360;
+        var m0 = rows[i].mag;
+        var m1 = rows[i + 1].mag;
+        return { ra: ra, dec: rows[i].dec_deg + f * (rows[i + 1].dec_deg - rows[i].dec_deg),
+          mag: (isFinite(m0) && isFinite(m1) && m0 !== null && m1 !== null) ? m0 + f * (m1 - m0) : null,
+          delta: rows[i].delta_au };
+      }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------
   // Loading
   // ---------------------------------------------------------------------
 
@@ -393,6 +635,31 @@
     return skyLoading;
   }
 
+  /** One fetch per bundled file (sky8.json, dso.json); a failure can be retried. */
+  var extraLoading = {};
+
+  function loadExtra(base, path) {
+    if (extraLoading[path]) return extraLoading[path];
+    extraLoading[path] = global.fetch((base || '') + path).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).catch(function (e) { extraLoading[path] = null; throw e; });
+    return extraLoading[path];
+  }
+
+  /** JSON from the server's own API, with its sentence (FastAPI "detail") on failure. */
+  function getApi(url) {
+    return global.fetch(url).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        if (!r.ok) {
+          var why = body && typeof body.detail === 'string' ? body.detail : 'HTTP ' + r.status;
+          throw new Error(why);
+        }
+        return body;
+      });
+    });
+  }
+
   // ---------------------------------------------------------------------
   // DOM
   // ---------------------------------------------------------------------
@@ -403,6 +670,13 @@
     '.sky-row { display: flex; gap: 3px; margin-bottom: 5px; }',
     '.sky-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
     '.sky-status { font-size: 9px; min-height: 11px; color: var(--hud-color, #ffb000); }',
+    '.sky-find { display: flex; gap: 3px; margin-bottom: 5px; }',
+    '.sky-find input { flex: 1; min-width: 0; background: rgba(0,0,0,0.5); font: inherit;',
+    '  font-size: 9px; color: var(--hud-color, #ffb000); border: 1px solid rgba(255,176,0,0.35);',
+    '  padding: 3px 5px; }',
+    '.sky-find .mode-btn { flex: 0 0 auto; font-size: 8px; padding: 3px 6px; }',
+    '.sky-matches { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 5px; }',
+    '.sky-matches .mode-btn { font-size: 8px; padding: 2px 5px; }',
     '.sky-reticle { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px;',
     '  margin: -17px 0 0 -17px; border: 1px solid rgba(255,176,0,0.55); border-radius: 50%;',
     '  pointer-events: none; z-index: 44; display: none; }',
@@ -494,6 +768,8 @@
       noDaylight: false, showLines: true, showLabels: true, limit: null,
       targets: [], lastSkyUpdate: 0, picking: false, pickHandler: null, drag: null,
       listeners: [], removePreRender: null, enuRot: null,
+      zoomed: false, faintState: null, dso: [], comets: [], cometInfo: null, found: [],
+      smallTargets: [],
       follow: { on: false, asking: false, type: null, fn: null, started: 0, got: false,
                 warned: false }
     };
@@ -507,9 +783,10 @@
     var body = el('div', 'panel-body');
     body.appendChild(el('div', 'sky-note',
       'Stand anywhere on Earth and look up: stars, constellations, the Sun, Moon and ' +
-      'planets where they are now, and the satellites passing overhead. Drag to look ' +
-      'around, click any star, planet or satellite to see what it is, scroll to zoom, ' +
-      'Esc to come back.'));
+      'planets where they are now, comets, Messier and NGC objects, and the satellites ' +
+      'passing overhead. Drag to look around, click anything to see what it is, scroll ' +
+      'to zoom (under 30 deg: stars to magnitude 8 and every deep-sky object), Esc to ' +
+      'come back.'));
     var row1 = el('div', 'sky-row');
     m.hereBtn = button('mode-btn', 'LOOK UP HERE', 'Sky above the centre of the view');
     m.pickBtn = button('mode-btn', 'PICK A SPOT', 'Click the globe to choose where to stand');
@@ -520,10 +797,22 @@
     m.satBtn = button('mode-btn', 'UNDER SAT', 'Stand under the selected satellite');
     row2.appendChild(m.meBtn);
     row2.appendChild(m.satBtn);
+    var row3 = el('div', 'sky-find');
+    m.findInput = el('input');
+    m.findInput.setAttribute('type', 'text');
+    m.findInput.setAttribute('maxlength', '60');
+    m.findInput.setAttribute('placeholder', 'Comet or asteroid: Ceres, 12P');
+    m.findInput.setAttribute('aria-label', 'Comet or asteroid name');
+    m.findBtn = button('mode-btn', 'FIND', 'Ask JPL Horizons where it is (on request only)');
+    row3.appendChild(m.findInput);
+    row3.appendChild(m.findBtn);
+    m.matches = el('div', 'sky-matches');
     m.status = el('div', 'sky-status');
     m.status.setAttribute('role', 'status');
     body.appendChild(row1);
     body.appendChild(row2);
+    body.appendChild(row3);
+    body.appendChild(m.matches);
     body.appendChild(m.status);
     m.root.appendChild(head);
     m.root.appendChild(body);
@@ -639,6 +928,73 @@
       } else if (t.kind === 'constellation') {
         info.kind = 'Constellation';
         info.fact = 'One of the 88 constellations recognised by the IAU';
+      } else if (t.kind === 'dso') {
+        var o = t.dso;
+        info.title = dsoTitle(o);
+        info.kind = dsoType(o.type).label;
+        info.fact = o.messier ? 'Number ' + o.messier + ' in the catalogue Charles Messier finished in 1781' :
+          'In the New General Catalogue or its Index Catalogues';
+        row('Brightness', function () {
+          return o.mag == null ? 'not catalogued' : 'magnitude ' + fmt(o.mag, 1);
+        });
+        row('Size', function () {
+          if (!(o.maj > 0)) return null;
+          return fmt(o.maj, 1) + (o.min > 0 && o.min !== o.maj ? ' x ' + fmt(o.min, 1) : '') + ' arcmin';
+        });
+        row('Catalogue', function () { return o.id + (o.messier ? ', M' + o.messier : ''); });
+        if (o.messier === 102) {
+          row('Note', function () {
+            return 'M102 is taken to be NGC 5866; OpenNGC files it as a second sighting of M101';
+          });
+        }
+        row('In', function () { return constellation(o.ra / 15, o.dec); });
+        row('RA / Dec', function () {
+          return fmt(o.ra / 15, 2) + ' h / ' + (o.dec >= 0 ? '+' : '') + fmt(o.dec, 1) + ' deg';
+        });
+        row('Source', function () { return 'OpenNGC (CC BY-SA 4.0)'; });
+      } else if (t.kind === 'comet' || t.kind === 'found') {
+        var b = t.body;
+        var p = t.place || {};
+        info.title = b.name;
+        if (t.kind === 'comet') {
+          var ci = m.cometInfo || {};
+          info.kind = 'Comet';
+          info.fact = 'Placed by two-body motion on MPC osculating elements (epoch ' +
+            (ci.elements_epoch || 'unknown') + '): approximate, within about 10 arcsec of JPL ' +
+            'Horizons near the epoch, drifting further from it.';
+          row('Brightness', function () {
+            return 'magnitude ' + fmt(b.mag, 1) + (b.mag_source === 'COBS' ? ' (COBS estimate)' :
+              ' (predicted from MPC H and n, often off by 1 to 2)');
+          });
+          row('Perihelion', function () {
+            return b.perihelion + ', ' + fmt(b.elements.q, 2) + ' AU from the Sun';
+          });
+          row('Source', function () { return 'IAU Minor Planet Center; COBS (CC BY-NC-SA 4.0)'; });
+        } else {
+          info.kind = (b.kind === 'comet' ? 'Comet' : 'Asteroid') +
+            (b.orbit_class ? ', ' + b.orbit_class : '');
+          info.fact = p.fromEphem ?
+            'Position from JPL Horizons, hourly for 24 h, interpolated to the clock.' :
+            'Outside the 24 h Horizons window: placed by two-body motion on JPL SBDB ' +
+            'osculating elements, approximate. Look it up again for Horizons positions.';
+          row('Brightness', function () {
+            return isFinite(p.mag) && p.mag !== null ? 'magnitude ' + fmt(p.mag, 1) : null;
+          });
+          row('Diameter', function () {
+            return isFinite(b.diameter_km) && b.diameter_km !== null ? fmt(b.diameter_km, 1) + ' km' : null;
+          });
+          row('Flags', function () {
+            return [b.neo ? 'near-Earth object' : '', b.pha ? 'potentially hazardous' : '']
+              .filter(Boolean).join(', ') || null;
+          });
+          row('Source', function () { return 'NASA/JPL SBDB and Horizons'; });
+        }
+        row('From Earth', function () { return isFinite(p.delta) ? fmt(p.delta, 3) + ' AU' : null; });
+        row('From the Sun', function () { return isFinite(p.r) ? fmt(p.r, 3) + ' AU' : null; });
+        row('In', function () { return constellation(p.ra / 15, p.dec); });
+        row('RA / Dec', function () {
+          return fmt(p.ra / 15, 2) + ' h / ' + (p.dec >= 0 ? '+' : '') + fmt(p.dec, 1) + ' deg';
+        });
       } else if (t.kind === 'satellite') {
         info.title = t.label || hit.name;
         info.kind = 'Satellite overhead';
@@ -739,8 +1095,16 @@
         grid: scene.primitives.add(new C.PolylineCollection()),
         gridLabels: scene.primitives.add(new C.LabelCollection()),
         satLabels: scene.primitives.add(new C.LabelCollection()),
+        // B16, added after the original seven so their order stays put
+        faint: scene.primitives.add(new C.PointPrimitiveCollection()),
+        dsoLines: scene.primitives.add(new C.PolylineCollection()),
+        dsoPoints: scene.primitives.add(new C.PointPrimitiveCollection()),
+        dsoLabels: scene.primitives.add(new C.LabelCollection()),
+        small: scene.primitives.add(new C.PointPrimitiveCollection()),
+        smallLabels: scene.primitives.add(new C.LabelCollection()),
+        tails: scene.primitives.add(new C.PolylineCollection()),
         starPoints: [], bodyPoints: {}, bodyLabels: {}, starLabels: [], conLabels: [],
-        satPool: []
+        satPool: [], faintPoints: [], dsoItems: [], smallItems: []
       };
       for (var k = 0; k < MAX_SAT_LABELS; k++) {
         L.satPool.push(L.satLabels.add({
@@ -814,6 +1178,55 @@
       return L;
     }
 
+    function skyPos(v, scale) {
+      var r = SKY_RADIUS_M * (scale || 1);
+      return new C.Cartesian3(v[0] * r, v[1] * r, v[2] * r);
+    }
+
+    /** The stars from sky8.json, drawn only while zoomed in. */
+    function buildFaint(stars) {
+      var L = m.layers;
+      stars.forEach(function (s) {
+        var p = L.faint.add({
+          position: skyPos(eqjVector(s[0], s[1])), pixelSize: starSize(s[2]),
+          color: C.Color.fromCssColorString(starColor(s[3]))
+        });
+        p.sdaMag = s[2];
+        L.faintPoints.push(p);
+      });
+      m.limit = null;
+    }
+
+    /** Deep-sky objects: an outline at catalogue size, a ring that stays visible, a label. */
+    function buildDso(list) {
+      var L = m.layers;
+      var font = '10px "JetBrains Mono", Consolas, monospace';
+      list.forEach(function (o) {
+        var ty = dsoType(o.type);
+        var color = C.Color.fromCssColorString(ty.color);
+        var v = eqjVector(o.ra, o.dec);
+        var line = null;
+        if (o.maj > 0) {
+          line = L.dsoLines.add({
+            positions: dsoEllipse(o.ra, o.dec, o.maj, o.min, o.pa, 36).map(function (u) {
+              return skyPos(u, 0.995); }),
+            width: 1.0, material: C.Material.fromType('Color', { color: color.withAlpha(0.7) })
+          });
+        }
+        var ring = L.dsoPoints.add({
+          position: skyPos(v, 0.995), pixelSize: o.messier ? 9 : 7,
+          color: color.withAlpha(0.0), outlineColor: color.withAlpha(0.85), outlineWidth: 1.2
+        });
+        var label = L.dsoLabels.add({
+          position: skyPos(v, 0.995), text: o.messier ? 'M' + o.messier : o.id, font: font,
+          fillColor: color.withAlpha(0.9), pixelOffset: new C.Cartesian2(7, 7),
+          horizontalOrigin: C.HorizontalOrigin.LEFT, verticalOrigin: C.VerticalOrigin.CENTER
+        });
+        L.dsoItems.push({ o: o, v: v, line: line, ring: ring, label: label });
+      });
+      m.limit = null;
+    }
+
     function buildGrid() {
       var L = m.layers;
       L.grid.removeAll();
@@ -865,6 +1278,13 @@
       L.grid.show = on;
       L.gridLabels.show = on;
       L.satLabels.show = on && m.showLabels;
+      L.faint.show = on && m.zoomed;
+      L.dsoLines.show = on;
+      L.dsoPoints.show = on;
+      L.dsoLabels.show = on && m.showLabels;
+      L.small.show = on;
+      L.smallLabels.show = on && m.showLabels;
+      L.tails.show = on;
     }
 
     /** Recompute the sky for the clock: one model matrix plus nine bodies. */
@@ -889,6 +1309,8 @@
       L.bodies.modelMatrix = model;
       L.lines.modelMatrix = model;
       L.labels.modelMatrix = model;
+      [L.faint, L.dsoLines, L.dsoPoints, L.dsoLabels, L.small, L.smallLabels, L.tails]
+        .forEach(function (c) { c.modelMatrix = model; });
 
       function toEnu(v) {
         return [rows[0][0] * v[0] + rows[0][1] * v[1] + rows[0][2] * v[2],
@@ -924,12 +1346,25 @@
         } catch (e) { /* one body failing must not stop the rest */ }
       });
 
-      var limit = limitingMag(sunAlt, m.noDaylight);
-      if (limit !== m.limit) {
+      var limit = limitingMag(sunAlt, m.noDaylight, m.fovy);
+      // Deep-sky objects need a dark sky: astronomical twilight or the daylight switched off.
+      var dark = limitingMag(sunAlt, m.noDaylight) >= 4.5;
+      var visKey = limit + '|' + m.zoomed + '|' + dark;
+      if (limit !== m.limit || visKey !== m.visKey) {
         m.limit = limit;
+        m.visKey = visKey;
         L.starPoints.forEach(function (p) { p.show = p.sdaMag <= limit; });
         L.starLabels.forEach(function (s) { s.label.show = s.mag <= Math.min(limit, 2.5); });
+        L.faintPoints.forEach(function (p) { p.show = p.sdaMag <= limit; });
+        L.dsoItems.forEach(function (it) {
+          var on = dark && (it.o.messier > 0 || m.zoomed);
+          it.shown = on;
+          it.ring.show = on;
+          it.label.show = on;
+          if (it.line) it.line.show = on;
+        });
       }
+      if (m.zoomed && !m.faintState) loadFaint();
       L.starLabels.forEach(function (s) {
         if (s.mag <= limit) {
           targets.push({ name: s.name, enu: toEnu(s.v), kind: 'star', priority: 1, mag: s.mag, v: s.v });
@@ -938,6 +1373,12 @@
       L.conLabels.forEach(function (c) {
         targets.push({ name: c.name, enu: toEnu(c.v), kind: 'constellation', priority: 3 });
       });
+      L.dsoItems.forEach(function (it) {
+        if (it.shown) {
+          targets.push({ name: dsoTitle(it.o), enu: toEnu(it.v), kind: 'dso', priority: 2, dso: it.o });
+        }
+      });
+      updateSmallBodies(date, toEnu, targets);
       m.targets = targets;
       m.sunAlt = sunAlt;
       // Past astronomical twilight the sky has no glow left to draw.
@@ -945,6 +1386,170 @@
       m.sunRead.textContent = 'Sun ' + fmt(sunAlt, 1) + ' deg, ' + skyState(sunAlt) +
         ' | stars to mag ' + fmt(limit, 1);
     }
+
+    /** Where a comet or a looked-up body is at this time, or null. */
+    function placeOf(entry, jd, date, earth) {
+      var b = entry.body;
+      if (entry.kind === 'found') {
+        var e = ephemAt(b.ephemeris, date.getTime());
+        if (e) {
+          return { v: eqjVector(e.ra, e.dec), ra: e.ra, dec: e.dec, mag: e.mag, delta: e.delta,
+            fromEphem: true };
+        }
+      }
+      if (!earth || !b.elements) return null;
+      var p = smallBodyPlace(b.elements, jd, earth);
+      p.mag = entry.kind === 'comet' ? b.mag : null;
+      p.fromEphem = false;
+      return p;
+    }
+
+    /** Comets and looked-up bodies for the clock time, with a tail drawn away from the Sun. */
+    function updateSmallBodies(date, toEnu, targets) {
+      var L = m.layers;
+      var A = m.astro;
+      var list = (m.comets || []).map(function (c) { return { kind: 'comet', body: c }; })
+        .concat(m.found.map(function (f) { return { kind: 'found', body: f }; }));
+      if (!list.length && !L.smallItems.length) { m.smallTargets = []; return; }
+      var earth = null;
+      try {
+        var ev = A.HelioVector(A.Body.Earth, date);
+        earth = [ev.x, ev.y, ev.z];
+      } catch (err) { earth = null; }
+      var jd = jdTT(date);
+      var font = '10px "JetBrains Mono", Consolas, monospace';
+      while (L.smallItems.length < list.length) {
+        L.smallItems.push({
+          point: L.small.add({ position: C.Cartesian3.ZERO, pixelSize: 6,
+            color: C.Color.fromCssColorString('#9cff6b') }),
+          label: L.smallLabels.add({ position: C.Cartesian3.ZERO, text: '', font: font,
+            fillColor: C.Color.fromCssColorString('#9cff6b'), outlineColor: C.Color.BLACK,
+            outlineWidth: 2, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(8, 8),
+            horizontalOrigin: C.HorizontalOrigin.LEFT, verticalOrigin: C.VerticalOrigin.CENTER })
+        });
+      }
+      L.tails.removeAll();
+      var small = [];
+      L.smallItems.forEach(function (it, i) {
+        var entry = list[i];
+        var place = null;
+        if (entry) {
+          try { place = placeOf(entry, jd, date, earth); } catch (err) { place = null; }
+        }
+        if (!place) { it.point.show = false; it.label.show = false; return; }
+        var css = entry.kind === 'comet' || entry.body.kind === 'comet' ? '#9cff6b' : '#c9a0ff';
+        var pos = skyPos(place.v, 0.97);
+        it.point.position = pos;
+        it.point.color = C.Color.fromCssColorString(css);
+        it.point.show = true;
+        it.label.position = pos;
+        it.label.fillColor = C.Color.fromCssColorString(css);
+        var short = entry.kind === 'comet' ? entry.body.designation :
+          String(entry.body.name).replace(/\s*\(.*\)\s*$/, '');
+        it.label.text = short + (isFinite(place.mag) && place.mag !== null ?
+          ' ' + fmt(place.mag, 1) : '');
+        it.label.show = true;
+        if (place.geo && place.helio && (entry.kind === 'comet' || entry.body.kind === 'comet')) {
+          var hl = Math.sqrt(place.helio[0] * place.helio[0] + place.helio[1] * place.helio[1] +
+            place.helio[2] * place.helio[2]) || 1;
+          // A schematic tail 0.03 AU long, pointing away from the Sun.
+          var end = [0, 1, 2].map(function (k) { return place.geo[k] + 0.03 * place.helio[k] / hl; });
+          var el2 = Math.sqrt(end[0] * end[0] + end[1] * end[1] + end[2] * end[2]) || 1;
+          L.tails.add({ positions: [pos, skyPos([end[0] / el2, end[1] / el2, end[2] / el2], 0.97)],
+            width: 2.0, material: C.Material.fromType('Color',
+              { color: C.Color.fromCssColorString(css).withAlpha(0.55) }) });
+        }
+        var tgt = { name: it.label.text, enu: toEnu(place.v), kind: entry.kind, priority: 0,
+          body: entry.body, place: place };
+        targets.push(tgt);
+        small.push(tgt);
+      });
+      m.smallTargets = small;
+    }
+
+    function loadFaint() {
+      m.faintState = 'loading';
+      loadExtra(ctx.api ? ctx.api + '/' : '', SKY8_DATA_PATH).then(function (data) {
+        m.faintState = 'loaded';
+        if (m.layers) buildFaint(unpackFaint(data));
+        if (m.layers) m.layers.faint.show = m.active && m.zoomed;
+        updateSky(true);
+      }).catch(function (e) {
+        m.faintState = 'failed';
+        say('Stars fainter than magnitude 5.5 did not load (' + (e && e.message ? e.message : 'error') +
+          '); the brighter ones stay.');
+      });
+    }
+
+    function loadComets() {
+      var base = ctx.api ? ctx.api + '/' : '';
+      return getApi(base + COMETS_PATH).then(function (body) {
+        m.comets = (body && body.comets) || [];
+        m.cometInfo = body || null;
+        updateSky(true);
+        if (body && body.note) setStatus(body.note);
+        return m.comets.length;
+      }).catch(function (e) {
+        m.comets = [];
+        setStatus('Comets did not load: ' + (e && e.message ? e.message : 'error') + '.');
+        return 0;
+      });
+    }
+
+    /** Ask the server (JPL SBDB, then Horizons) for one body by name. */
+    function findBody(name) {
+      var q = String(name || '').trim();
+      if (!q) { setStatus('Type a comet or asteroid name first, such as Ceres or 12P.'); return Promise.resolve(null); }
+      m.matches.textContent = '';
+      setStatus('Asking JPL Horizons for ' + q + '...');
+      var base = ctx.api ? ctx.api + '/' : '';
+      return getApi(base + LOOKUP_PATH + encodeURIComponent(q)).then(function (body) {
+        if (body.status === 'ambiguous') {
+          setStatus('Several bodies are called that. Pick one:');
+          (body.matches || []).forEach(function (mt) {
+            var b = button('mode-btn', String(mt.name), 'Look up ' + String(mt.name));
+            b.addEventListener('click', function () { findBody(mt.designation); });
+            m.matches.appendChild(b);
+          });
+          return body;
+        }
+        m.found = m.found.filter(function (f) { return f.designation !== body.designation; });
+        m.found.unshift(body);
+        if (m.found.length > MAX_FOUND) m.found.length = MAX_FOUND;
+        var now = viewer.clock && viewer.clock.currentTime ?
+          C.JulianDate.toDate(viewer.clock.currentTime) : new Date();
+        var e = ephemAt(body.ephemeris, now.getTime()) || (body.ephemeris && body.ephemeris[0] ?
+          { ra: body.ephemeris[0].ra_deg, dec: body.ephemeris[0].dec_deg, mag: body.ephemeris[0].mag } : null);
+        var where = e ? 'RA ' + fmt(e.ra / 15, 2) + ' h, Dec ' + (e.dec >= 0 ? '+' : '') + fmt(e.dec, 1) +
+          ' deg' + (isFinite(e.mag) && e.mag !== null ? ', magnitude ' + fmt(e.mag, 1) : '') : 'no position';
+        if (m.active && e && m.astro) {
+          updateSky(true);
+          var rows = eqjToEnuRows(m.astro.Rotation_EQJ_HOR(now,
+            new m.astro.Observer(m.observer.lat, m.observer.lon, 0)).rot);
+          var v = eqjVector(e.ra, e.dec);
+          var ae = azElOf(rows.map(function (r) { return r[0] * v[0] + r[1] * v[1] + r[2] * v[2]; }));
+          if (ae.el > -2) {
+            m.aim = { az: ae.az, el: Math.max(-20, Math.min(90, ae.el)) };
+            m.fovy = Math.min(m.fovy, 20);
+            setStatus(body.name + ': ' + where + '. Centred in the view.');
+          } else {
+            setStatus(body.name + ': ' + where + '. Below the horizon from here (' + fmt(ae.el, 0) +
+              ' deg).');
+          }
+        } else {
+          setStatus(body.name + ': ' + where + '. Enter the sky view to see it among the stars.');
+        }
+        return body;
+      }).catch(function (e) {
+        setStatus(e && e.message ? e.message : 'The lookup failed.');
+        return null;
+      });
+    }
+
+    m.findBtn.addEventListener('click', function () { findBody(m.findInput.value); });
+    m.findInput.addEventListener('keydown', function (e) {
+      if (e && e.key === 'Enter') findBody(m.findInput.value);
+    });
 
     /** Satellite names above the horizon, nearest first, every frame. */
     function updateSatLabels() {
@@ -1092,7 +1697,14 @@
       if (!m.active) return;
       checkFollow();
       applyCamera();
-      updateSky(false);
+      var zoomed = m.fovy < DEEP_FOVY;
+      if (zoomed !== m.zoomed) {
+        m.zoomed = zoomed;
+        setLayersShown(true);
+        updateSky(true);
+      } else {
+        updateSky(false);
+      }
       updateSatLabels();
       updateHud();
     }
@@ -1220,8 +1832,10 @@
         if (isFinite(gh) && gh > -500 && gh < 9000) ground = gh;
       } catch (e) { ground = 0; }
       m.eye = C.Cartesian3.fromDegrees(observer.lon, observer.lat, ground + EYE_HEIGHT_M);
-      m.aim = { az: observer.lat >= 0 ? 180 : 0, el: DEFAULT_PITCH };
+      m.aim = { az: isFinite(observer.az) ? observer.az : (observer.lat >= 0 ? 180 : 0),
+        el: isFinite(observer.el) ? Math.max(-20, Math.min(90, observer.el)) : DEFAULT_PITCH };
       m.fovy = DEFAULT_FOVY;
+      m.zoomed = false;
       m.limit = null;
       m.lastSkyUpdate = 0;
       var ssc = scene.screenSpaceCameraController;
@@ -1257,9 +1871,15 @@
       if (m.active) exit(true);
       m.entering = true;
       setStatus('Loading the sky...');
-      return Promise.all([loadAstronomy(), loadSky(ctx.api ? ctx.api + '/' : '')]).then(function (res) {
+      var base = ctx.api ? ctx.api + '/' : '';
+      var dsoLoad = loadExtra(base, DSO_DATA_PATH).catch(function () { return null; });
+      return Promise.all([loadAstronomy(), loadSky(base), dsoLoad]).then(function (res) {
         m.astro = res[0];
-        if (!m.layers) m.layers = buildLayers(res[1]);
+        if (!m.layers) {
+          m.layers = buildLayers(res[1]);
+          if (res[2]) { m.dso = parseDso(res[2]); buildDso(m.dso); }
+        }
+        if (!res[2] && !m.dso.length) note('Sky view: the deep-sky catalogue did not load.');
         m.saved = saveState();
         return new Promise(function (resolve) {
           var done = false;
@@ -1268,6 +1888,7 @@
             done = true;
             m.entering = false;
             begin(observer);
+            loadComets();
             resolve(true);
           }
           try {
@@ -1399,6 +2020,8 @@
     m.enter = enter;
     m.exit = exit;
     m.identifyAt = identifyAt;
+    m.findBody = findBody;
+    m.loadComets = loadComets;
     m.isFollowing = function () { return m.follow.on; };
     return m;
   }
@@ -1545,6 +2168,7 @@
     exit: function () { if (current) current.exit(); },
     isActive: function () { return !!(current && current.active); },
     identifyAt: function (x, y) { return current ? current.identifyAt(x, y) : null; },
+    findBody: function (name) { return current ? current.findBody(name) : Promise.resolve(null); },
     isFollowing: function () { return !!(current && current.isFollowing()); },
     lookFromOrientation: lookFromOrientation,
     orientationAlpha: orientationAlpha,
@@ -1557,6 +2181,20 @@
     ASTRO_SRC: ASTRO_SRC,
     ASTRO_SRI: ASTRO_SRI,
     SKY_DATA_PATH: SKY_DATA_PATH,
+    SKY8_DATA_PATH: SKY8_DATA_PATH,
+    DSO_DATA_PATH: DSO_DATA_PATH,
+    DEEP_FOVY: DEEP_FOVY,
+    starTier: starTier,
+    unpackFaint: unpackFaint,
+    parseDso: parseDso,
+    dsoTitle: dsoTitle,
+    dsoType: dsoType,
+    dsoEllipse: dsoEllipse,
+    jdTT: jdTT,
+    perifocal: perifocal,
+    helioPosition: helioPosition,
+    smallBodyPlace: smallBodyPlace,
+    ephemAt: ephemAt,
     enuDirection: enuDirection,
     levelBasis: levelBasis,
     azElOf: azElOf,

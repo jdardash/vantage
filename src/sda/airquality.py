@@ -7,6 +7,13 @@ Atmosphere Monitoring Service): the US AQI, PM2.5, PM10 and ozone. CAMS runs at
 about 0.1 degree over Europe and 0.4 degree elsewhere, so neighbouring cells of a
 city view can share one model value.
 
+Pollen rides in the same request: CAMS's European pollen forecast for alder,
+birch, grass, mugwort, olive and ragweed, in grains per cubic metre. It covers
+Europe only (Open-Meteo answers null elsewhere, shown as "no data"), and each
+species is in the air only in its season, so zero is the usual winter value.
+The bands in ``pollen_band`` are one general scale for every species; how much
+pollen sets off symptoms differs by species and by person.
+
 Boxes are grown outward to a 0.05 degree grid and each rounded box is cached for
 30 minutes. A failed answer is never cached and comes back as a sentence.
 """
@@ -56,6 +63,21 @@ NO_DATA = "No data"
 
 _FIELDS = ("us_aqi", "pm2_5", "pm10", "ozone")
 
+#: Pollen species in Open-Meteo's field order (CAMS European pollen forecast).
+POLLEN_SPECIES = ("alder", "birch", "grass", "mugwort", "olive", "ragweed")
+_POLLEN_FIELDS = tuple(f"{s}_pollen" for s in POLLEN_SPECIES)
+#: Lower edge of each pollen band, grains per cubic metre; below 1 is "None".
+POLLEN_BANDS: tuple[tuple[float, str], ...] = (
+    (1, "Low"),
+    (10, "Moderate"),
+    (50, "High"),
+    (200, "Very high"),
+)
+POLLEN_NONE = "None"
+POLLEN_COVERAGE = (
+    "Pollen: CAMS European forecast (Europe only), via Open-Meteo; outside Europe it is no data"
+)
+
 # rounded box -> (monotonic time, answer)
 _cache: dict[tuple[float, float, float, float], tuple[float, dict[str, Any]]] = {}
 
@@ -73,6 +95,17 @@ def aqi_band(us_aqi: float | None) -> str:
         if us_aqi <= top:
             return name
     return HAZARDOUS
+
+
+def pollen_band(grains: float | None) -> str:
+    """The band name for a pollen count (grains per cubic metre); "No data" when missing."""
+    if grains is None or not math.isfinite(grains) or grains < 0:
+        return NO_DATA
+    name = POLLEN_NONE
+    for low, band in POLLEN_BANDS:
+        if grains >= low:
+            name = band
+    return name
 
 
 # ---------------------------------------------------------------- grid
@@ -146,7 +179,9 @@ def parse_air_quality(
 ) -> list[dict[str, Any]]:
     """One row per location.
 
-    Each row is ``{"lat", "lon", "us_aqi", "pm2_5", "pm10", "ozone", "time", "band"}``.
+    Each row is ``{"lat", "lon", "us_aqi", "pm2_5", "pm10", "ozone", "time", "band",
+    "pollen"}``; ``pollen`` maps each species in ``POLLEN_SPECIES`` to grains per
+    cubic metre, None where CAMS has no value (everywhere outside Europe).
 
     ``data`` is Open-Meteo's answer: a list for several coordinates, one object
     for a single one. With ``points`` (the coordinates asked for, in order) each
@@ -172,6 +207,8 @@ def parse_air_quality(
             if not (math.isfinite(lat) and math.isfinite(lon)):
                 continue
         values = {k: _number(current.get(k)) for k in _FIELDS}
+        pollen = {s: _number(current.get(f)) for s, f in zip(POLLEN_SPECIES, _POLLEN_FIELDS,
+                                                               strict=True)}
         aqi = values["us_aqi"]
         rows.append({
             "lat": round(lat, 4),
@@ -182,6 +219,7 @@ def parse_air_quality(
             "ozone": values["ozone"],
             "time": _time(item, current),
             "band": aqi_band(aqi),
+            "pollen": pollen,
         })
     return rows
 
@@ -193,7 +231,7 @@ def request_params(points: Sequence[tuple[float, float]]) -> dict[str, str]:
     return {
         "latitude": ",".join(f"{lat:.4f}" for lat, _ in points),
         "longitude": ",".join(f"{lon:.4f}" for _, lon in points),
-        "current": ",".join(_FIELDS),
+        "current": ",".join(_FIELDS + _POLLEN_FIELDS),
         "timezone": "GMT",
     }
 
@@ -234,6 +272,8 @@ async def lookup(south: float, west: float, north: float, east: float) -> dict[s
         "rows": GRID_ROWS,
         "cell_deg": [round((n - s) / GRID_ROWS, 5), round(lon_span(w, e) / GRID_COLS, 5)],
         "attribution": ATTRIBUTION,
+        "pollen_species": list(POLLEN_SPECIES),
+        "pollen_note": POLLEN_COVERAGE,
     }
     data, error = await fetch_open_meteo(request_params(points))
     if error is not None:

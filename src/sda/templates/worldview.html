@@ -670,6 +670,10 @@
 
   <!-- Look up from any point on Earth (static/js/skyview.js) -->
   <div id="ext-skyview"></div>
+  <div id="ext-skyevents"></div>
+
+  <!-- Seeing, transparency, cloud layers, light pollution and a dark-sky finder (static/js/observing.js) -->
+  <div id="ext-observing"></div>
 
   <!-- Camera -->
   <div class="panel">
@@ -915,6 +919,12 @@
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
   <div id="ext-directions"></div>
+  <!-- Viewshed from any point, terrain and 3D tiles (static/js/viewshed.js) -->
+  <div id="ext-viewshed"></div>
+  <!-- Sunlight and shadows with a sun-at slider (static/js/sunshadow.js) -->
+  <div id="ext-sunshadow"></div>
+  <!-- My location: browser position and NMEA GPS, never sent to the server (static/js/mylocation.js) -->
+  <div id="ext-mylocation"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -928,6 +938,8 @@
   <div id="ext-weather"></div>
   <!-- 16-day Open-Meteo temperature and rain forecast grid with a day slider (static/js/forecast.js) -->
   <div id="ext-forecast"></div>
+  <!-- Point forecast: models side by side, ensemble band, Skew-T, METAR, route weather (static/js/pointforecast.js) -->
+  <div id="ext-pointforecast"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
   <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
@@ -1006,12 +1018,16 @@
   <div id="ext-aircraftcard"></div>
   <!-- Playback: any archived minute for aircraft and ships at 1x to 600x, GPS interference hours, Track (last 24 h) on cards (playback.js) -->
   <div id="ext-playback"></div>
+  <!-- Airport board: estimated arrivals and departures, runway in use, movements per hour, METAR and TAF (airportboard.js) -->
+  <div id="ext-airportboard"></div>
   <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
   <div id="ext-infra"></div>
   <!-- Orbit visuals: colour by type, owner, orbit class, age, size, decade or sunlight; watchlist; visible tonight; planes, debris clouds, history, shadow, footprints (orbitviz.js) -->
   <div id="ext-orbitviz"></div>
   <!-- Pass alerts: a notification before a watched satellite rises, next passes of the watchlist (passnotify.js) -->
   <div id="ext-passnotify"></div>
+  <!-- Watch lists, areas and alerts: aircraft, ships, weather and events, browser notifications (watch.js) -->
+  <div id="ext-watch"></div>
   <!-- View mode: floating 3D / 2D / Columbus switch, remembered (viewmode.js) -->
   <div id="ext-viewmode"></div>
   <!-- Camera favourites and the camera wall (camwall.js) -->
@@ -1293,6 +1309,7 @@
 <script src="static/js/conjlive.js"></script>
 <script src="static/js/cameras.js"></script>
 <script src="static/js/skyview.js"></script>
+<script src="static/js/skyevents.js"></script>
 <script src="static/js/aurora.js"></script>
 <script src="static/js/nasaimagery.js"></script>
 <script src="static/js/imagehistory.js"></script>
@@ -1301,6 +1318,7 @@
 <script src="static/js/spaceweather.js"></script>
 <script src="static/js/weather.js"></script>
 <script src="static/js/forecast.js"></script>
+<script src="static/js/pointforecast.js"></script>
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
@@ -1311,9 +1329,11 @@
 <script src="static/js/aviation.js"></script>
 <script src="static/js/aircraftcard.js"></script>
 <script src="static/js/playback.js"></script>
+<script src="static/js/airportboard.js"></script>
 <script src="static/js/infra.js"></script>
 <script src="static/js/orbitviz.js"></script>
 <script src="static/js/passnotify.js"></script>
+<script src="static/js/watch.js"></script>
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/camwall.js"></script>
 <script src="static/js/omnisearch.js"></script>
@@ -1342,9 +1362,13 @@
 <script src="static/js/datalayers.js"></script>
 <script src="static/js/backcountry.js"></script>
 <script src="static/js/relmotion.js"></script>
+<script src="static/js/viewshed.js"></script>
 <script src="static/js/camview.js"></script>
 <script src="static/js/importer.js"></script>
 <script src="static/js/avwx.js"></script>
+<script src="static/js/observing.js"></script>
+<script src="static/js/sunshadow.js"></script>
+<script src="static/js/mylocation.js"></script>
 
 <script>
 // ============================================================
@@ -1705,6 +1729,7 @@ var EXTENSIONS = [
   { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },
   { global: 'SDAWeather', mount: 'ext-weather' },
   { global: 'SDAForecast', mount: 'ext-forecast' },
+  { global: 'SDAPointForecast', mount: 'ext-pointforecast' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
@@ -1715,6 +1740,7 @@ var EXTENSIONS = [
   { global: 'SDAInfra', mount: 'ext-infra' },
   { global: 'SDAOrbitViz', mount: 'ext-orbitviz' },
   { global: 'SDAPassNotify', mount: 'ext-passnotify' },
+  { global: 'SDAWatch', mount: 'ext-watch' },
   { global: 'SDAViewMode', mount: 'ext-viewmode' },
   { global: 'SDACamWall', mount: 'ext-camwall' },
   { global: 'SDAOmniSearch', mount: 'ext-omnisearch' },
@@ -1742,6 +1768,9 @@ var EXTENSIONS = [
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
   { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAViewshed', mount: 'ext-viewshed' },
+  { global: 'SDASunShadow', mount: 'ext-sunshadow' },
+  { global: 'SDAMyLocation', mount: 'ext-mylocation' },
   { global: 'SDALandClassify', mount: 'ext-landclassify' },
   { global: 'SDAImporter', mount: 'ext-importer' },
   { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
@@ -1750,6 +1779,9 @@ var EXTENSIONS = [
   { global: 'SDAAvWx', mount: 'ext-avwx' },
   { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' },
   { global: 'SDAPlayback', mount: 'ext-playback' }
+  { global: 'SDAObserving', mount: 'ext-observing' },
+  { global: 'SDASkyEvents', mount: 'ext-skyevents' },
+  { global: 'SDAAirportBoard', mount: 'ext-airportboard' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -1780,6 +1812,7 @@ function initExtensions() {
           return Object.keys(layerState).filter(function(k) { return layerState[k]; });
         },
         simNow: simNow,
+        setSimTime: function(dt) { timeState.live = false; setClockDate(dt); timeState.windowStart = new Date(dt.getTime() - 12 * 3600000); updateTimeDisplay(); },
         refreshSatVisibility: refreshSatVisibility,
         getConjunction: function() { return openConjunction; },
         getConjunctions: function() { return conjEvents.slice(); },
@@ -5487,27 +5520,65 @@ async function checkConfig() {
   } catch (e) { /* no config endpoint */ }
 }
 
-// ===== PWA (static demo only) =====
-// The live FastAPI app must always serve fresh data, so nothing is cached
-// there. In the baked demo the shell and the bundled JSON never change between
-// deploys, which is exactly what a precache is for. PWA design follows satvis
+// ===== PWA (live app and static demo) =====
+// Both install as a PWA. sw.js decides what may be cached: the pages and the
+// static tree only, never /api/, /ws/ or /mcp, so live data stays fresh and no
+// response that could carry a key is stored. PWA design follows satvis
 // (https://github.com/Flowm/satvis, MIT license).
-function registerDemoServiceWorker() {
-  if (!IS_STATIC) return;
+
+// The demo's manifest starts at the demo root; the live one (GET
+// /manifest.webmanifest) starts at /worldview, since / is the dashboard.
+function linkManifest() {
+  if (document.querySelector('link[rel="manifest"]')) return;
   var link = document.createElement('link');
   link.rel = 'manifest';
-  link.href = 'static/manifest.webmanifest';
+  link.href = IS_STATIC ? 'static/manifest.webmanifest' : '/manifest.webmanifest';
   document.head.appendChild(link);
-  var meta = document.createElement('meta');
-  meta.name = 'theme-color';
-  meta.content = '#ffb000';
-  document.head.appendChild(meta);
+}
+
+// A click on a pass alert shown through the worker arrives here when this tab
+// was already open (sw.js focuses it and posts the alert's data). A satellite
+// id selects it, waiting for the catalog if it is still loading; a URL on this
+// page restores its share view; a URL elsewhere on this site opens in the tab.
+function onServiceWorkerMessage(event) {
+  var msg = event && event.data;
+  if (!msg || msg.type !== 'sda-notification-click') return;
+  try { window.focus(); } catch (e) { /* already focused by the worker */ }
+  var d = msg.data || {};
+  var id = parseInt(d.norad_id, 10);
+  if (isFinite(id) && id > 0) {
+    if (satEngine.byNoradId && satEngine.byNoradId[id]) {
+      selectSatellite(id);
+      addIntelItem('Pass alert opened: NORAD ' + id);
+    } else if (satEngine.sats && satEngine.sats.length) {
+      addIntelItem('Pass alert for NORAD ' + id + ': not in the loaded catalog group');
+    } else {
+      pendingShare = { sel: String(id) };
+    }
+    return;
+  }
+  if (typeof msg.url !== 'string' || !msg.url) return;
+  var u;
+  try { u = new URL(msg.url, location.href); } catch (e) { return; }
+  if (u.origin !== location.origin) return;
+  if (u.pathname !== location.pathname) { location.assign(u.href); return; }
+  if (u.hash) {
+    try { history.replaceState(null, '', u.hash); } catch (e) { location.hash = u.hash; }
+    applyShareState();
+  }
+}
+
+function registerServiceWorker() {
+  linkManifest();
   if (!('serviceWorker' in navigator)) return;
-  // sw.js is copied to the demo root by scripts/build_static_demo.py, so its
-  // default scope already covers the whole demo with no extra header needed.
+  var firstInstall = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage);
+  // Relative on purpose: live, /worldview resolves it to /sw.js (GET /sw.js,
+  // scope /); in the demo it is the copy build_static_demo.py puts next to
+  // index.html, so its default scope covers the whole demo.
   navigator.serviceWorker.register('sw.js').then(function() {
-    addIntelItem('Offline demo cache installed');
-  }, function() { /* file:// or an unsupported browser: the page still works */ });
+    if (firstInstall) addIntelItem(IS_STATIC ? 'Offline demo cache installed' : 'App ready to install and to start offline');
+  }, function() { /* file://, plain http off localhost, or an unsupported browser: the page still works */ });
 }
 
 // ===== MAIN INIT =====
@@ -5547,7 +5618,7 @@ async function init() {
     applyShareState();
     initExtensions();
     if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
-    registerDemoServiceWorker();
+    registerServiceWorker();
 
     // Orbits and earthquakes load on-demand when user enables the layer
     // This matches how LeoLabs/keeptrack handle it: globe plus dots first, detail on interaction
