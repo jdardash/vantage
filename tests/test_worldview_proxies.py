@@ -1121,6 +1121,11 @@ STATE_ROW = ["3c6444", "DLH4AB ", "Germany", 0, 0, 8.55, 50.03, 10500.0, False, 
              0, None, 10600.0, "1000", False, 0]
 
 
+def flight_dicts(body):
+    """The packed /api/flights rows as one dict per aircraft."""
+    return [dict(zip(body["fields"], row, strict=True)) for row in body["rows"]]
+
+
 @pytest.fixture
 def flights_reset(monkeypatch):
     monkeypatch.delenv("OPENSKY_CLIENT_ID", raising=False)
@@ -1140,7 +1145,7 @@ def test_flights_maps_states_and_holds_them_for_ten_seconds(monkeypatch, flights
     patch_get(monkeypatch, handler)
     first = client.get("/api/flights").json()
     assert first["count"] == 1 and first["authenticated"] is False
-    f = first["flights"][0]
+    f = flight_dicts(first)[0]
     assert (f["icao24"], f["callsign"], f["lat"], f["lon"], f["alt_m"]) == (
         "3c6444", "DLH4AB", 50.03, 8.55, 10500.0)
     assert client.get("/api/flights").json() == first
@@ -1154,7 +1159,7 @@ def test_flights_falls_back_to_the_last_good_answer(monkeypatch, flights_reset):
     wv._FLIGHTS_CACHE = (when - wv.FLIGHTS_TTL_S - 1, payload)  # past the window
     patch_get(monkeypatch, _raise)
     stale = client.get("/api/flights").json()
-    assert stale["stale"] is True and stale["flights"] == good["flights"]
+    assert stale["stale"] is True and stale["rows"] == good["rows"]
     wv._FLIGHTS_CACHE = (when - wv.FLIGHTS_STALE_MAX_S - 1, payload)  # too old to stand in
     assert client.get("/api/flights").json()["error"] == "OpenSky request failed"
 
@@ -1162,8 +1167,8 @@ def test_flights_falls_back_to_the_last_good_answer(monkeypatch, flights_reset):
 def test_flights_upstream_refusal_without_a_copy(monkeypatch, flights_reset):
     patch_get(monkeypatch, lambda url: FakeResponse(503, None))
     body = client.get("/api/flights").json()
-    assert body == {"flights": [], "count": 0, "authenticated": False,
-                    "error": "OpenSky unavailable"}
+    assert body == {"time": None, "fields": list(wv.FLIGHT_FIELDS), "rows": [], "count": 0,
+                    "stale": False, "authenticated": False, "error": "OpenSky unavailable"}
     assert wv._FLIGHTS_CACHE is None  # a refusal is never cached
 
 
@@ -1177,4 +1182,4 @@ def test_flights_slow_upstream_is_cut_off_at_the_deadline(monkeypatch, flights_r
     started = time.monotonic()
     body = client.get("/api/flights").json()
     assert time.monotonic() - started < 2
-    assert body["error"] == "OpenSky request failed" and body["flights"] == []
+    assert body["error"] == "OpenSky request failed" and body["rows"] == []

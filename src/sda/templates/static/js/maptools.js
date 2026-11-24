@@ -1553,6 +1553,34 @@
 
   // ---------------------------------------------------------------- GPX
 
+  // One track as GPX 1.1 for a GPS unit or another app: points [lon, lat] or
+  // [lon, lat, height]; opts.elevations (metres, one per point) wins over a
+  // third value; opts.desc and opts.creator are optional. Points off the earth
+  // are dropped; fewer than two leaves null.
+  function trackToGPX(name, points, opts) {
+    var o = opts || {};
+    var hs = Array.isArray(o.elevations) ? o.elevations : null;
+    var pts = [];
+    (points || []).forEach(function (p, i) {
+      if (!p || !isNum(Number(p[0])) || !isNum(Number(p[1]))) return;
+      var lon = Number(p[0]);
+      var lat = Number(p[1]);
+      if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return;
+      var h = hs ? hs[i] : p[2];
+      var ele = isNum(h) ? '<ele>' + (Math.round(h * 10) / 10) + '</ele>' : '';
+      pts.push('      <trkpt lat="' + lat.toFixed(6) + '" lon="' + lon.toFixed(6) + '">' + ele + '</trkpt>');
+    });
+    if (pts.length < 2) return null;
+    var title = escapeXml(String(name || 'Track'));
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<gpx version="1.1" creator="' + escapeXml(String(o.creator || 'Vantage')) +
+      '" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      '  <metadata><name>' + title + '</name></metadata>\n' +
+      '  <trk>\n    <name>' + title + '</name>\n' +
+      (o.desc ? '    <desc>' + escapeXml(String(o.desc)) + '</desc>\n' : '') +
+      '    <trkseg>\n' + pts.join('\n') + '\n    </trkseg>\n  </trk>\n</gpx>\n';
+  }
+
   function gpxToDrawings(text) {
     var root = parseXml(text);
     var gpx = kid(root, 'gpx');
@@ -4439,6 +4467,7 @@
     drawingsToKML: drawingsToKML,
     kmlToDrawings: kmlToDrawings,
     gpxToDrawings: gpxToDrawings,
+    trackToGPX: trackToGPX,
     detectFormat: detectFormat,
     importDrawings: importDrawings,
     sanitizeDrawing: sanitizeDrawing,

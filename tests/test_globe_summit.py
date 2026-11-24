@@ -420,9 +420,9 @@ def test_clean_point_and_urls(ran):
     assert h["wrap"] == [-170, 170, 180, -180, 180]
     assert h["url"] == [
         "/api/summit/conditions?lat=45.83261&lon=6.8652&elev_m=4808&name=Mont%20Blanc&days=7",
-        "http://h/api/summit/conditions?lat=1&lon=2&days=7",
+        "http://h/api/summit/conditions?lat=1&lon=2&days=12",
         "/api/summit/conditions?lat=1&lon=2&name=A%26B%3DC&days=1",
-        "/api/summit/conditions?lat=1&lon=2&days=7",
+        "/api/summit/conditions?lat=1&lon=2&days=16",
     ]
     assert h["vurl"] == ["http://h/api/summit/verdicts", "/api/summit/verdicts"]
 
@@ -601,10 +601,10 @@ def test_panel_offers_the_view_centre_and_right_click(ran):
 
 def test_open_renders_the_strip_reasons_canvas_and_sources(ran):
     o = ran["open"]
-    assert o["loading"] == "Loading seven days of summit conditions..."
+    assert o["loading"] == "Loading 16 days of summit conditions..."
     assert o["gotData"] == "Mont Blanc"
     assert o["urls"][0] == ("/api/summit/conditions?lat=45.8326&lon=6.8652&elev_m=4808"
-                            "&name=Mont%20Blanc&days=7")
+                            "&prom_m=4695&name=Mont%20Blanc&days=16")
     d = o["first"]
     assert d["title"] == "Mont Blanc, 4,808 m, prominence 4,695 m"
     assert d["sub"] == "45.8326, 6.8652"
@@ -867,7 +867,7 @@ def test_right_click_opens_the_drawer_where_clicked(ran):
     r = ran["right_click"]
     assert r["reg"] == {"n": 1, "canvas": True, "types": ["RIGHT_CLICK"]}
     # (100, 50) on the fake globe is 45.5 N 7 E; the ellipsoid has no height to give
-    assert r["opened"]["url"] == "/api/summit/conditions?lat=45.5&lon=7&days=7"
+    assert r["opened"]["url"] == "/api/summit/conditions?lat=45.5&lon=7&days=16"
     assert r["opened"]["open"] is True and r["opened"]["rays"] == [[100, 50]]
     assert r["opened"]["heights"] == 0
     assert r["off"] == {"destroyed": True, "n": 1}
@@ -898,10 +898,10 @@ def test_view_centre_button_uses_the_middle_of_the_view_and_terrain_height(ran):
     v = ran["view_centre"]
     assert v["first"]["rays"] == [[400, 300]]
     assert v["first"]["heights"] == [{"lon": 10, "lat": 48}]
-    assert v["first"]["url"] == "/api/summit/conditions?lat=48&lon=10&elev_m=4790&days=7"
+    assert v["first"]["url"] == "/api/summit/conditions?lat=48&lon=10&elev_m=4790&days=16"
     assert v["off"] is None and v["offStatus"] == "That point is off the globe."
     # globe.pick missed but the ellipsoid caught it; no height came back, so none is sent
-    assert v["calls"] == [v["first"]["url"], "/api/summit/conditions?lat=48&lon=10&days=7"]
+    assert v["calls"] == [v["first"]["url"], "/api/summit/conditions?lat=48&lon=10&days=16"]
 
 
 # --- before init, guards, text rules ------------------------------------------------------
@@ -924,7 +924,7 @@ def test_open_and_verdicts_work_before_init(ran):
     b = ran["before_init"]
     assert b["name"] == "Mont Blanc"
     assert b["urls"] == [
-        "http://x/api/summit/conditions?lat=45.8326&lon=6.8652&elev_m=4808&days=7",
+        "http://x/api/summit/conditions?lat=45.8326&lon=6.8652&elev_m=4808&days=16",
         "http://x/api/summit/verdicts"]
     assert b["v"] == ["p0", "p1"]
     assert b["feed"] == ["Summit conditions: Mont Blanc 4,808 m: Fri MARG, Sat GO, Sun NO"]
@@ -972,3 +972,147 @@ def test_module_text_rules():
     assert all(ord(ch) < 127 for ch in text), "summit.js must stay ASCII"
     assert "global.SDASummit" in text or "window.SDASummit" in text
     assert "eval(" not in text and "new Function" not in text
+
+
+# --- B18: sixteen days, trend days, three elevations -------------------------------
+
+LONG = r"""
+  function makeLong(n) {
+    var c = makeConditions();
+    var hr = c.hourly;
+    for (var h = 72; h < n * 24; h++) {
+      Object.keys(hr).forEach(function (k) {
+        hr[k].push(k === 't' ? T0 + h * 3600 : hr[k][h % 72]); });
+    }
+    c.levels_m = [
+      { id: 'base', name: 'Base', elev_m: 113, elev_ft: 371, estimate: false,
+        basis: 'summit minus its prominence, 4,695 m' },
+      { id: 'mid', name: 'Mid', elev_m: 2460, elev_ft: 8071, estimate: false, basis: 'halfway' },
+      { id: 'summit', name: 'Summit', elev_m: 4808, elev_ft: 15774, estimate: false,
+        basis: 'the summit' }];
+    var days = [];
+    for (var i = 0; i < n; i++) {
+      var d = JSON.parse(JSON.stringify(c.days[i % 3]));
+      d.label = 'Day ' + (i + 1);
+      d.summit_hours = hours(i);
+      d.trend = i >= 7;
+      if (d.trend) {
+        d.verdict = null;
+        d.top_reason = 'trend: wind 30 mph, temp 5 F (models), no verdict';
+        d.reasons = [{ level: 'info', text: 'trend only, no verdict' }];
+        d.numbers = { wind_mph: 30, temp_f: 5, models_read: 2 };
+      }
+      d.elevations = {
+        levels: [{ temp_min_f: 40, temp_max_f: 52, wind_mph: 6 },
+                 { temp_min_f: 24, temp_max_f: 31, wind_mph: 14 },
+                 { temp_min_f: 2, temp_max_f: 9, wind_mph: 31 }],
+        freezing_level_ft: 9800, freezing_level_m: 2987,
+        cloud_base_ft: i === 1 ? null : 7900, cloud_base_m: i === 1 ? null : 2408,
+        clear: i === 1 };
+      days.push(d);
+    }
+    c.days = days;
+    return c;
+  }
+"""
+
+scenario("long", LONG + r"""
+  var S = window.SDASummit;
+  var c = makeLong(16);
+  var strip = S.stripDays(c);
+  var table = S.levelTable(c);
+  var est = makeLong(2);
+  est.levels_m[0].estimate = true;
+  est.levels_m[1].estimate = true;
+  var m = S.meteogramModel(c, 480, 300, 0);
+  var canvas = document.createElement('canvas');
+  S.drawMeteogram(canvas, m);
+  return {
+    consts: [S.DAYS, S.VERDICT_DAYS],
+    strip: strip.map(function (d) { return [d.verdict, d.trend, d.color]; }),
+    intel: S.intelLine(c),
+    table: table, est: S.levelTable(est),
+    none: [S.levelTable(CONDITIONS), S.levelTable(null),
+           S.levelTable({ levels_m: c.levels_m, days: [{}] })],
+    ticks: m.ticks.map(function (t) { return t.label; }),
+    trendFrom: m.trendFrom, firstTrend: m.shades[7],
+    shortFrom: S.meteogramModel(CONDITIONS, 480, 300, 0).trendFrom,
+    text: painted(canvas.ctx2d)
+  };
+""")
+
+scenario("longDrawer", LONG + r"""
+  route('/api/summit/conditions', makeLong(16));
+  var k = makeCtx();
+  window.SDASummit.init(k.ctx);
+  await window.SDASummit.open({ id: 'mb', name: 'Mont Blanc', lat: 45.8326, lon: 6.8652,
+                                elev_m: 4808, prom_m: 4695 });
+  var f = frame();
+  function tableRows() {
+    return byTag(byClass(f, 'sumt-levels')[0], 'TR').map(function (tr) {
+      return { cls: tr.className, cells: texts(tr.children) }; });
+  }
+  var rows = tableRows();
+  var buttons = byClass(f, 'sumt-day').map(function (b) { return b.className; });
+  // a trend day, picked from the table
+  byTag(byClass(f, 'sumt-levels')[0], 'TR')[10].fire('click');
+  var picked = drawer();
+  var after = tableRows();
+  return { rows: rows, buttons: buttons, picked: picked, after: after,
+           heading: texts(byClass(f, 'sumt-h')),
+           notes: byClass(byClass(f, 'sumt-levelview')[0], 'sumt-src')[0].textContent };
+""")
+
+
+def test_trend_days_have_no_verdict_in_the_strip(ran):
+    r = ran["long"]
+    assert r["consts"] == [16, 7]
+    assert [v for v, _, _ in r["strip"][:7]] == ["MARG", "GO", "NO", "MARG", "GO", "NO", "MARG"]
+    assert r["strip"][7:] == [["TREND", True, "#8fa3b8"]] * 9
+    # the feed line names the scored days only
+    assert r["intel"].endswith(": Day MARG, Day GO, Day NO, Day MARG, Day GO, Day NO, Day MARG")
+
+
+def test_level_table_lists_summit_mid_base_with_freezing_and_cloud(ran):
+    t = ran["long"]["table"]
+    assert t["head"] == ["Day", "Summit 4,808 m", "Mid 2,460 m", "Base 113 m", "Freezing",
+                         "Cloud base"]
+    assert len(t["rows"]) == 16
+    r0 = t["rows"][0]
+    assert r0["label"] == "Day 1" and r0["trend"] is False
+    # the summit and mid sit at or over the 2,408 m cloud base; the base is under it
+    assert r0["cells"] == ["2/9F 31mph cloud", "24/31F 14mph cloud", "40/52F 6mph",
+                           "2,987 m", "2,408 m"]
+    assert t["rows"][1]["cells"][-1] == "clear" and "cloud" not in t["rows"][1]["cells"][0]
+    assert t["rows"][7]["trend"] is True and t["rows"][6]["trend"] is False
+    assert t["notes"][0] == "Base: summit minus its prominence, 4,695 m."
+    assert t["notes"][-1] == "Days 8 on are a trend."
+    est = ran["long"]["est"]
+    assert est["head"][2:4] == ["Mid 2,460 m (est.)", "Base 113 m (est.)"]
+    assert any(n.startswith("est.: under the pressure levels read") for n in est["notes"])
+    assert ran["long"]["none"] == [None, None, None]
+
+
+def test_meteogram_marks_where_the_trend_starts(ran):
+    r = ran["long"]
+    assert r["ticks"][:3] == ["1", "2", "3"] and len(r["ticks"]) == 16
+    assert r["firstTrend"]["trend"] is True and r["firstTrend"]["verdict"] == "TREND"
+    assert r["trendFrom"] is not None and r["shortFrom"] is None
+    assert "trend, no verdict ->" in r["text"]
+
+
+def test_drawer_shows_the_level_table_and_trend_days(ran):
+    d = ran["longDrawer"]
+    assert len(d["rows"]) == 17  # header and 16 days
+    assert d["rows"][0]["cells"][1] == "Summit 4,808 m"
+    assert d["rows"][8]["cls"] == "trend" and d["rows"][7]["cls"] == ""
+    assert d["rows"][2]["cls"] == " sel"  # the first day whose summit hours are ahead
+    assert d["buttons"][7:] == ["sumt-day trend"] * 9
+    assert "Three elevations" in d["heading"]
+    assert d["picked"]["head"] == ("Day 10: Trend only, no verdict: forecast skill is low "
+                                   "past day 7.")
+    assert d["picked"]["reasons"] == ["trend only, no verdict"]
+    assert d["picked"]["nums"].startswith("wind 30 mph")
+    assert d["picked"]["strip"][9]["sel"] is True and d["picked"]["strip"][9]["color"] == "#8fa3b8"
+    assert d["after"][10]["cls"] == "trend sel"
+    assert d["notes"].startswith("Base: summit minus its prominence")

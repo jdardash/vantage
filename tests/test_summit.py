@@ -645,7 +645,8 @@ class Upstream:
         out = []
         for lat, lon in self.cells(q):
             w = self.wx(lat, lon)
-            times, name, off = self.clock(lon, int(q["past_days"]), int(q["past_days"]) + 8)
+            back = int(q["past_days"])
+            times, name, off = self.clock(lon, back, back + int(q["forecast_days"]))
             n = len(times)
             h: dict[str, Any] = {"time": times}
             units: dict[str, str] = {"time": "unixtime"}
@@ -658,7 +659,8 @@ class Upstream:
                     h[f"wind_speed_{lv}hPa_{m}"] = [wind] * n
                     t = w["temp13k"] - (z - 13000) * S.LAPSE_F_PER_FT
                     h[f"temperature_{lv}hPa_{m}"] = [round(t, 1)] * n
-                    h[f"cloud_cover_{lv}hPa_{m}"] = [w["cloud"]] * n
+                    cloud = w["cloud"].get(lv, 0.0) if isinstance(w["cloud"], dict) else w["cloud"]
+                    h[f"cloud_cover_{lv}hPa_{m}"] = [cloud] * n
                 h[f"precipitation_{m}"] = [w["precip"]] * n
                 h[f"snowfall_{m}"] = [w["snow"]] * n
                 h[f"cape_{m}"] = [w["cape"]] * n
@@ -1005,7 +1007,8 @@ def test_a_second_call_inside_the_ttl_reads_the_cache(up):
     S.verdicts(_grid(3))
     n = len(up.requests)
     again = cond(dict(lat=45.50, lon=6.80, elev_m=4000.0))
-    assert len(up.requests) == n  # the drawer and the verdicts share one pull
+    # the drawer and the verdicts share one pull; the drawer only adds the base's floor
+    assert [k for k, _ in up.requests[n:]] == ["om-elev"]
     assert src(again, "models")["state"] == "cached"
 
 
@@ -1061,9 +1064,9 @@ def test_a_missing_height_comes_from_the_elevation_model(up):
     up.weather[S.round_point(WHITNEY["lat"], WHITNEY["lon"])] = dict(dem=4355.0)
     res = cond(dict(WHITNEY, elev_m=None))
     assert res["elev_m"] == 4355 and res["elev_source"].startswith("Open-Meteo elevation")
-    assert up.count("om-elev") == 1
+    assert up.count("om-elev") == 2  # the summit, then the ring for the base's floor
     cond(dict(WHITNEY, elev_m=None))
-    assert up.count("om-elev") == 1
+    assert up.count("om-elev") == 2
 
 
 def test_requests_carry_a_generic_user_agent(up):
@@ -1096,7 +1099,8 @@ def test_get_conditions_route(client):
 
 
 @pytest.mark.parametrize("params", [dict(lat=91, lon=0), dict(lat=0, lon=181),
-                                    dict(lat=0, lon=0, days=8), dict(lat=0, lon=0, elev_m=9500),
+                                    dict(lat=0, lon=0, days=17), dict(lat=0, lon=0, elev_m=9500),
+                                    dict(lat=0, lon=0, prom_m=-5),
                                     dict(lon=0)])
 def test_get_conditions_rejects_bad_input(client, params):
     assert client.get("/api/summit/conditions", params=params).status_code == 422
@@ -1132,3 +1136,150 @@ def test_post_verdicts_caps_the_batch_at_50(client, monkeypatch):
     assert client.post("/api/summit/verdicts", json=[{"id": "x", "lat": 95, "lon": 0}]
                        ).status_code == 422
     assert client.post("/api/summit/verdicts", json=many[:50]).status_code == 200
+
+
+# --- B18: sixteen days at three elevations ------------------------------------------------
+
+
+def test_days_capped_16(up, client):
+    res = cond(MONT_BLANC, days=40)
+    assert len(res["days"]) == 16 and len(res["hourly"]["t"]) == 16 * 24
+    fc = [q for k, q in up.requests if k == "om-fc"]
+    assert len(fc) == 1 and fc[0]["forecast_days"] == "16"
+    # the ensemble and air quality are only read for the scored days, so they stay short
+    assert next(q for k, q in up.requests if k == "om-ens")["forecast_days"] == "8"
+    r = client.get("/api/summit/conditions", params=dict(lat=1, lon=2, elev_m=500, days=16))
+    assert r.status_code == 200 and len(r.json()["days"]) == 16
+    assert client.get("/api/summit/conditions",
+                      params=dict(lat=1, lon=2, days=17)).status_code == 422
+
+
+def test_seven_days_still_share_the_verdict_pull(up):
+    S.verdicts([MONT_BLANC])
+    n = up.count("om-fc")
+    cond(MONT_BLANC, days=7)
+    assert up.count("om-fc") == n
+    cond(MONT_BLANC, days=16)  # the long pull is its own request, asked once
+    cond(MONT_BLANC, days=16)
+    assert up.count("om-fc") == n + 1
+
+
+def test_no_verdict_after_day_7(up, client):
+    res = cond(MONT_BLANC, days=16)
+    days = res["days"]
+    assert [d["verdict"] for d in days[:7]] == ["GO"] * 7
+    assert all(d["trend"] is False for d in days[:7])
+    for d in days[7:]:
+        assert d["verdict"] is None and d["trend"] is True
+        assert d["top_reason"].startswith("trend: wind 3 mph") and "no verdict" in d["top_reason"]
+        assert texts(d) and texts(d)[0] == S.TREND_NOTE
+        assert all(r["level"] == "info" for r in d["reasons"])
+        assert d["numbers"]["wind_mph"] == pytest.approx(3) and d["read"] == {"models": True}
+        assert "ens_p" not in d["numbers"] and "aqi" not in d["numbers"]
+    assert res["verdict_days"] == 7
+    body = client.get("/api/summit/conditions", params=dict(
+        lat=MONT_BLANC["lat"], lon=MONT_BLANC["lon"], elev_m=4808, days=16)).json()
+    assert [d["verdict"] for d in body["days"][7:]] == [None] * 9
+    assert all(d["trend"] for d in body["days"][7:])
+
+
+def test_a_trend_day_no_model_reaches_says_so():
+    d = S._trend_day(DAY, {}, {"levels": []}, S.local_window(DAY, S.SUMMIT_HOURS, PST),
+                     datetime(2026, 11, 1, tzinfo=UTC), S.Point(36.5, -118.3, 4000.0), PST)
+    assert d["verdict"] is None and d["top_reason"] == "trend: no model reaches this day"
+    assert d["read"] == {"models": False}
+
+
+def test_levels_from_prominence():
+    lv = S.summit_levels(4808, 4695)
+    assert [x["id"] for x in lv] == ["base", "mid", "summit"]
+    assert [x["elev_m"] for x in lv] == [113, 2460, 4808]
+    assert lv[0]["basis"] == "summit minus its prominence, 4,695 m"
+    assert lv[2]["elev_ft"] == round(4808 * S.FT_PER_M)
+    # floored at the terrain under the start point
+    lv = S.summit_levels(4421, 3072, floor_m=2550)
+    assert [x["elev_m"] for x in lv] == [2550, 3486, 4421]
+    assert lv[0]["basis"].startswith("floored at the start point's terrain")
+    # a prominence below sea level floors at sea level without a start point
+    lv = S.summit_levels(4205, 4205 + 300)
+    assert lv[0]["elev_m"] == 0 and lv[0]["basis"] == "floored at sea level"
+    # no prominence: a fixed relief, said so
+    for prom in (None, 0, float("nan")):
+        lv = S.summit_levels(3000, prom)
+        assert lv[0]["elev_m"] == 2000 and lv[0]["basis"].startswith("prominence unknown")
+    # a start point above the summit cannot lift the base over it
+    assert S.summit_levels(1000, 200, floor_m=1500)[0]["elev_m"] == 1000
+
+
+def test_span_levels_reach_down_to_the_base():
+    assert S.span_levels(113, (600, 500, 400)) == (1000, 925, 850, 700, 600, 500, 400)
+    assert S.span_levels(3400, (600, 500, 400)) == (700, 600, 500, 400)
+    assert S.span_levels(4300, (600, 500, 400)) == (600, 500, 400)
+
+
+def test_three_elevations_in_the_answer(up):
+    up.weather[S.round_point(MONT_BLANC["lat"], MONT_BLANC["lon"])] = dict(
+        cloud={1000: 10.0, 925: 20.0, 850: 40.0, 700: 60.0, 600: 90.0, 500: 90.0, 400: 90.0})
+    res = S.conditions(MONT_BLANC["lat"], MONT_BLANC["lon"], 4808, "Mont Blanc", 16,
+                       prom_m=4695, floor_m=1035)
+    lv = res["levels_m"]
+    assert [x["elev_m"] for x in lv] == [1035, 2922, 4808]
+    assert not any(x["estimate"] for x in lv)
+    fc = next(q for k, q in up.requests if k == "om-fc")
+    assert "wind_speed_850hPa" in fc["hourly"] and "wind_speed_1000hPa" not in fc["hourly"]
+    for d in res["days"]:
+        e = d["elevations"]
+        temps = [x["temp_max_f"] for x in e["levels"]]
+        assert temps[0] > temps[1] > temps[2]  # colder upward, along the fake's lapse
+        assert all(x["wind_mph"] == pytest.approx(3) for x in e["levels"])
+        # 32 F where temp13k=30 F: about 560 ft under 13,000 ft (the fake rounds to 0.1 F)
+        assert e["freezing_level_ft"] == pytest.approx(13000 - 2 / S.LAPSE_F_PER_FT, abs=30)
+        assert e["freezing_level_m"] == pytest.approx(e["freezing_level_ft"] * 0.3048, abs=1)
+        # 50 % between 850 (40 %) and 700 (60 %): halfway up in height
+        mid_ft = (S.STD_HEIGHT_M[850] + S.STD_HEIGHT_M[700]) / 2 * S.FT_PER_M
+        assert e["cloud_base_ft"] == pytest.approx(mid_ft, abs=2) and e["clear"] is False
+        assert e["models_read"] == 4 or d["trend"]
+
+
+def test_a_clear_sky_has_no_cloud_base_and_a_short_pull_marks_the_base_an_estimate(up):
+    res = cond(MONT_BLANC, days=7)  # the shared 600/500/400 pull: the base is under it
+    lv = res["levels_m"]
+    assert [x["elev_m"] for x in lv] == [3808, 4308, 4808]  # no prominence given
+    assert [x["estimate"] for x in lv] == [True, False, False]
+    e = res["days"][1]["elevations"]
+    assert e["cloud_base_ft"] is None and e["clear"] is True
+    assert e["levels"][0]["temp_max_f"] > e["levels"][2]["temp_max_f"]
+
+
+def test_cloud_base_between_levels():
+    assert S.cloud_base_ft([(5000, 30.0), (10000, 70.0)]) == pytest.approx(7500)
+    assert S.cloud_base_ft([(10000, 70.0), (5000, 80.0)]) == 5000
+    assert S.cloud_base_ft([(5000, 10.0), (10000, 20.0)]) is None
+    assert S.cloud_base_ft([(None, 90.0), (5000, None)]) is None
+
+
+def test_base_floors_at_the_lowest_ground_nearby(up):
+    ring = S.floor_ring(WHITNEY["lat"], WHITNEY["lon"])
+    assert len(ring) == 24 and all(abs(a - WHITNEY["lat"]) < 0.14 for a, _ in ring)
+    up.default["dem"] = 2600.0  # the slopes round the summit
+    up.weather[S.round_point(*ring[13])] = dict(dem=1150.0)  # Owens Valley, 10 km out
+    res = cond(dict(WHITNEY, elev_m=4421), days=16)
+    base = res["levels_m"][0]
+    assert base["elev_m"] == 3421  # no prominence: 1,000 m under, above the valley floor
+    res = S.conditions(WHITNEY["lat"], WHITNEY["lon"], 4421, "Whitney", 16, prom_m=3072)
+    base = res["levels_m"][0]
+    assert base["elev_m"] == 1349 and base["basis"] == "summit minus its prominence, 3,072 m"
+    res = S.conditions(WHITNEY["lat"], WHITNEY["lon"], 4421, "Whitney", 16, prom_m=4000)
+    base = res["levels_m"][0]
+    assert base["elev_m"] == 1150
+    assert base["basis"] == f"floored at {S.FLOOR_NOTE}, 1,150 m"
+    assert up.count("om-elev") == 1  # the ring is cached per cell
+
+
+def test_a_failed_floor_lookup_falls_back_to_sea_level(up):
+    up.fail.add("om-elev")
+    res = S.conditions(MONT_BLANC["lat"], MONT_BLANC["lon"], 4808, "Mont Blanc", 16,
+                       prom_m=4900)
+    assert res["levels_m"][0]["elev_m"] == 0
+    assert res["levels_m"][0]["basis"] == "floored at sea level"
+    assert res["days"][0]["verdict"] == "GO"

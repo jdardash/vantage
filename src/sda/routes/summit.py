@@ -2,8 +2,12 @@
 
 Endpoints:
 
-* GET  /api/summit/conditions   one point, seven days: per day the verdict (GO, MARG, NO
-  or ?), the reasons and the numbers behind it, which sources were read; the hourly
+* GET  /api/summit/conditions   one point, up to 16 days: for days 1 to 7 the verdict (GO,
+  MARG, NO or ?), the reasons and the numbers behind it, which sources were read; days 8
+  to 16 a trend with no verdict (verdict null, trend true); per day the base, mid and
+  summit temperature and wind with the freezing level and cloud base (base is the summit
+  minus prom_m, floored at floor_m, the terrain under the start point, or without one at
+  the lowest ground within 15 km); the hourly
   meteogram series; every source with its fetch time, age and state
 * POST /api/summit/verdicts      up to 50 points, one verdict each for today's summit hours
   (10:00 to 14:00 local), or tomorrow's once today's have passed, from one batched fetch
@@ -62,7 +66,8 @@ class SummitDay(BaseModel):
 
     date: str
     label: str
-    verdict: str
+    verdict: str | None = Field(description="GO, MARG, NO or ?; null on a trend day")
+    trend: bool = False
     top_reason: str
     reasons: list[dict[str, str]]
     numbers: dict[str, Any]
@@ -86,6 +91,7 @@ class SummitConditions(BaseModel):
     in_us: bool | None
     aqi_scale: str
     levels_hpa: list[int]
+    levels_m: list[dict[str, Any]]
     days: list[SummitDay]
     sources: list[dict[str, Any]]
     hourly: dict[str, list[Any]]
@@ -97,11 +103,13 @@ def summit_conditions(
     lon: Annotated[float, Query(ge=-180.0, le=180.0)],
     elev_m: Annotated[float | None, Query(ge=-500.0, le=9000.0)] = None,
     name: Annotated[str, Query(max_length=120)] = "",
-    days: Annotated[int, Query(ge=1, le=7)] = 7,
+    days: Annotated[int, Query(ge=1, le=summit.MAX_DAYS)] = 7,
+    prom_m: Annotated[float | None, Query(ge=0.0, le=9000.0)] = None,
+    floor_m: Annotated[float | None, Query(ge=-500.0, le=9000.0)] = None,
 ) -> dict[str, Any]:
-    """Seven days of summit-hours verdicts for one point, with the meteogram series."""
+    """Up to 16 days for one point: seven scored, the rest a trend, at three elevations."""
     try:
-        return summit.conditions(lat, lon, elev_m, name, days)
+        return summit.conditions(lat, lon, elev_m, name, days, prom_m, floor_m)
     except summit.UpstreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
