@@ -20,6 +20,7 @@ from typing import Any, NamedTuple, TypedDict
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -37,13 +38,12 @@ from sda.ratelimit import (
 from sda.routes.agent import router as agent_router
 from sda.routes.aircraftdb import router as aircraftdb_router
 from sda.routes.airportboard import router as airportboard_router
-from sda.routes.marine import router as marine_router
-from sda.routes.exporter import router as exporter_router
 from sda.routes.analysis import router as analysis_router
 from sda.routes.areasearch import router as areasearch_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
 from sda.routes.avwx import router as avwx_router
+from sda.routes.backcountry import router as backcountry_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
 from sda.routes.cadastre import router as cadastre_router
@@ -55,17 +55,17 @@ from sda.routes.czml import router as czml_router
 from sda.routes.digest import router as digest_router
 from sda.routes.directions import router as directions_router
 from sda.routes.eonet import router as eonet_router
+from sda.routes.exporter import router as exporter_router
 from sda.routes.forecast import router as forecast_router
 from sda.routes.history import router as history_router
 from sda.routes.importer import router as importer_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
-from sda.routes.landclassify import router as landclassify_router
-from sda.routes.backcountry import router as backcountry_router
-from sda.routes.transits import router as transits_router
-from sda.routes.mapsoverlays import router as mapsoverlays_router
 from sda.routes.knowledge import router as knowledge_router
+from sda.routes.landclassify import router as landclassify_router
 from sda.routes.lidar_roof import router as lidar_roof_router
+from sda.routes.mapsoverlays import router as mapsoverlays_router
+from sda.routes.marine import router as marine_router
 from sda.routes.maritime import router as maritime_router
 from sda.routes.observing import router as observing_router
 from sda.routes.ops import router as ops_router
@@ -91,6 +91,7 @@ from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.tracks import router as tracks_router
 from sda.routes.trafficcounts import router as trafficcounts_router
+from sda.routes.transits import router as transits_router
 from sda.routes.vessels import router as vessels_router
 from sda.routes.watch import router as watch_router
 from sda.routes.wayback import router as wayback_router
@@ -1056,6 +1057,32 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+# Gzip for answers of 1 kB and more: the layer endpoints send large JSON (a 2x2 degree
+# backcountry box is about 4 MB raw). Streams are left alone, because gzip holds bytes
+# back until its buffer fills: the area-search NDJSON stream and the camera proxies,
+# whose video and images are compressed already. Added last, so it is outermost.
+NO_GZIP_PREFIXES = ("/api/assistant/area-search", "/api/cameras/")
+
+
+class SelectiveGZipMiddleware:
+    """GZipMiddleware for every HTTP path except those in ``NO_GZIP_PREFIXES``."""
+
+    def __init__(self, app: Any, minimum_size: int = 1000) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=6)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") == "http" and not str(scope.get("path", "")).startswith(
+            NO_GZIP_PREFIXES
+        ):
+            await self.gzip(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(SelectiveGZipMiddleware)
 
 
 @app.middleware("http")
