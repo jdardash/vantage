@@ -109,6 +109,11 @@ MAX_WORKERS = 8
 # Two windows that both follow one approach across their shared edge report the
 # same polished TCA; this much slack absorbs rounding between the two polishes.
 SAME_APPROACH_SECONDS = 2.0
+# Two reports that straddle a window edge with different TCAs are one approach only
+# when SGP4 keeps the pair within the threshold at every sample this far apart from
+# the earlier TCA through the later one: the pipeline's own definition of a stretch
+# (find_conjunctions splits approaches on its 1 s refinement grid).
+STRETCH_STEP_SECONDS = 1.0
 
 
 def live_screen_workers() -> int:
@@ -252,8 +257,8 @@ def time_windows(
     return [(start + timedelta(hours=k * width), width) for k in range(count)]
 
 
-# Whether a pair (two NORAD ids) is within the threshold at an instant.
-PairWithin = Callable[[int, int, datetime], bool]
+# Whether a pair (two NORAD ids) stays within the threshold from one instant to another.
+PairWithin = Callable[[int, int, datetime, datetime], bool]
 
 
 def merge_window_events(
@@ -268,11 +273,15 @@ def merge_window_events(
     and follows a stretch open at a window edge past the edge to its closest point.
     A stretch that crosses a shared edge is therefore reported by both windows: as
     the last event of the pair in the earlier window and the first in the later one.
-    Those two are merged, keeping the smaller miss, when ``within`` says the pair is
-    within the threshold at the shared edge (the stretch does cross it), when their
-    TCAs are within ``SAME_APPROACH_SECONDS`` (one approach polished twice), or when
-    both are a docked pair (0 km throughout). Nothing else is merged, so every
-    approach the windows report as separate stays separate.
+    Those two are merged, keeping the smaller miss, when their TCAs are within
+    ``SAME_APPROACH_SECONDS`` (one approach polished twice), when both are a docked
+    pair (0 km throughout), or when ``within(a, b, t0, t1)`` says the pair stays within
+    the threshold over the whole span from the earlier report through the shared edge
+    to the later one (``t0`` the earlier of the first TCA and the edge, ``t1`` the
+    later of the second TCA and the edge). Being within at the edge alone is not
+    enough: a separate approach of the same pair minutes later, after an excursion
+    above the threshold, is a second approach and stays one. Nothing else is merged,
+    so every approach the windows report as separate stays separate.
     """
     by_pair: dict[tuple[int, int], dict[int, list[tuple[datetime, dict]]]] = {}
     for index, events in enumerate(windows):
@@ -295,7 +304,9 @@ def merge_window_events(
                     abs((tca - prev_tca).total_seconds()) <= SAME_APPROACH_SECONDS
                     or event.get("co_orbiting") == "docked" == prev.get("co_orbiting")
                     or (within is not None and index - 1 < len(edges)
-                        and within(pair[0], pair[1], edges[index - 1]))
+                        and within(pair[0], pair[1],
+                                   min(prev_tca, tca, edges[index - 1]),
+                                   max(prev_tca, tca, edges[index - 1])))
                 )
                 if same:
                     if float(event["miss_distance_km"]) < float(prev["miss_distance_km"]):
@@ -309,36 +320,49 @@ def merge_window_events(
     return merged
 
 
-def pair_within_fn(store: Any, km: float) -> PairWithin:
-    """``within`` for merge_window_events: the pair's SGP4 separation at an instant.
+def pair_within_fn(
+    store: Any, km: float, step_seconds: float = STRETCH_STEP_SECONDS
+) -> PairWithin:
+    """``within`` for merge_window_events: whether the pair's SGP4 separation stays
+    at or under ``km`` at every ``step_seconds`` sample from ``t0`` through ``t1``
+    (both ends included).
 
     ``store`` is anything with ``get(norad_id)`` returning a TLERecord or None.
 
-    False when either object is missing or SGP4 fails there, so a doubtful edge never
-    merges two reports into one.
+    False when either object is missing or SGP4 fails at any sample, so a doubtful
+    span never merges two reports into one.
     """
+    import numpy as np
+
     from sda.propagator import build_satrec, datetime_to_jd
 
     satrecs: dict[int, Any] = {}
 
-    def position(norad_id: int, jd: float, fr: float) -> tuple[float, float, float] | None:
+    def positions(norad_id: int, jd: np.ndarray, fr: np.ndarray) -> np.ndarray | None:
         satrec = satrecs.get(norad_id)
         if satrec is None:
             record = store.get(norad_id)
             if record is None:
                 return None
             satrec = satrecs[norad_id] = build_satrec(record)
-        error, pos, _vel = satrec.sgp4(jd, fr)
-        if error != 0 or not all(math.isfinite(v) for v in pos):
+        errors, pos, _vel = satrec.sgp4_array(jd, fr)
+        if np.any(errors != 0) or not np.all(np.isfinite(pos)):
             return None
-        return float(pos[0]), float(pos[1]), float(pos[2])
+        return np.asarray(pos, dtype=float)
 
-    def within(a: int, b: int, when: datetime) -> bool:
-        jd, fr = datetime_to_jd(when)
-        pa, pb = position(a, jd, fr), position(b, jd, fr)
+    def within(a: int, b: int, t0: datetime, t1: datetime) -> bool:
+        if t1 < t0:
+            t0, t1 = t1, t0
+        span = (t1 - t0).total_seconds()
+        offsets = np.arange(0.0, span, step_seconds)
+        offsets = np.append(offsets, span)
+        jd0, fr0 = datetime_to_jd(t0)
+        jd = np.full(offsets.shape, jd0)
+        fr = fr0 + offsets / 86400.0
+        pa, pb = positions(a, jd, fr), positions(b, jd, fr)
         if pa is None or pb is None:
             return False
-        return math.dist(pa, pb) <= km
+        return bool(np.all(np.linalg.norm(pa - pb, axis=1) <= km))
 
     return within
 

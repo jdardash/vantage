@@ -19,6 +19,7 @@ from sda.livescreen import (
     catalog_text,
     live_screen_workers,
     merge_window_events,
+    pair_within_fn,
     screen_in_windows,
     time_windows,
 )
@@ -145,16 +146,79 @@ def test_merge_joins_a_stretch_across_the_edge_only_when_it_crosses_it():
     ]
     asked = []
 
-    def crosses(a, b, when):
-        asked.append((a, b, when))
+    def stays(a, b, t0, t1):
+        asked.append((a, b, t0, t1))
         return True
 
-    merged = merge_window_events(windows, [edge], crosses)
-    assert asked == [(3, 4, edge)]
+    merged = merge_window_events(windows, [edge], stays)
+    # The whole span from the earlier report through the edge to the later one.
+    assert asked == [(3, 4, T0 + timedelta(minutes=20), T0 + timedelta(minutes=50))]
     assert sorted(e["miss_distance_km"] for e in merged) == [0.3, 9.0]
-    # Above the threshold at the edge: two stretches, both kept.
-    apart = merge_window_events(windows, [edge], lambda a, b, when: False)
+    # Above the threshold somewhere in that span: two stretches, both kept.
+    apart = merge_window_events(windows, [edge], lambda a, b, t0, t1: False)
     assert sorted(e["miss_distance_km"] for e in apart) == [0.3, 0.4, 9.0]
+
+
+def _checksum(stem):
+    return str((sum(int(c) for c in stem if c.isdigit()) + stem.count("-")) % 10)
+
+
+def _oscillating_iss_pair():
+    """The ISS and a copy 0.0004 more eccentric: their separation swings between
+    about 2.7 and 5.4 km once an orbit, so at 5 km they are in and out of the
+    threshold, a separate approach every orbit (SGP4, from 2026-03-22 06:00 UTC:
+    within 5 km over 478-2428 s and 3264-5215 s, above it in between)."""
+    store = TLEStore()
+    store.load_from_text(DEMO_TLE_TEXT)
+    iss = store.get(25544)
+    line1 = iss.line1[:2] + "99001" + iss.line1[7:68]
+    line2 = iss.line2[:2] + "99001" + iss.line2[7:68]
+    ecc = int(line2[26:33]) + 4000
+    line2 = line2[:26] + f"{ecc:07d}" + line2[33:68]
+    store.load_from_text(
+        f"ISS COPY\n{line1 + _checksum(line1)}\n{line2 + _checksum(line2)}\n"
+    )
+    return store
+
+
+def test_merge_keeps_a_separate_approach_after_the_edge():
+    """Within at the edge is not enough: an excursion above the threshold between
+    the two reports makes them two approaches, and both are kept."""
+    store = _oscillating_iss_pair()
+    t0 = datetime(2026, 3, 22, 6, 0, tzinfo=UTC)
+    within = pair_within_fn(store, 5.0)
+
+    def at(seconds):
+        return t0 + timedelta(seconds=seconds)
+
+    edge = at(3800)
+    # The pair is within 5 km at the edge (the old merge test passed here) ...
+    assert within(25544, 99001, edge, edge)
+    # ... but not all the way from the first stretch's report to the second's.
+    assert not within(25544, 99001, at(1500), at(4600))
+    assert within(25544, 99001, at(3500), at(4600))
+
+    separate = [
+        [ev(25544, 99001, at(1500), miss=2.8, co="co-orbiting")],
+        [ev(25544, 99001, at(4600), miss=2.9, co="co-orbiting")],
+    ]
+    kept = merge_window_events(separate, [edge], within)
+    assert sorted(e["miss_distance_km"] for e in kept) == [2.8, 2.9]
+
+    # One stretch through the edge (3264-5215 s) is still reported once.
+    one = [
+        [ev(25544, 99001, at(3500), miss=2.8, co="co-orbiting")],
+        [ev(25544, 99001, at(4600), miss=2.9, co="co-orbiting")],
+    ]
+    joined = merge_window_events(one, [edge], within)
+    assert [e["miss_distance_km"] for e in joined] == [2.8]
+
+
+def test_pair_within_fn_fails_safe_on_a_missing_object():
+    within = pair_within_fn(_oscillating_iss_pair(), 50.0)
+    t0 = datetime(2026, 3, 22, 6, 0, tzinfo=UTC)
+    assert within(25544, 99001, t0, t0 + timedelta(minutes=10))
+    assert not within(25544, 424242, t0, t0 + timedelta(minutes=10))
 
 
 def test_worker_processes_report_what_the_server_process_does():

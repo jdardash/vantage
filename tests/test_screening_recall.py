@@ -679,7 +679,7 @@ def test_near_threshold_approach_depends_on_the_gate_allowance(monkeypatch):
     assert near() == []
 
 
-@pytest.mark.parametrize("step_s", [30.0, 120.0, 300.0])
+@pytest.mark.parametrize("step_s", [20.0, 30.0, 120.0, 300.0])
 def test_dense_reference_recall_holds_at_other_steps(reference: list[dict], step_s: float):
     events = find_conjunctions(
         _store(), hours=HOURS, threshold_km=THRESHOLD_KM, start=START,
