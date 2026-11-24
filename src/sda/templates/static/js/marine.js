@@ -520,6 +520,29 @@
       return boxFromRect(rect);
     }
 
+    // With the whole globe on screen Cesium gives no view rectangle. A box around
+    // the horizon seen from the camera's height then stands in for it, so a chart
+    // on the far side of the Earth is not called "in view".
+    function facingBox() {
+      var c = null;
+      try { c = viewer.camera && viewer.camera.positionCartographic; } catch (e) { c = null; }
+      if (!c || !isNum(c.latitude) || !isNum(c.longitude) || !isNum(c.height) || c.height <= 0) {
+        return { s: -90, w: -180, n: 90, e: 180 };
+      }
+      var d = 180 / Math.PI;
+      var r = 6371000;
+      var a = Math.acos(r / (r + c.height)) * d;
+      var lat = c.latitude * d;
+      var lon = c.longitude * d;
+      var wrap = function (x) { return ((x + 540) % 360) - 180; };
+      // West greater than east crosses 180 degrees; the server reads it that way.
+      var b = { s: Math.max(-90, lat - a), n: Math.min(90, lat + a), w: wrap(lon - a),
+        e: wrap(lon + a) };
+      // Over a pole every longitude is in sight.
+      if (b.n >= 90 || b.s <= -90) { b.w = -180; b.e = 180; }
+      return b;
+    }
+
     function addPickable(ds, spec, name, type, rows, onPick, background) {
       spec.name = name;
       spec.properties = { type: type, detail_rows: rows };
@@ -791,7 +814,7 @@
 
     function loadCoverage() {
       if (!(m.on.seamarks || m.on.enc || m.on.density)) { applyCoverage(); return Promise.resolve(null); }
-      var b = viewBox() || { s: -90, w: -180, n: 90, e: 180 };
+      var b = viewBox() || facingBox();
       var seq = m.seq.cov = (m.seq.cov || 0) + 1;
       return getJson('/api/marine/charts' + boxQuery(b)).then(function (c) {
         if (m.destroyed || seq !== m.seq.cov) return null;

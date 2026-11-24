@@ -409,3 +409,42 @@ def test_page_wires_the_module():
     assert '<div id="ext-marine"></div>' in html
     # after vesselcard.js, so the ship card section registers at load
     assert html.index('static/js/marine.js') > html.index('static/js/vesselcard.js')
+
+
+scenario("charts_whole_globe", r"""
+VIEW_RECT = undefined;  // the whole globe is on screen: Cesium gives no rectangle
+v.camera.positionCartographic = { longitude: -160 * D, latitude: 0, height: 2.0e7 };
+SDAMarine.init(ctx);
+await SDAMarine.setLayer('density', true);
+await settle();
+var pacific = REQUESTS.filter(function (u) { return u.indexOf('/api/marine/charts') === 0; });
+v.camera.positionCartographic = { longitude: 10 * D, latitude: 80 * D, height: 2.0e7 };
+await SDAMarine.setLayer('density', false);
+await SDAMarine.setLayer('density', true);
+await settle();
+var all = REQUESTS.filter(function (u) { return u.indexOf('/api/marine/charts') === 0; });
+return { pacific: pacific[0], polar: all[all.length - 1] };
+""")
+
+
+def _box(url):
+    from urllib.parse import parse_qs, urlparse
+
+    q = parse_qs(urlparse(url).query)
+    return {k: float(q[k][0]) for k in ("south", "west", "north", "east")}
+
+
+def test_whole_globe_view_asks_only_for_the_facing_side(ran):
+    """Over the Pacific, Europe's density chart is on the far side and not in view."""
+    r = value(ran, "charts_whole_globe")
+    b = _box(r["pacific"])
+    import math
+
+    horizon = math.degrees(math.acos(6371 / (6371 + 20000)))  # about 76.02
+    assert b["south"] == pytest.approx(-horizon, abs=0.01)
+    assert b["north"] == pytest.approx(horizon, abs=0.01)
+    # -160 - 76 wraps to 124 E, -160 + 76 is 84 W: west > east crosses 180, and 10 E is out.
+    assert b["west"] == pytest.approx(200 - horizon, abs=0.01)
+    assert b["east"] == pytest.approx(-160 + horizon, abs=0.01)
+    p = _box(r["polar"])
+    assert (p["west"], p["east"], p["north"]) == (-180.0, 180.0, 90.0)
