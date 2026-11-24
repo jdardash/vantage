@@ -545,3 +545,14 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Fixtures `tests/data/meteoalarm_feed.json`, `eccc_alerts.json`, `jma_warning_map.json`, `openmeteo_pollen.json` | Live answers captured 2026-11-24, thinned to a few messages or points | As the source above |
 | Dropped | Bureau of Meteorology warnings: the keyless RSS carries titles without areas, and its terms allow personal, non-commercial use only, with data feeds a registered paid service. MeteoAlarm's EDR API at `api.meteoalarm.org` asks for a token | Not used |
 | Donor search | The NWS path in `routes/worldview.py` and the layer mapper in `layers.js` were reused; nothing in `reference/` reads MeteoAlarm, ECCC or JMA warnings, so the parsers are ours | Ours |
+
+## Radar and satellite loops, and a radar nowcast (task B7)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| US radar loop and archive in `static/js/loops.js` (source `iem`, and the NEXRAD choice in `weather.js`) | Iowa Environmental Mesonet tile cache, `mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-YYYYMMDDHHMM/{z}/{x}/{y}.png` (from 14 Nov 2010) and `USCOMP-N0R` (1 Jan 1995 to 13 Nov 2010), both probed 2026-11-24; tiles read by the browser, two frames ahead at most, over the lower 48 only | Keyless public service; IEM asks for light use; credited on screen ("NEXRAD via Iowa Environmental Mesonet") |
+| Satellite loops (sources `goes_east`, `goes_west`, `himawari`, `geocolor`) | NASA GIBS WMTS (`epsg3857/best`) with the time in the tile path; `clouds.js` gains `timeUrl()` for it. GetCapabilities read 2026-11-24 lists the last 100 intervals of each layer, and tiles answer for about 90 days (GOES-East band 13 from 2026-08-25), so the picker reaches 90 days back | NASA EOSDIS open data; NOAA GOES and JMA Himawari credited on screen |
+| Global radar loop and the nowcast's input | RainViewer Weather Maps API (`api.rainviewer.com/public/weather-maps.json`, `tilecache.rainviewer.com`), 2 hours, zoom 0 to 7, no nowcast frames | "Personal and educational use only", attribution asked; credited "Weather data by RainViewer" |
+| Point rain beside the nowcast | Open-Meteo forecast API, `minutely_15=precipitation`, read by the browser | CC BY 4.0 data, non-commercial use; credited on screen |
+| Nowcast method in `loops.js` (`blockMotion`, `extrapolate`) | The extrapolation baseline of pysteps (`pysteps.motion` block and Lucas-Kanade motion fields, `pysteps.extrapolation.semilagrangian`), https://github.com/pySTEPS/pysteps; method only, written here, no code copied | BSD-3-Clause, Copyright (c) 2019, PySteps developers |
+| Donor search | `reference/satvis` shows live IEM N0R through WMS only; nothing in `reference/` loops archived radar or nowcasts, so the loop player follows this repo's `weather.js` and the rest is ours | Ours |

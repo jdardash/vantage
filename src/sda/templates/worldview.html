@@ -940,6 +940,8 @@
   <div id="ext-forecast"></div>
   <!-- Point forecast: models side by side, ensemble band, Skew-T, METAR, route weather (static/js/pointforecast.js) -->
   <div id="ext-pointforecast"></div>
+  <!-- Radar and satellite loops with an archive (IEM NEXRAD, NASA GIBS, RainViewer) and a radar nowcast (static/js/loops.js) -->
+  <div id="ext-loops"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
   <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
@@ -1315,6 +1317,7 @@
 <script src="static/js/weather.js"></script>
 <script src="static/js/forecast.js"></script>
 <script src="static/js/pointforecast.js"></script>
+<script src="static/js/loops.js"></script>
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
@@ -1724,6 +1727,7 @@ var EXTENSIONS = [
   { global: 'SDAWeather', mount: 'ext-weather' },
   { global: 'SDAForecast', mount: 'ext-forecast' },
   { global: 'SDAPointForecast', mount: 'ext-pointforecast' },
+  { global: 'SDALoops', mount: 'ext-loops' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
