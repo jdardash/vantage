@@ -15,6 +15,17 @@
 //                  labelled with its AQI. Reloaded when the camera stops on a new
 //                  box and every 30 minutes.
 //
+// Movement group (where trips are not free to measure):
+//   GPS traces     OpenStreetMap's public GPS traces tiles, keyless and straight
+//                  from gps-tile.openstreetmap.org (Access-Control-Allow-Origin: *):
+//                  every trace people uploaded as public or identifiable, so the
+//                  lines show where people actually travel, paths and tracks too.
+//   Live congestion  the Live traffic box above (TomTom flow), not a second layer.
+//   Traffic counts /api/traffic-counts: annual average daily traffic from the US
+//                  state DOTs that publish it free (sda.trafficcounts), one dot per
+//                  count, each card naming the count's year. Signal level of
+//                  service stays out: nobody publishes it free.
+//
 // Everything drawn answers a click: an air-quality cell is an Entity with
 // properties.type and detail_rows; a click on bare ground while a tile overlay
 // is on shows a card naming the overlay and its colour key. Tile overlays lie on
@@ -42,6 +53,16 @@
   var TRAFFIC_KEY = 'Green: free flow; orange: slower than usual; red: queuing; ' +
     'dark red: closed or standing';
   var AQ_SOURCE = 'Open-Meteo (CC BY 4.0) from CAMS, the Copernicus Atmosphere Monitoring Service';
+
+  var GPS_URL = 'https://gps-tile.openstreetmap.org/lines/{z}/{x}/{y}.png';
+  var GPS_CREDIT = 'GPS traces: OpenStreetMap contributors (public GPS uploads, openstreetmap.org/traces)';
+  var GPS_KEY = 'Each line is part of a GPS trace someone uploaded to OpenStreetMap; its colour shows ' +
+    'the direction of travel, and dense colour means many trips';
+  var COUNT_COLOURS = ['#4daf4a', '#a6d96a', '#fee08b', '#fc8d59', '#d73027'];
+  var COUNT_TOPS = [5000, 20000, 50000, 100000];
+  var COUNT_SPAN_DEG = 1.0;
+  var COUNTS_CREDIT = 'Traffic counts: US state DOTs (Caltrans, TxDOT, WSDOT, NCDOT, FDOT, UDOT, WVDOT), ' +
+    'public data';
 
   var timing = { trafficMs: 120000, aqMs: 30 * 60000, settleMs: 800, swapMs: 4000 };
   var clockFn = function () { return Date.now(); };
@@ -72,6 +93,30 @@
   function wrapLon(lon) {
     var out = ((lon + 180) % 360 + 360) % 360 - 180;
     return out === -180 && lon > 0 ? 180 : out;
+  }
+
+  function countIndex(n) {
+    if (typeof n !== 'number' || !isFinite(n) || n <= 0) return -1;
+    for (var i = 0; i < COUNT_TOPS.length; i++) if (n < COUNT_TOPS[i]) return i;
+    return COUNT_TOPS.length;
+  }
+
+  function countColour(n) { var i = countIndex(n); return i < 0 ? NO_DATA_COLOUR : COUNT_COLOURS[i]; }
+
+  // 5610 -> '5,610'; 293000 -> '293,000'.
+  function formatCount(n) {
+    if (typeof n !== 'number' || !isFinite(n)) return 'no count';
+    var s = String(Math.round(n)), out = '';
+    while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
+    return s + out;
+  }
+
+  // 5610 -> '5.6k'; 293000 -> '293k': the label on the globe.
+  function shortCount(n) {
+    if (typeof n !== 'number' || !isFinite(n)) return '';
+    if (n < 1000) return String(Math.round(n));
+    var k = n / 1000;
+    return (k < 10 ? Math.round(k * 10) / 10 : Math.round(k)) + 'k';
   }
 
   function fmt(v, unit) {
@@ -122,7 +167,10 @@
     '.sdamo-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin: 0 0 6px 18px; }',
     '.sdamo-legend { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 6px 18px; }',
     '.sdamo-chip { font-size: 8px; padding: 1px 4px; color: #000; border-radius: 2px; }',
-    '.sdamo-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }'
+    '.sdamo-cchip { font-size: 8px; padding: 1px 4px; color: #000; border-radius: 2px; }',
+    '.sdamo-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }',
+    '.sdamo-group { font-size: 10px; font-weight: bold; letter-spacing: 1px; margin: 10px 0 2px; ' +
+      'border-top: 1px solid var(--hud-dim, #7a5500); padding-top: 6px; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {
@@ -142,7 +190,9 @@
     var viewer = ctx.viewer;
     var api = ctx.api || '';
     var m = {
-      on: { traffic: false, transit: false, air: false },
+      on: { traffic: false, transit: false, air: false, gps: false, counts: false },
+      gpsLayer: null, countsSource: null, countsKey: null, countsNote: '', countsSeq: 0,
+      countsShown: 0,
       trafficLayers: [], transitLayer: null, trafficSlot: null, trafficErrors: 0,
       trafficLive: null, trafficNote: '', simTurnedOn: false,
       airSource: null, airKey: null, airAt: 0, airNote: '', airSeq: 0, airPoints: [],
@@ -431,11 +481,188 @@
       airStatus();
     }
 
+    // ----------------------------------------------------------- GPS traces
+
+    function gpsStatus() {
+      if (!m.on.gps) { setStatus('gps', 'Off. OpenStreetMap public GPS traces: where people really go.'); return; }
+      setStatus('gps', GPS_KEY + '.' + hiddenNote('gps'));
+    }
+
+    function setGps(on) {
+      m.on.gps = !!on;
+      if (m.boxes.gps) m.boxes.gps.checked = m.on.gps;
+      var coll = imagery();
+      if (m.on.gps && !m.gpsLayer && coll) {
+        var p = new C.UrlTemplateImageryProvider({ url: GPS_URL, maximumLevel: 20,
+          credit: new C.Credit(GPS_CREDIT) });
+        m.gpsLayer = new C.ImageryLayer(p);
+        m.gpsLayer.alpha = 0.85;
+        coll.add(m.gpsLayer);
+      } else if (!m.on.gps && m.gpsLayer && coll) {
+        try { coll.remove(m.gpsLayer, true); } catch (e) { /* gone */ }
+        m.gpsLayer = null;
+      }
+      gpsStatus();
+    }
+
+    // ----------------------------------------------------------- traffic counts
+
+    function countsStatus() {
+      if (!m.on.counts) {
+        setStatus('counts', 'Off. Official vehicles-a-day counts, with their year, where a state publishes them.');
+        return;
+      }
+      setStatus('counts', m.countsNote);
+    }
+
+    function clearCounts() {
+      if (m.countsSource) m.countsSource.entities.removeAll();
+      m.countsShown = 0;
+    }
+
+    function countRows(c, src) {
+      var rows = [
+        ['VEHICLES A DAY', formatCount(c.aadt) + ' (annual average daily traffic)'],
+        ['YEAR', c.year ? String(c.year) + (c.year_basis === 'dataset'
+          ? ' (the year of the whole published dataset)' : ' (the year of this count)')
+          : 'not published'],
+        ['ROAD', c.road || 'not named'],
+        ['PLACE', c.place || 'not named']
+      ];
+      (c.extra || []).forEach(function (x) { rows.push([String(x[0]), String(x[1])]); });
+      rows.push(['MEANING', 'Vehicles past this point on an average day of the count year; ' +
+        'a yearly figure, not live traffic']);
+      rows.push(['SOURCE', src ? src.credit : c.agency]);
+      if (src && src.licence) rows.push(['LICENCE', src.licence]);
+      if (src && src.page) rows.push(['DATASET', src.page]);
+      rows.push(['AT', c.lat.toFixed(5) + ', ' + c.lon.toFixed(5)]);
+      return rows;
+    }
+
+    function drawCounts(data) {
+      clearCounts();
+      if (!m.countsSource) return;
+      var bySrc = {};
+      (data.sources || []).forEach(function (s) { bySrc[s.agency] = s; });
+      var list = data.counts || [];
+      var labels = list.length <= 150;
+      list.forEach(function (c) {
+        if (typeof c.lat !== 'number' || typeof c.lon !== 'number') return;
+        var col = C.Color.fromCssColorString(countColour(c.aadt));
+        var opts = {
+          name: 'Traffic count: ' + formatCount(c.aadt) + ' vehicles a day' +
+            (c.year ? ' (' + c.year + ')' : '') + (c.road ? ', ' + c.road : ''),
+          position: C.Cartesian3.fromDegrees(c.lon, c.lat, 0),
+          point: { pixelSize: 9, color: col, outlineColor: C.Color.BLACK, outlineWidth: 1,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY },
+          properties: { type: 'traffic count', detail_rows: countRows(c, bySrc[c.agency]) }
+        };
+        if (C.HeightReference) opts.point.heightReference = C.HeightReference.CLAMP_TO_GROUND;
+        if (labels) {
+          opts.label = { text: shortCount(c.aadt) + (c.year ? ' (' + c.year + ')' : ''),
+            font: '11px sans-serif', fillColor: C.Color.WHITE, showBackground: true,
+            backgroundColor: C.Color.BLACK.withAlpha(0.6), pixelOffset: new C.Cartesian2(0, -14),
+            disableDepthTestDistance: Number.POSITIVE_INFINITY };
+          if (C.DistanceDisplayCondition) {
+            opts.label.distanceDisplayCondition = new C.DistanceDisplayCondition(0, 25000);
+          }
+        }
+        m.countsSource.entities.add(opts);
+        m.countsShown += 1;
+      });
+      if (viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender();
+    }
+
+    function countsSummary(data) {
+      var list = data.counts || [];
+      var notes = (data.notes || []).join(' ');
+      if (data.error) return String(data.error) + '. ' + notes;
+      if (!list.length) return 'No published counts in this view.' + (notes ? ' ' + notes : '');
+      var years = list.map(function (c) { return c.year; }).filter(function (y) { return !!y; });
+      var lo = years.length ? Math.min.apply(null, years) : null;
+      var hi = years.length ? Math.max.apply(null, years) : null;
+      var who = (data.sources || []).filter(function (s) { return s.count > 0; })
+        .map(function (s) { return s.credit; }).join('; ');
+      return list.length + ' counts in view' + (hi ? (lo === hi ? ', year ' + hi : ', years ' + lo + ' to ' + hi) : '') +
+        '. Vehicles a day, yearly averages, not live. ' + who + '.' + (notes ? ' ' + notes : '');
+    }
+
+    function loadCounts(force) {
+      if (!m.on.counts) return Promise.resolve();
+      if (ctx.isStatic) {
+        m.countsNote = 'Traffic counts need the app\'s server; the static demo has none.';
+        countsStatus();
+        return Promise.resolve();
+      }
+      var box = viewBox(viewer);
+      if (!box) return Promise.resolve();
+      var wide = box.north - box.south > COUNT_SPAN_DEG ||
+        ((box.east - box.west + 360) % 360) > COUNT_SPAN_DEG;
+      if (wide) {
+        m.countsSeq++;
+        clearCounts();
+        m.countsKey = null;
+        m.countsNote = 'Zoom in to see traffic counts (the view is wider than 1 degree).';
+        countsStatus();
+        return Promise.resolve();
+      }
+      var q = boxQuery(box);
+      if (!force && q === m.countsKey) return Promise.resolve();
+      var seq = ++m.countsSeq;
+      m.countsNote = 'Loading traffic counts for the view...';
+      countsStatus();
+      return fetch(api + '/api/traffic-counts?' + q).then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            throw new Error(b && b.detail ? String(b.detail) : 'the server answered HTTP ' + r.status);
+          });
+        }
+        return r.json();
+      }).then(function (data) {
+        if (seq !== m.countsSeq || !m.on.counts) return;
+        if (!data || !Array.isArray(data.counts)) {
+          m.countsNote = 'Traffic counts did not load (the answer was not understood).';
+          clearCounts();
+        } else {
+          m.countsKey = q;
+          drawCounts(data);
+          m.countsNote = countsSummary(data);
+        }
+        countsStatus();
+      }).catch(function (err) {
+        if (seq !== m.countsSeq || !m.on.counts) return;
+        m.countsNote = 'Traffic counts did not load (' + (err && err.message ? err.message
+          : 'no connection to this app\'s server') + ').';
+        countsStatus();
+      });
+    }
+
+    function setCounts(on) {
+      m.on.counts = !!on;
+      if (m.boxes.counts) m.boxes.counts.checked = m.on.counts;
+      if (m.on.counts) {
+        if (!m.countsSource) {
+          m.countsSource = new C.CustomDataSource('Traffic counts');
+          viewer.dataSources.add(m.countsSource);
+        }
+        m.countsSource.show = true;
+        loadCounts(true);
+      } else {
+        m.countsSeq++;
+        clearCounts();
+        m.countsKey = null;
+        if (m.countsSource) m.countsSource.show = false;
+      }
+      countsStatus();
+    }
+
     function onMoveEnd() {
       if (m.timers.move) global.clearTimeout(m.timers.move);
       m.timers.move = global.setTimeout(function () {
         m.timers.move = null;
         loadAir(false);
+        loadCounts(false);
+        gpsStatus();
         transitStatus();
         trafficStatus();
       }, timing.settleMs);
@@ -458,6 +685,11 @@
         rows.push(['TRAFFIC TILES', 'TomTom, ' + utcClock(m.trafficSlot) + ', every ' +
           Math.round(timing.trafficMs / 60000) + ' min']);
       }
+      if (m.on.gps && m.gpsLayer) {
+        names.push('GPS traces');
+        rows.push(['GPS TRACES KEY', GPS_KEY]);
+        rows.push(['GPS TRACES SOURCE', 'OpenStreetMap public GPS traces tiles (gps-tile.openstreetmap.org)']);
+      }
       if (!names.length) return null;
       rows.push(['AT', lat.toFixed(4) + ', ' + lon.toFixed(4)]);
       rows.push(['NOTE', 'A map overlay drawn as tiles; zoom in to read the lines under the click']);
@@ -468,7 +700,7 @@
       if (!C.ScreenSpaceEventHandler || !viewer.scene || !viewer.scene.canvas) return;
       var handler = new C.ScreenSpaceEventHandler(viewer.scene.canvas);
       handler.setInputAction(function (click) {
-        if (!(m.on.transit || m.on.traffic)) return;
+        if (!(m.on.transit || m.on.traffic || m.on.gps)) return;
         if (global.SDAMapTools && global.SDAMapTools.isActive && global.SDAMapTools.isActive()) return;
         var picked = viewer.scene.pick(click.position);
         if (C.defined(picked)) return;
@@ -521,6 +753,24 @@
       body.appendChild(legend);
       body.appendChild(el(doc, 'div', 'sdamo-credit',
         'Traffic: TomTom. Transit: OpenRailwayMap, OpenStreetMap contributors. Air: ' + AQ_SOURCE + '.'));
+      body.appendChild(el(doc, 'div', 'sdamo-group', 'Movement'));
+      body.appendChild(addToggle(body, 'gps', 'Public GPS traces (OpenStreetMap)', setGps));
+      body.appendChild(addToggle(body, 'counts', 'Traffic counts with year (state DOTs)', setCounts));
+      var countLegend = el(doc, 'div', 'sdamo-legend');
+      COUNT_COLOURS.forEach(function (c, i) {
+        var lo = i === 0 ? 0 : COUNT_TOPS[i - 1];
+        var chip = el(doc, 'span', 'sdamo-cchip', i < COUNT_TOPS.length
+          ? shortCount(lo || 0) + '-' + shortCount(COUNT_TOPS[i]) : shortCount(lo) + '+');
+        chip.style.background = c;
+        chip.title = 'Vehicles a day';
+        countLegend.appendChild(chip);
+      });
+      body.appendChild(countLegend);
+      body.appendChild(el(doc, 'div', 'sdamo-status',
+        'Live congestion: the Live traffic (TomTom) box above. Signal level of service is not ' +
+        'shown: no free source publishes it.'));
+      body.appendChild(el(doc, 'div', 'sdamo-credit sdamo-movement-credit',
+        GPS_CREDIT + '. ' + COUNTS_CREDIT + '.'));
       h.addEventListener('click', function (evt) {
         if (evt && evt.target && evt.target.tagName === 'INPUT') return;
         root.classList.toggle('collapsed');
@@ -538,6 +788,8 @@
     transitStatus();
     trafficStatus();
     airStatus();
+    gpsStatus();
+    countsStatus();
     if (viewer.camera && viewer.camera.moveEnd && viewer.camera.moveEnd.addEventListener) {
       viewer.camera.moveEnd.addEventListener(onMoveEnd);
     }
@@ -547,15 +799,20 @@
       if (name === 'traffic') setTraffic(on);
       else if (name === 'transit') setTransit(on);
       else if (name === 'air') setAir(on);
+      else if (name === 'gps') setGps(on);
+      else if (name === 'counts') setCounts(on);
     };
     m.loadAir = loadAir;
+    m.loadCounts = loadCounts;
     m.describeAt = describeAt;
-    m.tick = function () { addTrafficLayer(); transitStatus(); trafficStatus(); };
+    m.tick = function () { addTrafficLayer(); transitStatus(); trafficStatus(); gpsStatus(); };
     m.state = function () {
-      return { on: { traffic: m.on.traffic, transit: m.on.transit, air: m.on.air },
+      return { on: { traffic: m.on.traffic, transit: m.on.transit, air: m.on.air, gps: m.on.gps,
+        counts: m.on.counts },
         trafficLive: m.trafficLive, trafficLayers: m.trafficLayers.length,
         trafficSlot: m.trafficSlot, transit: !!m.transitLayer, airPoints: m.airPoints.length,
-        airKey: m.airKey, simTurnedOn: m.simTurnedOn };
+        airKey: m.airKey, simTurnedOn: m.simTurnedOn, gps: !!m.gpsLayer, gpsOn: m.on.gps,
+        countsOn: m.on.counts, counts: m.countsShown, countsKey: m.countsKey };
     };
     intel('Traffic, transit and air overlays ready');
     return m;
@@ -577,14 +834,17 @@
 
   global.SDAMapsOverlays = {
     init: init,
-    // On: transit lines and air quality (both keyless); off: all three.
+    // On: transit lines and air quality (both keyless); off: every overlay, Movement too.
     setEnabled: function (on) {
       if (!current) return;
       if (on) { current.setLayer('transit', true); current.setLayer('air', true); }
-      else { ['traffic', 'transit', 'air'].forEach(function (n) { current.setLayer(n, false); }); }
+      else {
+        ['traffic', 'transit', 'air', 'gps', 'counts'].forEach(function (n) { current.setLayer(n, false); });
+      }
     },
     setLayer: function (name, on) { if (current) current.setLayer(name, on); },
     loadAir: function (force) { return current ? current.loadAir(force) : Promise.resolve(); },
+    loadCounts: function (force) { return current ? current.loadCounts(force) : Promise.resolve(); },
     describeAt: function (lon, lat) { return current ? current.describeAt(lon, lat) : null; },
     state: function () { return current ? current.state() : null; },
     _tick: function () { if (current) current.tick(); },
@@ -597,6 +857,12 @@
     boxQuery: boxQuery,
     wrapLon: wrapLon,
     AQI_COLOURS: AQI_COLOURS,
-    ORM_URL: ORM_URL
+    ORM_URL: ORM_URL,
+    countColour: countColour,
+    formatCount: formatCount,
+    shortCount: shortCount,
+    COUNT_COLOURS: COUNT_COLOURS,
+    GPS_URL: GPS_URL,
+    GPS_CREDIT: GPS_CREDIT
   };
 })(typeof window !== 'undefined' ? window : this);

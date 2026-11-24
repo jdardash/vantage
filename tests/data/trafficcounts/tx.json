@@ -1,0 +1,69 @@
+{
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID_1": 90775,
+    "AADT_RPT_QTY": 5610,
+    "ON_ROAD": "IH0035",
+    "CNTY_NM": "Travis",
+    "AADT_RPT_YEAR": 2025,
+    "TRFC_STATN_ID": "227D14NBSR",
+    "COUNT_CYCLE": 1
+   },
+   "geometry": {
+    "x": -97.72585,
+    "y": 30.28463
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID_1": 90776,
+    "AADT_RPT_QTY": 10977,
+    "ON_ROAD": "IH0035",
+    "CNTY_NM": "Travis",
+    "AADT_RPT_YEAR": 2025,
+    "TRFC_STATN_ID": "227D14SBSR",
+    "COUNT_CYCLE": 1
+   },
+   "geometry": {
+    "x": -97.72672,
+    "y": 30.28423
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID_1": 91044,
+    "AADT_RPT_QTY": 23563,
+    "ON_ROAD": "SL0343",
+    "CNTY_NM": "Travis",
+    "AADT_RPT_YEAR": 2025,
+    "TRFC_STATN_ID": "227H114",
+    "COUNT_CYCLE": 1
+   },
+   "geometry": {
+    "x": -97.74418,
+    "y": 30.26328
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID_1": 91045,
+    "AADT_RPT_QTY": 30707,
+    "ON_ROAD": "SL0343",
+    "CNTY_NM": "Travis",
+    "AADT_RPT_YEAR": 2025,
+    "TRFC_STATN_ID": "227H114A",
+    "COUNT_CYCLE": 1
+   },
+   "geometry": {
+    "x": -97.7452,
+    "y": 30.26356
+   }
+  }
+ ]
+}

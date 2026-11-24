@@ -1,0 +1,77 @@
+{
+ "geometryType": "esriGeometryPoint",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "features": [
+  {
+   "attributes": {
+    "OBJECTID": 4087,
+    "AADT": 4061.92,
+    "Route_Number": "I-64",
+    "Road_Name": "OAKWOOD EXIT EB",
+    "City": "Charleston",
+    "County": "Kanawha",
+    "Year_Latest": 2024,
+    "Station_ID": 2010098,
+    "Trucks": 179.3118
+   },
+   "geometry": {
+    "x": -81.65239,
+    "y": 38.35453
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 4088,
+    "AADT": 11544.54,
+    "Route_Number": "US 119",
+    "Road_Name": "OAKWOOD ENTR EB",
+    "City": "Charleston",
+    "County": "Kanawha",
+    "Year_Latest": 2024,
+    "Station_ID": 2010099,
+    "Trucks": 801.2908
+   },
+   "geometry": {
+    "x": -81.64974,
+    "y": 38.35338
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 4089,
+    "AADT": 4397.47,
+    "Route_Number": "US 119",
+    "Road_Name": "OAKWOOD ENTR WB",
+    "City": "Charleston",
+    "County": "Kanawha",
+    "Year_Latest": 2024,
+    "Station_ID": 2010100,
+    "Trucks": 179.9531
+   },
+   "geometry": {
+    "x": -81.65363,
+    "y": 38.35575
+   }
+  },
+  {
+   "attributes": {
+    "OBJECTID": 4090,
+    "AADT": 10450.82,
+    "Route_Number": "I-64",
+    "Road_Name": "OAKWOOD EXIT WB",
+    "City": "Charleston",
+    "County": "Kanawha",
+    "Year_Latest": 2024,
+    "Station_ID": 2010101,
+    "Trucks": 643.9972
+   },
+   "geometry": {
+    "x": -81.64991,
+    "y": 38.35483
+   }
+  }
+ ]
+}
