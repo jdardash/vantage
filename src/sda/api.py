@@ -57,6 +57,7 @@ from sda.routes.mapsoverlays import router as mapsoverlays_router
 from sda.routes.knowledge import router as knowledge_router
 from sda.routes.lidar_roof import router as lidar_roof_router
 from sda.routes.maritime import router as maritime_router
+from sda.routes.observing import router as observing_router
 from sda.routes.ops import router as ops_router
 from sda.routes.orbitviz import router as orbitviz_router
 from sda.routes.passes import router as passes_router
@@ -1091,6 +1092,7 @@ app.include_router(trafficcounts_router)
 app.include_router(landclassify_router)
 app.include_router(lidar_roof_router)
 app.include_router(importer_router)
+app.include_router(observing_router)
 
 
 def run() -> None:
