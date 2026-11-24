@@ -948,7 +948,182 @@ def test_profile_sampling_and_stats(ran):
     assert pp["n"] == 50 and pp["mono"]
     assert pp["first"] == [0, 0] and pp["last"] == [0.1, 0.1]
     assert abs(pp["total"] - pp["path"]) < 1e-6
-    assert r["stats"] == {"min": 100, "max": 200, "gain": 130, "loss": 30, "distance": 30}
+    st = r["stats"]
+    assert {k: st[k] for k in ("min", "median", "max", "gain", "loss", "distance")} == {
+        "min": 100, "median": 135, "max": 200, "gain": 130, "loss": 30, "distance": 30}
+    assert st["maxSlopeDeg"] == pytest.approx(82.8750, abs=1e-4)      # 80 m up in 10 m
+    assert st["maxSlopeAt"] == 3
+
+
+scenario("measure_paid", r"""
+  var M = window.SDAMapTools;
+  var sq = M.cutFillGrid([[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]);
+  var tri = M.cutFillGrid([[0, 0], [0.02, 0], [0, 0.01]]);
+  var dateline = M.cutFillGrid([[179.995, 0], [-179.995, 0], [-179.995, 0.01], [179.995, 0.01]]);
+  var sliver = M.cutFillGrid([[0, 0], [0.01, 0.0063], [0.01, 0.0063002]]);   // thinner than a cell, misses every centre
+  var inside = sq.points.every(function (p) { return p.lon > 0 && p.lon < 0.01 && p.lat > 0 && p.lat < 0.01; });
+  return {
+    stats: M.profileStats([0, 10, 5, 20], 10),
+    noSpacing: M.profileStats([0, 10, 5, 20]),
+    one: M.profileStats([42], 10),
+    empty: M.profileStats([], 10),
+    cutFill: M.cutFill([0, 2, 4, 6], 1, 3),
+    holes: M.cutFill([0, null, 4, NaN, 6], 2, 3),
+    bad: [M.cutFill([1, 2], 0, 3), M.cutFill('x', 1, 3), M.cutFill([1], 1, NaN)],
+    sq: { nx: sq.nx, ny: sq.ny, n: sq.points.length, inside: inside, total: sq.cellAreaM2 * sq.points.length,
+          area: sq.areaM2, idx: sq.index.length, firstRowLat: sq.points[0].lat, lastRowLat: sq.points[sq.points.length - 1].lat },
+    tri: { nx: tri.nx, ny: tri.ny, n: tri.points.length, total: tri.cellAreaM2 * tri.points.length, area: tri.areaM2 },
+    dateline: { nx: dateline.nx, ny: dateline.ny, n: dateline.points.length, west: dateline.west, east: dateline.east,
+                lons: dateline.points.every(function (p) { return Math.abs(p.lon) > 179.99 && Math.abs(p.lon) <= 180; }) },
+    sliver: { n: sliver.points.length, used: sliver.index.filter(function (i) { return i >= 0; }).length },
+    tooFew: M.cutFillGrid([[0, 0], [1, 1]]),
+    capped: M.cutFillGrid([[0, 0], [1, 0], [1, 1], [0, 1]], 500).nx,
+    vol: [M.formatVolume(12345.4, 'metric'), M.formatVolume(764.554857984, 'imperial')]
+  };
+""")
+
+
+def test_profile_stats(ran):
+    st = ran["measure_paid"]["stats"]
+    # Heights 0, 10, 5, 20 at 10 m spacing.
+    assert st["min"] == 0 and st["median"] == 7.5 and st["max"] == 20
+    assert st["gain"] == 25 and st["loss"] == 5
+    assert st["maxSlopeDeg"] == pytest.approx(56.31, abs=0.005)       # 15 m up in 10 m
+    # Each 10 m step weighs the same: atan(1), atan(0.5), atan(1.5) averaged.
+    assert st["meanSlopeDeg"] == pytest.approx((45 + 26.56505 + 56.30993) / 3, abs=1e-4)
+    assert st["distance"] == 30
+
+
+def test_profile_stats_edges(ran):
+    r = ran["measure_paid"]
+    assert r["noSpacing"]["maxSlopeDeg"] is None and r["noSpacing"]["meanSlopeDeg"] is None
+    assert r["noSpacing"]["gain"] == 25 and r["noSpacing"]["distance"] is None
+    assert r["one"]["median"] == 42 and r["one"]["gain"] == 0 and r["one"]["maxSlopeDeg"] is None
+    assert r["empty"] is None
+
+
+def test_cut_fill(ran):
+    r = ran["measure_paid"]
+    # Four cells of 1 m2 at 0, 2, 4, 6 with target 3: cut 1 + 3, fill 3 + 1.
+    assert r["cutFill"] == {"cutM3": 4, "fillM3": 4, "netM3": 0, "cells": 4}
+    # Cells with no height are outside the polygon and count for nothing.
+    assert r["holes"] == {"cutM3": 8, "fillM3": 6, "netM3": 2, "cells": 3}
+    assert all(b == {"cutM3": 0, "fillM3": 0, "netM3": 0, "cells": 0} for b in r["bad"])
+    assert r["vol"] == ["12,345 m\u00b3", "1,000 cu yd"]
+
+
+def test_cut_fill_grid_at_most_64_by_64(ran):
+    r = ran["measure_paid"]
+    sq = r["sq"]
+    assert sq["nx"] == 64 and sq["ny"] == 64 and sq["n"] == 4096 and sq["idx"] == 4096 and sq["inside"]
+    assert sq["total"] == pytest.approx(sq["area"], rel=1e-9)
+    assert sq["area"] == pytest.approx(1.2308e6, rel=0.01)          # 0.01 deg square on the equator
+    assert sq["firstRowLat"] > sq["lastRowLat"]                     # rows north to south
+    tri = r["tri"]
+    assert tri["nx"] == 64 and tri["ny"] == 32
+    assert 900 < tri["n"] < 1150 and tri["total"] == pytest.approx(tri["area"], rel=1e-9)
+    d = r["dateline"]
+    assert d["n"] == 64 * 64 and d["lons"] and d["west"] == pytest.approx(179.995) and d["east"] == pytest.approx(-179.995)
+    assert r["sliver"] == {"n": 1, "used": 1}
+    assert r["tooFew"] is None and r["capped"] == 64
+
+
+scenario("cutfill_ui", r"""
+  Cesium.ImageMaterialProperty = function (o) { this.options = o; };
+  var s = start();
+  var mt = s.mt;
+  var M = window.SDAMapTools;
+  var sc = s.ctx.viewer.scene;
+  mt.startTool('poly');
+  [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]].forEach(function (p) { act(mt, 'LEFT_CLICK', at(lonX(p[0]), latY(p[1]))); });
+  document.fire('keydown', { key: 'Enter' });
+  var d = M.drawings().slice(-1)[0];
+  function openPoly() {
+    var ents = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id.indexOf('mt-' + d.id + '-') === 0; });
+    sc.pick = function () { return { id: ents[0] }; };
+    act(mt, 'LEFT_CLICK', at(lonX(0.005), latY(0.005)));
+    return byClass(document.body, 'mt-card')[0];
+  }
+  // Terrain off: the card says what to do.
+  var card = openPoly();
+  var intro = byClass(card, 'mt-cutfill-out')[0].textContent;
+  byText(card, 'CUT/FILL').click();
+  await flush(40);
+  var off = byClass(card, 'mt-cutfill-out')[0].textContent;
+  // Terrain on: ground rising 0 to 20 m west to east across the square.
+  await mt.setTerrain(true);
+  terrainHeight = function (lat, lon) { return lon / 0.01 * 20; };
+  var target = byClass(card, 'mt-cutfill-target')[0];
+  target.value = 'ten';
+  byText(card, 'CUT/FILL').click();
+  await flush(40);
+  var junk = byClass(card, 'mt-cutfill-out')[0].textContent;
+  target.value = '';
+  byText(card, 'CUT/FILL').click();
+  await flush(60);
+  var meanText = byClass(card, 'mt-cutfill-out')[0].textContent;
+  var meanTarget = target.value;
+  var res = await mt.runCutFill(d.id, '0');
+  var overlay = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id === 'mt-cutfill-' + d.id; });
+  var ov = overlay[0];
+  var cv = ov.rectangle.material.options.image;
+  // A click on the overlay opens the polygon's card with the last result.
+  mt.closeCard();
+  sc.pick = function () { return { id: ov }; };
+  act(mt, 'LEFT_CLICK', at(lonX(0.005), latY(0.005)));
+  var reopened = byClass(document.body, 'mt-card')[0];
+  var again = byClass(reopened, 'mt-cutfill-out')[0].textContent;
+  var againTarget = byClass(reopened, 'mt-cutfill-target')[0].value;
+  // A pin's card has no cut and fill.
+  mt.closeCard();
+  var pin = mt.addPin(2, 3, 'Gate');
+  var pinEnt = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id.indexOf('mt-' + pin.id + '-') === 0; })[0];
+  sc.pick = function () { return { id: pinEnt }; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var pinCard = byClass(document.body, 'mt-card')[0];
+  var pinHas = byClass(pinCard, 'mt-cutfill').length;
+  mt.closeCard();
+  var notPoly = await mt.runCutFill(pin.id, '');
+  mt.removeDrawing(d.id);
+  var left = mt.dataSources.drawings.entities.values.filter(function (e) { return e.id === 'mt-cutfill-' + d.id; }).length;
+  return {
+    intro: intro, off: off, junk: junk, meanText: meanText, meanTarget: meanTarget,
+    res: { target: res.target, cut: res.cutM3, fill: res.fillM3, net: res.netM3, cells: res.cells, area: res.areaM2,
+           min: res.min, max: res.max, nx: res.nx, ny: res.ny },
+    overlay: overlay.length, props: ov.properties, name: ov.name, canvas: [cv.width, cv.height],
+    paints: cv.ctxCalls.filter(function (c) { return c === 'fillRect'; }).length,
+    again: again, againTarget: againTarget, pinHas: pinHas, notPoly: notPoly, left: left,
+    status: mt.ui.status.textContent
+  };
+""")
+
+
+def test_cut_and_fill_from_the_polygon_card(ran):
+    r = ran["cutfill_ui"]
+    assert r["intro"].startswith("Cut and fill: the earth to move")
+    assert r["off"] == "Cut and fill needs terrain: turn TERRAIN on in Map view, then run it again."
+    assert r["junk"] == "Write the target height in metres, such as 412.5 (or 1350 ft)."
+    # Empty target: the mean ground height (10 m on a 0 to 20 m ramp), so cut equals fill.
+    assert r["meanTarget"] == "10"
+    lines = r["meanText"].split("\n")
+    assert lines[1] == "Balanced: the cut fills the low ground"
+    assert lines[2] == "Ground 0 m to 20 m, mean 10 m; target 10 m"
+    assert lines[3].startswith("4,096 points over 1.23 sq km") and "(grid 64 x 64)" in lines[3]
+    assert lines[3].endswith("terrain Esri World Elevation 3D")
+    res = r["res"]
+    # Target 0 m: every cell is cut, on average 10 m over the whole area, nothing filled.
+    assert res["fill"] == 0 and res["cells"] == 4096 and res["nx"] == 64 and res["ny"] == 64
+    assert res["cut"] == pytest.approx(10 * res["area"], rel=1e-6)
+    assert res["net"] == res["cut"] and res["min"] > 0 and res["max"] < 20
+    assert r["overlay"] == 1 and r["props"]["type"] == "Cut and fill"
+    rows = dict(r["props"]["detail_rows"])
+    assert rows["TARGET"] == "0 m" and rows["FILL"] == "0 m\u00b3" and rows["NET"].endswith(" to haul away")
+    assert rows["KEY"] == "red is ground cut away, blue is ground filled"
+    assert r["canvas"] == [64, 64] and r["paints"] == 4096
+    assert r["again"].startswith("Cut 12,3") and r["againTarget"] == "0"
+    assert r["pinHas"] == 0
+    assert r["notPoly"] == {"error": "Cut and fill needs a polygon."}
+    assert r["left"] == 0
 
 
 scenario("grid", r"""
@@ -1417,7 +1592,11 @@ def test_profile_and_line_of_sight_from_the_toolbar(ran):
     assert r["curve"][0].startswith("LOS blocked 55.") and " (at " in r["curve"][0]
     assert r["curve"][1:] == ["#ff4040", "los"]
     assert r["curveInfo"].endswith("(terrain off: earth curve only)")
-    assert r["profileInfo"] == "Min 0 m  max 500 m  climb 500 m  descent 500 m"
+    lines = r["profileInfo"].split("\n")
+    assert lines[0] == "Min 0 m  median 0 m  max 500 m"
+    assert lines[1] == "Climb 500 m  descent 500 m"
+    assert lines[2].startswith("Slope max ") and lines[2].endswith("  over 11.1 km")
+    assert " (red)  mean " in lines[2]
     assert r["chartCalls"] >= 2 and r["chartShown"] == ""
     assert r["blocked"][0].startswith("LOS blocked 11.1 km (at ") and r["blocked"][1] == "#ff4040"
     assert r["clear"] == ["LOS clear 11.1 km", "#00e676"]

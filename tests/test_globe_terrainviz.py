@@ -118,6 +118,79 @@ return { all: Array.prototype.map.call(s, function (d) { return Math.round(d * 1
   empty: SDATerrainViz.slopeDeg(new Float32Array(0), 3, 10).length };
 """)
 
+scenario("aspect_north", r"""
+// Rows run north to south: 0 m on the north row, 20 m on the south row, so the
+// ground falls to the north and faces north.
+var hs = new Float32Array([0, 0, 0, 10, 10, 10, 20, 20, 20]);
+var a = SDATerrainViz.aspectDeg(hs, 3, 10);
+return Array.prototype.map.call(a, function (d) { return Math.round(d * 1e6) / 1e6; });
+""")
+
+scenario("aspect_compass", r"""
+function centre(hs) {
+  return Math.round(SDATerrainViz.aspectDeg(new Float32Array(hs), 3, 10)[4] * 1e6) / 1e6;
+}
+return {
+  east: centre([20, 10, 0, 20, 10, 0, 20, 10, 0]),         // falls to the east
+  south: centre([20, 20, 20, 10, 10, 10, 0, 0, 0]),        // falls to the south
+  west: centre([0, 10, 20, 0, 10, 20, 0, 10, 20]),         // falls to the west
+  northEast: centre([10, 0, -10, 20, 10, 0, 30, 20, 10]),  // falls north and east alike
+  flat: centre([500, 500, 500, 500, 500, 500, 500, 500, 500]),
+  gentle: centre([0, 0, 0, 0.05, 0.05, 0.05, 0.1, 0.1, 0.1]),   // 0.29 deg: flat
+  perRow: Math.round(SDATerrainViz.aspectDeg(
+    new Float32Array([0, 0, 0, 10, 10, 10, 20, 20, 20]), 3, [10, 10, 10])[4] * 1e6) / 1e6,
+  empty: SDATerrainViz.aspectDeg(new Float32Array(0), 3, 10).length
+};
+""")
+
+scenario("aspect_bands", r"""
+var b = function (d) { return SDATerrainViz.aspectBand(d).name; };
+var colours = [0, 45, 90, 135, 180, 225, 270, 315].map(SDATerrainViz.aspectColour);
+return { names: [0, 45, 90, 135, 180, 225, 270, 315, 359.9, 22.49, 22.5, 337.5, -1, NaN].map(b),
+  colours: colours, flat: SDATerrainViz.aspectColour(-1),
+  legend: SDATerrainViz.ASPECT_BANDS.map(function (x) { return x.label; }) };
+""")
+
+scenario("aspect_card", r"""
+var f = function (a) {
+  var c = SDATerrainViz.pointCard({ lat: 46.5577, lon: 7.9725, elevationM: 1840, slopeDeg: 32,
+    aspectDeg: a });
+  var rows = {};
+  c.rows.forEach(function (r) { rows[r[0]] = r[1]; });
+  return [rows.ASPECT, c.rows.map(function (r) { return r[0]; }).indexOf('ASPECT')];
+};
+var tile = SDATerrainViz.pointFromTile(
+  new Float32Array([20, 20, 20, 10, 10, 10, 0, 0, 0]), 3, 1, 1, 10);
+return { ne: f(44.6), flat: f(-1), none: f(undefined), tile: Math.round(tile.aspectDeg) };
+""")
+
+scenario("aspect_layer", r"""
+SDATerrainViz.init(ctx);
+await SDATerrainViz.setSlope(true);
+var slopeLayer = v.imageryLayers.list[0];
+await SDATerrainViz.setAspect(true);
+var afterAspect = { n: v.imageryLayers.list.length,
+  gone: v.imageryLayers.list.indexOf(slopeLayer) < 0, state: SDATerrainViz.state(),
+  said: INTEL.slice(-1)[0] };
+// A 4 by 4 tile falling to the north: every pixel north red.
+var w = 4, rgba = new Uint8ClampedArray(w * w * 4);
+for (var p = 0; p < w * w; p++) {
+  var h = 1000 + 10 * Math.floor(p / w) + 32768;
+  rgba[p * 4] = Math.floor(h / 256); rgba[p * 4 + 1] = h % 256;
+  rgba[p * 4 + 2] = 0; rgba[p * 4 + 3] = 255;
+}
+var px = SDATerrainViz.shadePixels('aspect', rgba, w, w, 10);
+var handlers = HANDLERS.length;
+await SDATerrainViz.setAspect(false);
+var off = { n: v.imageryLayers.list.length, state: SDATerrainViz.state(),
+  gone: HANDLERS[0].destroyed };
+await SDATerrainViz.setAspect(true);
+await SDATerrainViz.setEnabled(false);
+return { afterAspect: afterAspect, px: Array.prototype.slice.call(px, 20, 24),
+  handlers: handlers, off: off, allOff: v.imageryLayers.list.length,
+  state: SDATerrainViz.state() };
+""")
+
 scenario("bands", r"""
 return [2, 10, 20, 40, 50].map(function (d) { return SDATerrainViz.slopeBand(d).name; });
 """)
@@ -357,6 +430,50 @@ def test_slope_edges_clamped_and_directions(ran):
     assert r["empty"] == 0
 
 
+def test_aspect_north_facing(ran):
+    # A slope falling to the north faces north: 0 deg at every pixel, edges clamped.
+    assert value(ran, "aspect_north") == [0.0] * 9
+
+
+def test_aspect_compass_directions_and_flat(ran):
+    r = value(ran, "aspect_compass")
+    assert r["east"] == 90.0 and r["south"] == 180.0 and r["west"] == 270.0
+    assert r["northEast"] == 45.0
+    assert r["flat"] == -1.0 and r["gentle"] == -1.0
+    assert r["perRow"] == 0.0 and r["empty"] == 0
+
+
+def test_aspect_eight_compass_colours(ran):
+    r = value(ran, "aspect_bands")
+    assert r["names"] == ["north", "north-east", "east", "south-east", "south", "south-west",
+                          "west", "north-west", "north", "north", "north-east", "north", "flat",
+                          "flat"]
+    assert len({tuple(c) for c in r["colours"]}) == 8
+    assert all(c[3] == 255 for c in r["colours"])
+    assert r["flat"][3] == 0
+    assert r["legend"] == ["FLAT", "N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+def test_click_card_gives_the_facing(ran):
+    r = value(ran, "aspect_card")
+    assert r["ne"] == ["faces north-east (45 deg)", 2]
+    assert r["flat"] == ["flat, under 1 deg", 2]
+    assert r["none"] == [None, -1]
+    assert r["tile"] == 180                     # 20 m north row, 0 m south row: faces south
+
+
+def test_aspect_layer_replaces_slope_and_turns_off(ran):
+    r = value(ran, "aspect_layer")
+    a = r["afterAspect"]
+    assert a["n"] == 1 and a["gone"] is True
+    assert a["state"]["aspect"] is True and a["state"]["slope"] is False
+    assert a["said"].startswith("Aspect shading on.")
+    assert r["px"] == [230, 40, 40, 255]                  # pixel 5 faces north: red
+    assert r["handlers"] == 1
+    assert r["off"]["n"] == 0 and r["off"]["state"]["aspect"] is False and r["off"]["gone"] is True
+    assert r["allOff"] == 0 and r["state"]["aspect"] is False and r["state"]["slope"] is False
+
+
 def test_slope_bands(ran):
     # 2, 10, 20, 40, 50 deg
     assert value(ran, "bands") == ["clear", "green", "yellow", "orange", "red"]
@@ -402,7 +519,7 @@ def test_shade_pixels(ran):
     assert r["length"] == 64
     assert r["first"] == [245, 140, 20, 255]              # pixel 5, 45 deg: orange
     assert r["err"] == "No shading called nope"
-    assert r["modes"] == ["slope"]
+    assert r["modes"] == ["slope", "aspect"]
 
 
 def test_click_card_text(ran):
@@ -494,6 +611,7 @@ def test_click_gives_slope_and_elevation(ran):
     rows = dict(r["rows"])
     assert rows["ELEVATION MODEL"] == "EU-DEM (Copernicus)"
     assert rows["SLOPE"].startswith("32 deg, orange")
+    assert rows["ASPECT"] == "faces west (270 deg)"      # the test tile rises to the east
 
 
 def test_click_on_something_else_or_while_drawing_is_not_ours(ran):
@@ -509,9 +627,9 @@ def test_click_tile_failure_is_a_sentence(ran):
 def test_panel(ran):
     r = value(ran, "panel")
     assert r["noMount"] is False and r["noViewer"] is False and r["ok"] is True
-    assert r["collapsed"] is True and r["title"] == "Contours and slope"
-    assert r["buttons"] == ["CONTOURS", "SLOPE", "AUTO", "1", "5", "10", "50", "100", "500",
-                            "AMBER", "WHITE", "BROWN"]
+    assert r["collapsed"] is True and r["title"] == "Contours, slope and aspect"
+    assert r["buttons"] == ["CONTOURS", "SLOPE", "ASPECT", "AUTO", "1", "5", "10", "50", "100",
+                            "500", "AMBER", "WHITE", "BROWN"]
     assert r["style"] is True and r["credits"] is True and r["removed"] == 0
 
 
