@@ -2013,6 +2013,7 @@ def find_conjunctions(
     formation_rules: list[FormationRule] | tuple[FormationRule, ...] | None = None,
     spatial_backend: str = "auto",
     coarse_step_seconds: float = DEFAULT_COARSE_STEP_SECONDS,
+    record_history: bool = True,
 ) -> list[ConjunctionEvent]:
     """Run the full conjunction detection pipeline.
 
@@ -2032,6 +2033,10 @@ def find_conjunctions(
     ``method`` is "auto" (spatial above SPATIAL_AUTO_MIN_OBJECTS objects),
     "allpairs" or "spatial"; all three yield the same events. Events matching a
     known co-orbiting formation are flagged, never dropped.
+
+    ``record_history=False`` keeps the events out of the shared history behind
+    GET /conjunctions/history (a caller's own sub-screens, such as the
+    neighbours search, must not displace real screening results there).
     """
     if start is None:
         start = datetime.now(UTC)
@@ -2125,7 +2130,8 @@ def find_conjunctions(
             )
             event.risk_score = risk_score(event, now=start)
             events.append(event)
-            _conjunction_history.append(event)
+            if record_history:
+                _conjunction_history.append(event)
 
     # Sort: CRITICAL first, then by miss distance
     risk_order = {
