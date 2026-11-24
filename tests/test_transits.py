@@ -291,8 +291,18 @@ def test_events_far_from_the_epoch_are_indicative_not_transits():
                      start=at - timedelta(minutes=15))
     hits = [e for e in got["transits"] if e["geometric_kind"] == "transit"]
     assert len(hits) == 1 and hits[0]["kind"] == "indicative"
-    near = T.transits(tle, point[0], point[1], 0.0, days=0.5 / 24, body="sun",
-                      start=tle.epoch + timedelta(hours=1))
+    # the same construction within a day of the epoch keeps the plain label
+    for minutes in range(60, 24 * 60, 7):
+        close = tle.epoch + timedelta(minutes=minutes)
+        fresh_point = _ground_point(tle, "sun", close)
+        if fresh_point is not None:
+            break
+    else:
+        pytest.fail("no sunlit ground point in the epoch's day")
+    near = T.transits(tle, fresh_point[0], fresh_point[1], 0.0, days=0.5 / 24, body="sun",
+                      start=close - timedelta(minutes=15))
+    assert near["transits"], "a ray-built point near the epoch must give an event"
+    assert [e["kind"] for e in near["transits"]].count("transit") == 1
     assert all(e["kind"] == e["geometric_kind"] for e in near["transits"])
 
 

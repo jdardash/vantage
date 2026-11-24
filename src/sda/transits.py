@@ -78,12 +78,12 @@ BODIES = ("sun", "moon")
 
 ACCURACY = (
     "Geometry: the Sun to about 0.01 deg (Vallado algorithm 29), the Moon to about 0.003 deg "
-    "(Meeus chapter 47), the observer on the WGS72 ellipsoid. The limit is the TLE: SGP4 "
-    "from a fresh ISS element set is good to about 1 km and drifts a few km a day after its "
-    "epoch, and a reboost moves it more. 1 km along track moves a transit about 0.13 s and "
-    "its centre line about 1 km. UT1 is taken as UTC (they differ by under 0.9 s), which "
-    "can turn the Earth under the line by up to about 0.4 km. Events more than 14 days "
-    "from the element set's epoch are marked indicative. Check again with a fresh element "
+    "(Meeus chapter 47 with nutation), the observer on the WGS72 ellipsoid. The limit is the "
+    "TLE: SGP4 from a fresh ISS element set is good to about 1 km and drifts a few km a day "
+    "after its epoch, and a reboost moves it more. 1 km along track moves a transit about "
+    "0.13 s and its centre line about 1 km. UT1 is taken as UTC (they differ by under 0.9 s),"
+    " which can turn the Earth under the line by up to about 0.4 km. Events more than 14 days"
+    " from the element set's epoch are marked indicative. Check again with a fresh element "
     "set within a day of the event."
 )
 
@@ -198,25 +198,43 @@ def mean_obliquity_deg(t_tt: float) -> float:
     )
 
 
+def nutation_deg(t_tt: float) -> tuple[float, float]:
+    """Nutation in longitude and in obliquity, degrees (Meeus chapter 22, 0.5 arcsec form)."""
+    om = math.radians(125.04452 - 1934.136261 * t_tt)
+    sun = math.radians(280.4665 + 36000.7698 * t_tt)
+    moon = math.radians(218.3165 + 481267.8813 * t_tt)
+    dpsi = (-17.20 * math.sin(om) - 1.32 * math.sin(2 * sun) - 0.23 * math.sin(2 * moon)
+            + 0.21 * math.sin(2 * om))
+    deps = (9.20 * math.cos(om) + 0.57 * math.cos(2 * sun) + 0.10 * math.cos(2 * moon)
+            - 0.09 * math.cos(2 * om))
+    return dpsi / 3600.0, deps / 3600.0
+
+
 def _t_tt(when: datetime) -> float:
     jd, fr = datetime_to_jd(when)
     return ((jd - 2451545.0) + fr + DELTA_T_S / 86400.0) / 36525.0
 
 
 def moon_position_eci_km(when: datetime) -> np.ndarray:
-    """Geocentric Moon in km, equator and equinox of date (treated as the SGP4 ECI frame).
+    """Geocentric Moon in km in TEME, the SGP4 ECI frame.
 
-    The difference between the mean equator of date and TEME (nutation in obliquity,
-    the equation of the equinoxes) is under 20 arcsec, inside the TLE's error.
+    Meeus's longitude is on the mean equinox of date. Nutation (Meeus 22) takes it to the
+    true equator and equinox of date, and turning right ascension back by the equation of
+    the equinoxes lands on TEME (true equator, mean equinox), the frame GMST rotates. Without
+    nutation the Moon sat up to about 10 arcsec off astronomy-engine; with it, about 6.
     """
     t = _t_tt(when)
     lon, lat, dist = moon_ecliptic_of_date(t)
-    eps = math.radians(mean_obliquity_deg(t))
-    lam, beta = math.radians(lon), math.radians(lat)
+    dpsi, deps = nutation_deg(t)
+    eps0 = mean_obliquity_deg(t)
+    eps = math.radians(eps0 + deps)
+    lam, beta = math.radians(lon + dpsi), math.radians(lat)
     x = dist * math.cos(beta) * math.cos(lam)
     y = dist * (math.cos(eps) * math.cos(beta) * math.sin(lam) - math.sin(eps) * math.sin(beta))
     z = dist * (math.sin(eps) * math.cos(beta) * math.sin(lam) + math.cos(eps) * math.sin(beta))
-    return np.array([x, y, z])
+    eqeq = math.radians(dpsi * math.cos(math.radians(eps0)))
+    c, s = math.cos(eqeq), math.sin(eqeq)
+    return np.array([c * x + s * y, -s * x + c * y, z])
 
 
 def body_position_eci_km(body: str, when: datetime) -> np.ndarray:
@@ -565,7 +583,8 @@ def find_transits(
         raise ValueError(f"body must be one of {BODIES}, not {body!r}")
     if start.tzinfo is None:
         raise ValueError("start must be timezone-aware")
-    # datetime_to_jd reads the wall clock as UTC, so an offset start must be converted first
+    # datetime_to_jd converts aware times to UTC itself (02c4d52); this is a second guard,
+    # so scene.time() also labels every event in UTC whatever offset the caller sent
     start = start.astimezone(UTC)
     span_s = max(60.0, min(days, MAX_DAYS) * 86400.0)
     scene = _Scene(positions, observer, body, start, span_s)
@@ -646,7 +665,8 @@ def transits(
     when = start or datetime.now(UTC)
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    # an offset such as -05:00 is the same instant in UTC; datetime_to_jd needs UTC
+    # a second guard behind datetime_to_jd's own UTC conversion (02c4d52): an offset such
+    # as -05:00 is the same instant, and "from" is reported in UTC
     when = when.astimezone(UTC)
     days = max(1.0 / 24.0, min(float(days), MAX_DAYS))
     observer = Observer(name="observer", latitude_deg=lat, longitude_deg=lon,

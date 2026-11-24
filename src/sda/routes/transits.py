@@ -33,7 +33,7 @@ def get_transits(
     when = start or datetime.now(UTC)
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    # start=...-05:00 is the same instant as ...Z: the engine works in UTC only
+    # start=...-05:00 is the same instant as ...Z; a second guard, datetime_to_jd converts too
     when = when.astimezone(UTC)
     try:
         return transit_engine.transits(norad, lat, lon, alt_m, days=days, body=body, start=when)
