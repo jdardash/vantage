@@ -1,0 +1,326 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "geosearch": [
+   {
+    "pageid": 40005137,
+    "ns": 0,
+    "title": "2013 Kano bus bombing",
+    "lat": 12,
+    "lon": 8.5167,
+    "dist": 0,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 508782,
+    "ns": 0,
+    "title": "Kano (city)",
+    "lat": 12,
+    "lon": 8.516666666666666,
+    "dist": 3.6,
+    "primary": true,
+    "type": "city",
+    "dim": 10000
+   },
+   {
+    "pageid": 42525724,
+    "ns": 0,
+    "title": "Kano Emirate Council",
+    "lat": 12,
+    "lon": 8.516666666666666,
+    "dist": 3.6,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 12283343,
+    "ns": 0,
+    "title": "Kurmi Market",
+    "lat": 12,
+    "lon": 8.516666666666666,
+    "dist": 3.6,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 12241107,
+    "ns": 0,
+    "title": "Great Mosque of Kano",
+    "lat": 11.99472222222222,
+    "lon": 8.517499999999998,
+    "dist": 593.3,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 44537624,
+    "ns": 0,
+    "title": "2014 Kano attack",
+    "lat": 11.994616666666666,
+    "lon": 8.516922222222222,
+    "dist": 599.1,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 11077950,
+    "ns": 0,
+    "title": "Gidan Rumfa",
+    "lat": 11.9923,
+    "lon": 8.516,
+    "dist": 859.6,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 26151397,
+    "ns": 0,
+    "title": "Gidan Makama Museum Kano",
+    "lat": 11.9888,
+    "lon": 8.5211,
+    "dist": 1334.2,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 6273572,
+    "ns": 0,
+    "title": "Sani Abacha Stadium",
+    "lat": 11.999722222222221,
+    "lon": 8.529166666666665,
+    "dist": 1356.3,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 24869999,
+    "ns": 0,
+    "title": "Fagge",
+    "lat": 12.0067,
+    "lon": 8.5292,
+    "dist": 1550.3,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 66379950,
+    "ns": 0,
+    "title": "Rumfa College, Kano",
+    "lat": 11.980555555555556,
+    "lon": 8.526388888888889,
+    "dist": 2405.3,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 46784014,
+    "ns": 0,
+    "title": "1980 Kano riot",
+    "lat": 11.992,
+    "lon": 8.538,
+    "dist": 2481.6,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 23571580,
+    "ns": 0,
+    "title": "EAS Airlines Flight 4226",
+    "lat": 12.025,
+    "lon": 8.508333333333333,
+    "dist": 2925,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 65359167,
+    "ns": 0,
+    "title": "Our Lady of Fatima Cathedral, Kano",
+    "lat": 12.0127,
+    "lon": 8.5412,
+    "dist": 3015.8,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 45651013,
+    "ns": 0,
+    "title": "Pillars Stadium",
+    "lat": 12.015694444444444,
+    "lon": 8.543055555555556,
+    "dist": 3355.9,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 38409259,
+    "ns": 0,
+    "title": "Northwest University, Kano",
+    "lat": 12.0042,
+    "lon": 8.4833,
+    "dist": 3662.6,
+    "primary": true,
+    "type": "edu",
+    "dim": 1000
+   },
+   {
+    "pageid": 73760323,
+    "ns": 0,
+    "title": "Audu Bako Zoological Garden",
+    "lat": 11.968055555555555,
+    "lon": 8.525555555555554,
+    "dist": 3680.4,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 66379306,
+    "ns": 0,
+    "title": "Federal College of Education, Kano",
+    "lat": 11.986,
+    "lon": 8.485,
+    "dist": 3783.1,
+    "primary": true,
+    "type": "edu",
+    "dim": 1000
+   },
+   {
+    "pageid": 14714715,
+    "ns": 0,
+    "title": "Dala, Nigeria",
+    "lat": 12.016666666666667,
+    "lon": 8.483333333333333,
+    "dist": 4074.8,
+    "primary": true,
+    "type": "adm2nd",
+    "dim": 30000
+   },
+   {
+    "pageid": 24870007,
+    "ns": 0,
+    "title": "Gwale",
+    "lat": 11.9667,
+    "lon": 8.5,
+    "dist": 4124.4,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 80964912,
+    "ns": 0,
+    "title": "Capital City University",
+    "lat": 11.992413,
+    "lon": 8.556822,
+    "dist": 4444.7,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 3684404,
+    "ns": 0,
+    "title": "Bayero University Kano",
+    "lat": 11.980555555555556,
+    "lon": 8.479444444444445,
+    "dist": 4593,
+    "primary": true,
+    "type": "city",
+    "dim": 10000
+   },
+   {
+    "pageid": 30740266,
+    "ns": 0,
+    "title": "1956 Kano Airport BOAC Argonaut crash",
+    "lat": 12.046891,
+    "lon": 8.51809,
+    "dist": 5216.2,
+    "primary": true,
+    "type": "event",
+    "dim": 5000
+   },
+   {
+    "pageid": 47573229,
+    "ns": 0,
+    "title": "Ancient Kano City Walls",
+    "lat": 11.9555,
+    "lon": 8.49754,
+    "dist": 5369.2,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 32843728,
+    "ns": 0,
+    "title": "1973 Kano Nigeria Airways Boeing 707 crash",
+    "lat": 12.049444444444445,
+    "lon": 8.520833333333332,
+    "dist": 5516.3,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 24870062,
+    "ns": 0,
+    "title": "Nasarawa, Kano State",
+    "lat": 11.9769,
+    "lon": 8.5625,
+    "dist": 5604.9,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   },
+   {
+    "pageid": 52952992,
+    "ns": 0,
+    "title": "Aminu Kano Teaching Hospital",
+    "lat": 11.9626,
+    "lon": 8.5519,
+    "dist": 5652.8,
+    "primary": true,
+    "type": "landmark",
+    "dim": 1000
+   },
+   {
+    "pageid": 24870032,
+    "ns": 0,
+    "title": "Kano Municipal",
+    "lat": 11.951944444444443,
+    "lon": 8.540277777777778,
+    "dist": 5927.1,
+    "primary": true,
+    "type": "adm2nd",
+    "dim": 30000
+   },
+   {
+    "pageid": 24870046,
+    "ns": 0,
+    "title": "Tarauni",
+    "lat": 11.9667,
+    "lon": 8.5667,
+    "dist": 6579.4,
+    "primary": true,
+    "type": null,
+    "dim": 1000
+   }
+  ]
+ }
+}

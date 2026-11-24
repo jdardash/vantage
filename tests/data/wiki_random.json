@@ -1,0 +1,143 @@
+{
+ "batchcomplete": true,
+ "continue": {
+  "grncontinue": "0.014536317042|0.014538817456|29650147|0",
+  "continue": "grncontinue||"
+ },
+ "query": {
+  "pages": [
+   {
+    "pageid": 3763959,
+    "ns": 0,
+    "title": "Troy High School (California)",
+    "coordinates": [
+     {
+      "lat": 33.88138889,
+      "lon": -117.89277778,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 5599053,
+    "ns": 0,
+    "title": "Rzav (Golijska Moravica)",
+    "coordinates": [
+     {
+      "lat": 43.7694,
+      "lon": 20.101,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 6320660,
+    "ns": 0,
+    "title": "Boucetta"
+   },
+   {
+    "pageid": 8248547,
+    "ns": 0,
+    "title": "North Down Cricket Club"
+   },
+   {
+    "pageid": 12050171,
+    "ns": 0,
+    "title": "Evadi Gola Vaadidhi"
+   },
+   {
+    "pageid": 19313985,
+    "ns": 0,
+    "title": "Clemenger Contemporary Art Award"
+   },
+   {
+    "pageid": 21984986,
+    "ns": 0,
+    "title": "1978 Custom Credit Australian Indoor Championships"
+   },
+   {
+    "pageid": 30034517,
+    "ns": 0,
+    "title": "Fargo City Detention Hospital",
+    "coordinates": [
+     {
+      "lat": 46.88916667,
+      "lon": -96.77694444,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 33614335,
+    "ns": 0,
+    "title": "Sokouhou\u00e9",
+    "coordinates": [
+     {
+      "lat": 6.9,
+      "lon": 1.66666667,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 33716849,
+    "ns": 0,
+    "title": "Andrew A. Jacono"
+   },
+   {
+    "pageid": 33995814,
+    "ns": 0,
+    "title": "Hugh Burnett (producer)"
+   },
+   {
+    "pageid": 39648797,
+    "ns": 0,
+    "title": "Carl Diercke"
+   },
+   {
+    "pageid": 45352372,
+    "ns": 0,
+    "title": "Ericeia goniosema"
+   },
+   {
+    "pageid": 45669093,
+    "ns": 0,
+    "title": "Hamza Zenevisi"
+   },
+   {
+    "pageid": 47753353,
+    "ns": 0,
+    "title": "Elysia grandifolia"
+   },
+   {
+    "pageid": 68418081,
+    "ns": 0,
+    "title": "Tzippora Sharett"
+   },
+   {
+    "pageid": 77371177,
+    "ns": 0,
+    "title": "Carrillo Puerto"
+   },
+   {
+    "pageid": 79301408,
+    "ns": 0,
+    "title": "Qiu Fu"
+   },
+   {
+    "pageid": 82087859,
+    "ns": 0,
+    "title": "Ad\u00e1n Mora"
+   },
+   {
+    "pageid": 84085085,
+    "ns": 0,
+    "title": "Miotopus"
+   }
+  ]
+ }
+}

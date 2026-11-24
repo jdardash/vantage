@@ -48,6 +48,7 @@ from sda.routes.history import router as history_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
 from sda.routes.mapsoverlays import router as mapsoverlays_router
+from sda.routes.knowledge import router as knowledge_router
 from sda.routes.maritime import router as maritime_router
 from sda.routes.ops import router as ops_router
 from sda.routes.orbitviz import router as orbitviz_router
@@ -1046,6 +1047,7 @@ app.include_router(sitewatch_router)
 app.include_router(places_router)
 app.include_router(wayback_router)
 app.include_router(mapsoverlays_router)
+app.include_router(knowledge_router)
 
 
 def run() -> None:
