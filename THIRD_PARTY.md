@@ -244,3 +244,9 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Street-level pictures with a token (optional) | Mapillary Graph API v4, only when the user sets `MAPILLARY_TOKEN`; the token goes in a request header and never reaches the browser | CC BY-SA 4.0, credited on screen |
 | 360 panorama viewer | Photo Sphere Viewer 5.15.1 (`@photo-sphere-viewer/core`), loaded at run time from jsDelivr when a 360 picture opens; nothing copied into the repo | MIT |
 | Street View style coverage lines, arrow stepping along a sequence | Google Street View, idea only; no donor code found in `reference/`; `static/js/streetlevel.js` and `src/sda/streetlevel.py` are ours | Ours |
+
+## Conjunction heatmap (close-the-gaps task 2)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
