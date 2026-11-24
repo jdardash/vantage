@@ -58,6 +58,7 @@ from sda.routes.ops import router as ops_router
 from sda.routes.orbitviz import router as orbitviz_router
 from sda.routes.passes import router as passes_router
 from sda.routes.pc import router as pc_router
+from sda.routes.peakfinder import router as peakfinder_router
 from sda.routes.peaks import router as peaks_router
 from sda.routes.places import router as places_router
 from sda.routes.relmotion import router as relmotion_router
@@ -1057,6 +1058,8 @@ app.include_router(cameras_router)
 app.include_router(space_router)
 app.include_router(eonet_router)
 app.include_router(summit_router)
+# before peaks_router: /api/peaks/visible must not fall into /api/peaks/{peak_id}
+app.include_router(peakfinder_router)
 app.include_router(peaks_router)
 app.include_router(satcat_router)
 app.include_router(weather_router)

@@ -1323,6 +1323,61 @@ class PeakCatalog:
             out.append(item)
         return out
 
+    def within(
+        self, lat: float, lon: float, radius_km: float, min_prom_m: float = 0.0,
+        limit: int = 300,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Peaks within *radius_km* of (lat, lon), most prominent first.
+
+        Returns (at most *limit* peaks, each with ``distance_km``; how many
+        peaks the circle holds under the same filter). Used by the peak finder
+        (sda.routes.peakfinder), which needs every candidate in range, not the
+        nearest few.
+        """
+        radius_km = max(0.1, min(500.0, radius_km))
+        dlat = math.degrees(radius_km / EARTH_MEAN_RADIUS_KM)
+        coslat = math.cos(math.radians(max(-89.0, min(89.0, lat))))
+        dlon = min(180.0, dlat / max(coslat, 1e-3))
+        west, east = lon - dlon, lon + dlon
+        if west < -180.0:
+            west += 360.0
+        if east > 180.0:
+            east -= 360.0
+        if dlon >= 180.0:
+            west, east = -180.0, 180.0
+        rows: list[tuple[Any, ...]] = []
+        with self._lock:
+            conn = self._connection()
+            if conn is None:
+                return [], 0
+            cutoff = self._cutoff(conn, min_prom_m)
+            if cutoff == 0:
+                return [], 0
+            rid_sql = " AND r.rid <= ?" if cutoff is not None else ""
+            for w, e in _lon_spans(west, east):
+                args = [w, e, lat - dlat, lat + dlat] + ([cutoff] if cutoff is not None else [])
+                rows.extend(conn.execute(
+                    "SELECT " + _LIST_COLUMNS
+                    + " FROM peak_index r CROSS JOIN peaks p ON p.rid = r.rid"
+                    " WHERE r.max_lon >= ? AND r.min_lon <= ? AND r.max_lat >= ?"
+                    " AND r.min_lat <= ?" + rid_sql,
+                    args,
+                ).fetchall())
+        rows.sort(key=lambda r: r[0])
+        out: list[dict[str, Any]] = []
+        total = 0
+        keep = max(1, limit)
+        for row in rows:
+            d = haversine_km(lat, lon, row[2] / 1e5, row[3] / 1e5)
+            if d > radius_km:
+                continue
+            total += 1
+            if len(out) < keep:
+                item = _list_row(row)
+                item["distance_km"] = round(d, 3)
+                out.append(item)
+        return out, total
+
     def get(self, rid: int) -> dict[str, Any] | None:
         with self._lock:
             conn = self._connection()
