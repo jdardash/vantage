@@ -238,6 +238,10 @@ function Show-Status($Resolved) {
     $model = Get-AgentModel
     $ollama = if ($model) { "running, agent will use $model" } else { 'not running, or no tool-calling model pulled' }
     Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'local Ollama', '', 'free', $ollama)
+    # Presence of the CLI only: nothing about sign-in or credentials is read or shown.
+    $claudeCli = Get-Command claude -ErrorAction SilentlyContinue
+    $claudeNote = if ($claudeCli) { 'installed; the owner-only assistant answers on your Claude plan' } else { 'not installed, so the owner-only assistant is off' }
+    Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'claude CLI', '', 'plan', $claudeNote)
 
     $paidAgent = @($Resolved | Where-Object { $_.Value -and ($_.Name -eq 'ANTHROPIC_API_KEY' -or $_.Name -eq 'OPENAI_API_KEY') })
     if (-not $model -and -not $paidAgent) {

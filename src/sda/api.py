@@ -36,6 +36,7 @@ from sda.ratelimit import (
 )
 from sda.routes.agent import router as agent_router
 from sda.routes.analysis import router as analysis_router
+from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
@@ -1075,6 +1076,7 @@ app.include_router(knowledge_router)
 app.include_router(directions_router)
 app.include_router(streetlevel_router)
 app.include_router(conjlive_router)
+app.include_router(assistant_router)
 
 
 def run() -> None:
