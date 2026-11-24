@@ -956,6 +956,8 @@
   <div id="ext-summit"></div>
   <!-- Every summit on Earth: 12 million peaks from the Kirmse and de Ferranti prominence list, named from GeoNames, with summit conditions on click -->
   <div id="ext-peaks"></div>
+  <!-- Peaks in view: every summit seen from a point, line of sight on the terrain, horizon strip and photo labels (static/js/peakfinder.js) -->
+  <div id="ext-peakfinder"></div>
 
   <!-- Conjunction Analysis -->
   <div class="panel collapsed">
@@ -1294,6 +1296,7 @@
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
+<script src="static/js/peakfinder.js"></script>
 <script src="static/js/maritime.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
@@ -1692,6 +1695,7 @@ var EXTENSIONS = [
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
+  { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
   { global: 'SDAIntel', mount: 'ext-intel' },
   { global: 'SDAAviation', mount: 'ext-aviation' },
