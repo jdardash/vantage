@@ -69,6 +69,7 @@ from sda.routes.pc import router as pc_router
 from sda.routes.peakfinder import router as peakfinder_router
 from sda.routes.peaks import router as peaks_router
 from sda.routes.places import router as places_router
+from sda.routes.radiosat import router as radiosat_router
 from sda.routes.relmotion import router as relmotion_router
 from sda.routes.sanctions import router as sanctions_router
 from sda.routes.satcat import router as satcat_router
@@ -1096,6 +1097,7 @@ app.include_router(cadastre_router)
 app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
+app.include_router(radiosat_router)
 app.include_router(relmotion_router)
 app.include_router(trafficcounts_router)
 app.include_router(landclassify_router)

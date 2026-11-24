@@ -476,3 +476,12 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Aircraft photos and their credits | planespotters.net public photo API, `api.planespotters.net/pub/photos/hex/{hex}`, only when `SDA_CONTACT_URL` is set (its terms ask servers to name a contact in the User-Agent); answers cached 24 hours | Shown as the thumbnail with the photographer's name and a link back to the photo page, as the API terms require; images are never stored |
 | Air data on the card (vertical speed, IAS, TAS, Mach, OAT, wind, selected altitude, QNH, autopilot modes) and the PIA and LADD privacy flags | adsb.lol `/v2` through `src/sda/aviation.py`, under the same shared daily budget; one live `/v2/hex` answer in `tests/data/aviation/adsblol_hex_airdata.json` | ODbL |
 | Every aircraft position, category and position source | OpenSky Network `/api/states/all?extended=1`, through `GET /api/flights` | OpenSky terms of use for non-commercial use, credited on the layer |
+## Radio satellites: frequencies and Doppler (beat-paid-products task B14)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/radiosat.py`, `src/sda/passes.py` (`range_rate_eci_km_s`, `range_rate_track`), `src/sda/templates/static/js/passpanel.js` (radio table, Doppler curve) | sgoudelis/ground-station (`reference/ground-station`), idea only; Look4Sat and ISS Detector, idea only | `backend/tlesync/logic.py` (reads the same SatNOGS DB transmitters endpoint) | 22b218c939da0193241d611f312eb74ff9c677ba | GPL-3.0, read only, no code copied | That SatNOGS DB `/api/transmitters/` serves every transmitter keyless as one JSON list. Ours: the alive filter, the per-satellite and daily bulk caches with last-good fallback, the range rate computed in ECI from the SGP4 state and the site's GMST-rotated position with an omega x r velocity, `f * (1 - rate / c)`, the 10 s Doppler track, the pass-card table and curve, and the Radio filter in `categories.js` |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Transmitter descriptions, modes, uplink and downlink frequencies, baud | SatNOGS DB (Libre Space Foundation), `https://db.satnogs.org/api/transmitters/`, keyless; per satellite on demand, the whole list at most once a day | CC BY-SA 4.0; credited with a link under the pass card's radio table, in the Radio filter's note and in every `/api/radiosat` answer (`source`, `license`). `tests/data/satnogs_transmitters_25544.json` is eight unmodified ISS rows fetched 2026-11-23 under the same licence |

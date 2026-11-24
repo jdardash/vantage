@@ -876,13 +876,15 @@ def test_passes_flow_calls_the_server_and_lists_local_times():
         {"responses": OK_RESPONSES},
     )
     urls = sorted(call["url"] for call in out["calls"])
-    assert urls == ["/base/lookangles", "/base/passes"]
+    assert urls == ["/base/api/radiosat/25544", "/base/lookangles", "/base/passes"]
     by_url = {call["url"]: call for call in out["calls"]}
     assert by_url["/base/passes"]["method"] == "POST"
     assert by_url["/base/passes"]["contentType"] == "application/json"
     assert by_url["/base/passes"]["body"] == {
         "observer": OBSERVER, "norad_id": 25544, "include_samples": True,
+        "with_range_rate": True,
     }
+    assert by_url["/base/api/radiosat/25544"].get("method") is None  # a plain GET
     assert by_url["/base/lookangles"]["body"] == {"observer": OBSERVER, "norad_ids": [25544]}
 
     text = out["text"]
@@ -954,11 +956,13 @@ def test_selection_is_read_at_click_time():
         fill(ctx, '48.15', '11.58', '0');
         ctx.satEngine.selectedId = 99999;
         await runPasses(ctx);
-        return fetchCalls.map(function (c) { return c.body.norad_id || c.body.norad_ids[0]; });
+        return fetchCalls.map(function (c) {
+          return c.body ? (c.body.norad_id || c.body.norad_ids[0]) : c.url;
+        });
         """,
         {"responses": OK_RESPONSES},
     )
-    assert out == [99999, 99999]
+    assert out == [99999, 99999, "/api/radiosat/99999"]
 
 
 def test_invalid_observer_is_stopped_before_any_request():
@@ -1220,7 +1224,7 @@ def test_enter_in_an_input_runs_the_query():
         """,
         {"responses": OK_RESPONSES},
     )
-    assert out == ["/lookangles", "/passes"]
+    assert out == ["/api/radiosat/25544", "/lookangles", "/passes"]
 
 
 # ---------------------------------------------------------------------------
@@ -1330,3 +1334,227 @@ def test_error_sentences_match_what_the_route_really_sends(client):
     unknown = client.post("/lookangles", json={"observer": OBSERVER, "norad_ids": [99999999]})
     assert unknown.status_code == 404
     assert js("P.describeError(404, D)", unknown.json()) == "Satellite 99999999 not found."
+
+
+# ---------------------------------------------------------------------------
+# Radio satellites: transmitters and Doppler (task B14)
+# ---------------------------------------------------------------------------
+
+RADIO_RESPONSE = {
+    "norad_id": 25544,
+    "count": 3,
+    "transmitters": [
+        {"description": "Mode V/V FM (crew R2+3)", "mode": "FM", "baud": None,
+         "uplink": {"low_hz": 144490000, "high_hz": None},
+         "downlink": {"low_hz": 145800000, "high_hz": None}},
+        {"description": "IORS Telemetry", "mode": "FSK", "baud": 9600.0,
+         "uplink": None, "downlink": {"low_hz": 437800000, "high_hz": None}},
+        {"description": "Uplink only", "mode": "FM", "baud": None,
+         "uplink": {"low_hz": 145990000, "high_hz": None}, "downlink": None},
+    ],
+    "source": "Transmitters: SatNOGS DB (Libre Space Foundation), CC BY-SA 4.0",
+}
+# Range rate every 10 s: closing at AOS, opening at LOS (shape of a real answer).
+RATE_SAMPLES = [
+    {"time": "2026-10-08T08:19:42.278131Z", "azimuth_deg": 231.9, "elevation_deg": 10.0,
+     "range_km": 1300.0, "range_rate_km_s": -6.0},
+    {"time": "2026-10-08T08:19:52.278131Z", "azimuth_deg": 228.0, "elevation_deg": 12.0,
+     "range_km": 1240.0, "range_rate_km_s": -5.8},
+    {"time": "2026-10-08T08:23:04.695163Z", "azimuth_deg": 151.3, "elevation_deg": 60.5,
+     "range_km": 488.0, "range_rate_km_s": 0.0},
+    {"time": "2026-10-08T08:26:27.278131Z", "azimuth_deg": 71.2, "elevation_deg": 10.0,
+     "range_km": 1300.0, "range_rate_km_s": 6.0},
+]
+
+
+def test_doppler_helpers_match_the_python_formula():
+    from sda.radiosat import doppler_hz, received_hz
+
+    out = js(
+        "[P.dopplerShiftHz(437e6, 7), P.receivedHz(145.8e6, -3), P.receivedHz(145.8e6, 3),"
+        " P.dopplerShiftHz('x', 1), P.formatMHz(437800000), P.formatShift(10204.2),"
+        " P.formatShift(-870), P.formatShift(0)]"
+    )
+    assert out[0] == pytest.approx(doppler_hz(437e6, 7.0), abs=1e-6)
+    assert out[1] == pytest.approx(received_hz(145.8e6, -3.0), abs=1e-6)
+    assert out[2] == pytest.approx(received_hz(145.8e6, 3.0), abs=1e-6)
+    assert out[1] > 145.8e6 > out[2]
+    assert out[3] is None  # NaN serialises as null
+    assert out[4:] == ["437.8000", "+10.2 kHz", "-0.9 kHz", "0.0 kHz"]
+
+
+def test_transmitter_rows_and_the_default_downlink():
+    rows = js("P.transmitterRows(D)", RADIO_RESPONSE)
+    assert [r["downlink"] for r in rows] == ["145.8000", "437.8000", "--"]
+    assert rows[0]["uplink"] == "144.4900"
+    assert rows[1]["baud"] == "9600" and rows[0]["baud"] == ""
+    assert rows[2]["downlinkHz"] is None
+    assert js("P.defaultTransmitter(P.transmitterRows(D))", RADIO_RESPONSE) == 0
+    only_up = {"transmitters": RADIO_RESPONSE["transmitters"][2:]}
+    assert js("P.defaultTransmitter(P.transmitterRows(D))", only_up) == -1
+    assert js("P.transmitterRows(null)") == []
+    assert js("P.transmitterRows({transmitters: [null, 3, 'x']})") == []
+
+
+def test_radio_note_gives_one_sentence_per_failure():
+    assert js("P.radioNote({ok: true, body: D})", RADIO_RESPONSE) == ""
+    failed = js("P.radioNote({ok: true, body: {transmitters: [], error: 'SatNOGS DB did not"
+                " answer, so the transmitter list could not be read.'}})")
+    assert failed.startswith("SatNOGS DB did not answer")
+    none = js("P.radioNote({ok: true, body: {transmitters: [], message: 'SatNOGS DB lists no"
+              " live transmitter for NORAD 5.'}})")
+    assert none == "SatNOGS DB lists no live transmitter for NORAD 5."
+    assert js("P.radioNote({ok: false, status: 0, body: null})") == (
+        "Transmitters: Could not reach the server."
+    )
+    assert js("P.radioNote({ok: true, body: {}})") == "No transmitter list came back."
+
+
+def test_doppler_track_and_path():
+    track = js("P.dopplerTrack(D, 437800000)", RATE_SAMPLES + [{"time": "junk"}, None])
+    assert len(track) == 4
+    assert track[0]["shiftHz"] > 0 > track[-1]["shiftHz"]
+    assert track[2]["shiftHz"] == 0 or abs(track[2]["shiftHz"]) < 1e-9
+    assert track[0]["hz"] == pytest.approx(437800000 * (1 + 6.0 / 299792.458), abs=1e-3)
+    path = js("P.dopplerPath(P.dopplerTrack(D, 437800000), 200, 50)", RATE_SAMPLES)
+    assert path.startswith("M0 2") and path.count("L") == 3 and path.endswith("L200 48")
+    assert js("P.dopplerPath([], 200, 50)") == ""
+    assert js("P.dopplerTrack(D, null)", RATE_SAMPLES) == []
+
+
+def test_doppler_curve_breaks_where_samples_are_missing():
+    # At a 10 s step the third and fourth samples come minutes late: SGP4
+    # skipped the instants between, so the curve starts a new piece there.
+    track = js("P.dopplerTrack(D, 437800000, 10)", RATE_SAMPLES)
+    assert [p["gap"] for p in track] == [False, False, True, True]
+    path = js("P.dopplerPath(P.dopplerTrack(D, 437800000, 10), 200, 50)", RATE_SAMPLES)
+    assert path.count("M") == 3 and path.count("L") == 1
+    # At a 210 s step nothing is missing, and with no step nothing is judged.
+    assert not any(p["gap"] for p in js("P.dopplerTrack(D, 437800000, 210)", RATE_SAMPLES))
+    assert not any(p["gap"] for p in js("P.dopplerTrack(D, 437800000)", RATE_SAMPLES))
+
+
+RADIO_PASSES = {
+    **PASSES_RESPONSE,
+    "count": 1,
+    "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES, range_rate_step_s=210.0,
+                    range_rate_skipped=0)],
+    "range_rate_requested_step_s": 10.0,
+}
+
+
+def test_pass_card_shows_transmitters_pointing_and_the_doppler_curve():
+    out = panel(
+        """
+        global.document.createElementNS = function (ns, tag) {
+          var e = new El(tag); e.ns = ns; return e;
+        };
+        var ctx = makeCtx();
+        P.init(ctx);
+        fill(ctx, '48.15', '11.58', '520');
+        await runPasses(ctx);
+        var before = ctx.mount.textContent;
+        var svgs = findAll(ctx.mount, function (e) { return e.tagName === 'SVG'; });
+        var items = findAll(ctx.mount, function (e) {
+          return /^passpanel-tx( |$)/.test(e.className);
+        });
+        var links = findAll(ctx.mount, function (e) { return e.tagName === 'A'; });
+        var classes = items.map(function (e) { return e.className; });
+        items[1].dispatch('click');
+        var afterIors = ctx.mount.textContent;
+        items[2].dispatch('click');
+        return {
+          before: before, afterIors: afterIors, afterUplink: ctx.mount.textContent,
+          svgs: svgs.length, items: classes,
+          itemsAfter: items.map(function (e) { return e.className; }),
+          href: links.length ? links[0].attrs.href : null, fetches: fetchCalls.length
+        };
+        """,
+        {"responses": {**OK_RESPONSES, "/passes": {"status": 200, "body": RADIO_PASSES},
+                       "/api/radiosat/25544": {"status": 200, "body": RADIO_RESPONSE}}},
+    )
+    before = out["before"]
+    assert "RADIO" in before and "SatNOGS DB" in before and "CC BY-SA 4.0" in before
+    assert out["href"] == "https://db.satnogs.org/"
+    assert "Mode V/V FM (crew R2+3)" in before and "up 144.4900" in before
+    assert "POINT AOS az 232 SW, LOS az 71 ENE" in before
+    # 145.8 MHz closing at 6 km/s: 145.8029 MHz, +2.9 kHz; opening at LOS, -2.9 kHz.
+    assert "TUNE 145.8029 (+2.9 kHz) to 145.7971 MHz (-2.9 kHz)" in before
+    # The label reads the step the server used, not the 10 s it was asked for.
+    assert "Every 210 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in before
+    assert "Every 10 s" not in before and "could not propagate" not in before
+    assert out["svgs"] == 1
+    assert "passpanel-tx-on" in out["items"][0]
+    assert "passpanel-tx-off" in out["items"][2]
+    # Picking IORS retunes every curve from the answer already held; no new request.
+    assert "TUNE 437.8088 (+8.8 kHz) to 437.7912 MHz (-8.8 kHz)" in out["afterIors"]
+    assert out["fetches"] == 3
+    # An uplink-only entry cannot be tuned, so the IORS curve stays.
+    assert "437.8088" in out["afterUplink"]
+    assert "passpanel-tx-on" in out["itemsAfter"][1]
+    assert "passpanel-tx-on" not in out["itemsAfter"][0]
+
+
+def test_pass_card_says_how_many_instants_sgp4_skipped():
+    gapped = {
+        **RADIO_PASSES,
+        "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES, range_rate_step_s=10.0,
+                        range_rate_skipped=2)],
+    }
+    out = panel(
+        """
+        global.document.createElementNS = function (ns, tag) {
+          var e = new El(tag); e.ns = ns; return e;
+        };
+        var ctx = makeCtx();
+        P.init(ctx);
+        fill(ctx, '48.15', '11.58', '520');
+        await runPasses(ctx);
+        var paths = findAll(ctx.mount, function (e) { return e.tagName === 'PATH'; });
+        return {text: ctx.mount.textContent, d: paths.length ? paths[0].attrs.d : null};
+        """,
+        {"responses": {**OK_RESPONSES, "/passes": {"status": 200, "body": gapped},
+                       "/api/radiosat/25544": {"status": 200, "body": RADIO_RESPONSE}}},
+    )
+    assert "2 instants SGP4 could not propagate left out; the curve breaks there." in out["text"]
+    assert "Every 10 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in out["text"]
+    assert out["d"] is not None and out["d"].count("M") == 3
+
+
+def test_a_transmitter_failure_keeps_the_passes_and_says_why():
+    out = panel(
+        """
+        var ctx = makeCtx();
+        P.init(ctx);
+        fill(ctx, '48.15', '11.58', '520');
+        await runPasses(ctx);
+        return ctx.mount.textContent;
+        """,
+        {"responses": {**OK_RESPONSES, "/passes": {"status": 200, "body": RADIO_PASSES},
+                       "/api/radiosat/25544": {"status": 500, "body": {}}}},
+    )
+    assert "Transmitters: The server failed to answer (HTTP 500)." in out
+    assert "POINT AOS az 232 SW, LOS az 71 ENE" in out
+    assert "TUNE" not in out
+    assert "1 pass of ISS (ZARYA)" in out
+
+
+def test_route_range_rate_answer_feeds_the_doppler_track(client):
+    from sda.radiosat import received_hz
+
+    body = _pass_body(OBSERVER, start=DEMO_EPOCH.isoformat(), hours=12, withRangeRate=True)
+    assert body["with_range_rate"] is True
+    resp = client.post("/passes", json=body)
+    assert resp.status_code == 200, resp.text
+    first = resp.json()["passes"][0]
+    samples = first["range_rate_samples"]
+    assert first["range_rate_skipped"] == 0
+    step = first["range_rate_step_s"]
+    assert step == 10.0
+    track = js(f"P.dopplerTrack(D, 437800000, {step!r})", samples)
+    assert len(track) == len(samples)
+    assert not any(p["gap"] for p in track)
+    assert track[0]["hz"] == pytest.approx(
+        received_hz(437800000, samples[0]["range_rate_km_s"]), abs=1e-3
+    )
+    assert track[0]["shiftHz"] > 0 > track[-1]["shiftHz"]
