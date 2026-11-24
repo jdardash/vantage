@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -39,29 +40,51 @@ router = APIRouter()
 SUBSCRIBE_WAIT_S = 2.0
 
 
+def screen_window(store: TLEStore, start: datetime, hours: float, km: float) -> list[dict]:
+    """One window of the live screen: find_conjunctions mapped through _globe_event.
+
+    Module level so a worker process can run it (``livescreen.screen_in_windows``).
+    """
+    from sda.conjunction import find_conjunctions
+    from sda.routes.worldview import _globe_event
+
+    events = find_conjunctions(
+        store,
+        hours=hours,
+        threshold_km=km,
+        start=start,
+        compute_probability=True,
+        coarse_step_seconds=livescreen.COARSE_STEP_SECONDS,
+    )
+    out = []
+    for event in events:
+        globe_event = _globe_event(event, store)
+        if globe_event is not None:
+            # Docked and co-orbiting sets (the pipeline flags them, never drops
+            # them) are marked so the page does not announce them as new threats.
+            globe_event["formation_excluded"] = event.formation_excluded
+            globe_event["formation_label"] = event.formation_label
+            out.append(globe_event)
+    return out
+
+
 def live_screen_fn(store: TLEStore) -> Callable[[], list[dict]]:
-    """The whole-catalog screen the live screen runs, read from the env on every run."""
+    """The whole-catalog screen the live screen runs, read from the env on every run.
+
+    The look-ahead is screened in half-hour windows spread over worker processes
+    (SDA_LIVE_SCREEN_WORKERS), so the server stays responsive and no process holds
+    more than one window's grid.
+    """
 
     def screen() -> list[dict]:
-        from sda.conjunction import find_conjunctions
-        from sda.routes.worldview import _globe_event
-
-        events = find_conjunctions(
+        return livescreen.screen_in_windows(
             store,
-            hours=live_screen_hours(),
-            threshold_km=live_screen_km(),
-            compute_probability=True,
+            screen_window,
+            datetime.now(UTC),
+            live_screen_hours(),
+            live_screen_km(),
+            livescreen.live_screen_workers(),
         )
-        out = []
-        for event in events:
-            globe_event = _globe_event(event, store)
-            if globe_event is not None:
-                # Docked and co-orbiting sets (the pipeline flags them, never drops
-                # them) are marked so the page does not announce them as new threats.
-                globe_event["formation_excluded"] = event.formation_excluded
-                globe_event["formation_label"] = event.formation_label
-                out.append(globe_event)
-        return out
 
     return screen
 
