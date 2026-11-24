@@ -986,6 +986,8 @@
   <div id="ext-agent"></div>
   <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
   <div id="ext-maritime"></div>
+  <!-- Ship particulars, destination, ETA estimate, inferred port calls, port boards (vesselcard.js) -->
+  <div id="ext-vesselcard"></div>
   <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
   <div id="ext-intel"></div>
   <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
@@ -1286,6 +1288,7 @@
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
 <script src="static/js/maritime.js"></script>
+<script src="static/js/vesselcard.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
 <script src="static/js/infra.js"></script>
@@ -1712,7 +1715,8 @@ var EXTENSIONS = [
   { global: 'SDAConjHeat', mount: 'ext-conjheat' },
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
-  { global: 'SDACamView', mount: 'ext-camview' }
+  { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAVesselCard', mount: 'ext-vesselcard' }
 ];
 
 function wirePanelCollapse(h3) {

@@ -476,10 +476,19 @@ def sanction_flags(track: dict, store: sanctions.SanctionsStore) -> dict:
     """``sanction`` for an MMSI match (listed), ``name_match`` for a name-only lead."""
     out: dict[str, Any] = {}
     hits = store.vessel(mmsi=track.get("mmsi", ""))
+    matched_on = "mmsi"
+    if not hits:
+        # The IMO number from the vessel's own AIS static report (sda.vesselinfo).
+        from sda import vesselinfo
+
+        imo = (vesselinfo.particulars(track.get("mmsi", "")) or {}).get("imo")
+        if imo:
+            hits = store.vessel(imo=imo)
+            matched_on = "imo"
     if hits:
         h = hits[0]
         out["sanction"] = {
-            "listed": True, "matched_on": "mmsi", "source": h["source"],
+            "listed": True, "matched_on": matched_on, "source": h["source"],
             "programme": h["programme"], "name": h["name"], "imo": h["imo"],
             "remarks": _short(h["remarks"]), "url": h["url"], "listings": len(hits),
         }

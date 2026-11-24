@@ -331,3 +331,16 @@ project's own, shared with `static/js/omnisearch.js`.
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/camview.js` | [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view) | `src/data/cctvViewshed.js` (`cameraHue`, `viewshedColors`), `src/data/cctvFootprint.js` (`planeDimensions`), `src/data/directionText.js` (`directionToHeading`) | fca2c81d86747c17a211c7f7a009af387633d229 | MIT, Copyright (c) 2026 Bilawal Sidhu | The golden-angle camera hue (137.50776405003785 deg) copied as `hue()`; the fill and line alpha levels (0.12 / 0.22, 0.85 / 1.0) and saturation and lightness; the pose limits (pitch -89 to 89) and the pitched far plane with its vertical field of view from a 16:9 aspect, whose top tilts forward on a downward pitch; the travel-direction tier ("NB", "Northbound", ...) of the name parser, offered as a one-click guess only. Ported to ES5. Ours: the terrain-clipped ground footprint (24 samples per ray, line-of-sight walk with refraction, rays every 2 degrees, the full circle while the heading is unknown), the per-camera pose store, the card control and the clickable cone entities. Not taken: `fallbackHeadingFromId` (it invents a heading from an id hash) and the bare-cardinal and intercardinal tiers of the name parser (street names such as "NE 45th St") |
+## Ship particulars, destination, ETA and port calls (beat-paid-products task B3)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/vesselinfo.py` (`searoute_router`) | [genthalili/searoute-py](https://github.com/genthalili/searoute-py) | the `searoute` package, version 1.6.0 from PyPI, called as a library (optional extra `[marine]`) | PyPI 1.6.0 (repo pushed 2026-05-17) | Apache-2.0 | Nothing copied: the package and its bundled marine network are a dependency. Sea-route length in nautical miles and the route line feed the ETA estimate |
+| `src/sda/vesselinfo.py` (`merge_static`), `tests/data/ais/*.json` | [aisstream/ais-message-models](https://github.com/aisstream/ais-message-models) | `type-definition.yaml` (`ShipStaticData`, `StaticDataReport`) | read 2026-11-23 | none stated; field names only | The field names of the two static message types; the fixtures follow that shape and were written by hand, not captured |
+| `src/sda/vesselinfo.py` (`type_name`) | ITU-R M.1371-5, table 53 | n/a | n/a | Standard, facts only | The ship and cargo type names and the hazardous category digit |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Ship particulars, destination and ETA | AIS messages 5 and 24 over the existing AISStream subscription (`AISSTREAM_API_KEY`, free) | AISStream terms; values are what the crew entered and are shown as such |
+| Ports (positions, UN/LOCODE, harbour size) | NGA World Port Index (Pub 150), already imported by `python -m sda.infra import --only port` | Public domain (US Government) |
+| Owner and manager link | Equasis, `https://www.equasis.org` (free registration) | A plain link built from the IMO number; Equasis is never fetched or scraped |
