@@ -849,6 +849,7 @@
         var links = cardRow('LiveATC', '');
         link(links, rt.origin.liveatc, rt.origin.icao);
         link(links, rt.destination.liveatc, rt.destination.icao);
+        if (global.SDAAirportBoard) global.SDAAirportBoard.attachRoute(links, rt);
         cardRow('Route note', (rt.note || '') +
           (rt.plausible === false ? ' It does not match the current position.' : ''));
       } else if (!card.private) {
