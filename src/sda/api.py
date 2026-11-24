@@ -35,6 +35,7 @@ from sda.ratelimit import (
     cors_origins,
 )
 from sda.routes.agent import router as agent_router
+from sda.routes.aircraftdb import router as aircraftdb_router
 from sda.routes.analysis import router as analysis_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
@@ -1083,6 +1084,7 @@ app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
 app.include_router(relmotion_router)
+app.include_router(aircraftdb_router)
 
 
 def run() -> None:

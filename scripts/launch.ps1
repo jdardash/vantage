@@ -99,6 +99,7 @@ $Keys = @(
     @{ Name = 'SDA_SPACETRACK_USER';   Cost = 'free'; Secret = $false; Unlocks = 'Space-Track GP, TIP and CDM pulls';             From = 'space-track.org account' }
     @{ Name = 'SDA_SPACETRACK_PASS';   Cost = 'free'; Secret = $true;  Unlocks = 'pairs with SDA_SPACETRACK_USER';                From = 'space-track.org account' }
     @{ Name = 'SDA_WEBHOOK_URLS';      Cost = 'free'; Secret = $true;  Unlocks = 'alert delivery to Slack, Discord or a webhook'; From = 'your chat tool, comma separated' }
+    @{ Name = 'SDA_CONTACT_URL';       Cost = 'free'; Secret = $false; Unlocks = 'aircraft photos on the card (planespotters.net asks servers for a contact)'; From = 'a URL or email of yours that reaches you (optional; the card works without it)' }
 )
 
 # Every process-environment change goes through Set-ProcessEnv so the previous

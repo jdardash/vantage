@@ -990,6 +990,8 @@
   <div id="ext-intel"></div>
   <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
   <div id="ext-aviation"></div>
+  <!-- Aircraft filter and every aircraft on the globe, with the card's air data, serial, age, country and photo (aircraftcard.js) -->
+  <div id="ext-aircraftcard"></div>
   <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
   <div id="ext-infra"></div>
   <!-- Orbit visuals: colour by type, owner, orbit class, age, size, decade or sunlight; watchlist; visible tonight; planes, debris clouds, history, shadow, footprints (orbitviz.js) -->
@@ -1288,6 +1290,7 @@
 <script src="static/js/maritime.js"></script>
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
+<script src="static/js/aircraftcard.js"></script>
 <script src="static/js/infra.js"></script>
 <script src="static/js/orbitviz.js"></script>
 <script src="static/js/passnotify.js"></script>
@@ -1712,7 +1715,8 @@ var EXTENSIONS = [
   { global: 'SDAConjHeat', mount: 'ext-conjheat' },
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
-  { global: 'SDACamView', mount: 'ext-camview' }
+  { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -2894,66 +2898,18 @@ function renderVisibleOrbits() {
 }
 
 // ===== FLIGHT LAYER (CIVILIAN) =====
+// Every aircraft OpenSky reports, uncapped; static/js/aircraftcard.js draws them
+// as one point collection with a filter bar and level-of-detail labels.
 async function loadFlights() {
   if (!layerState.flights) return;
   try {
     var resp = await fetch(API + '/api/flights');
     if (!resp.ok) return;
     var data = await resp.json();
-    var flights = data.flights || [];
-    $('count-air').textContent = flights.length;
-    $('stat-air').textContent = 'AIR: ' + flights.length;
-
-    var currentIds = new Set();
-    for (var i = 0; i < flights.length; i++) {
-      var f = flights[i];
-      if (!f.lon || !f.lat) continue;
-      currentIds.add(f.icao24);
-      var id = 'flight-' + f.icao24;
-      var alt = (f.alt_m || 10000);
-      var ptColor = Cesium.Color.fromCssColorString('#44aaff');
-
-      if (flightEntities[id]) {
-        flightEntities[id].position = Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt);
-      } else {
-        var showLabel = detectionLevel === 'full' || (detectionLevel === 'sparse' && i % 10 === 0);
-        flightEntities[id] = viewer.entities.add({
-          id: id, name: (f.callsign || f.icao24).trim(),
-          position: Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt),
-          point: {
-            pixelSize: detectionMode ? 5 : 3,
-            color: ptColor,
-            outlineColor: detectionMode ? Cesium.Color.WHITE.withAlpha(0.3) : Cesium.Color.TRANSPARENT,
-            outlineWidth: detectionMode ? 2 : 0,
-          },
-          label: {
-            text: detectionMode
-              ? ((f.callsign || f.icao24).trim() + '\n' + f.icao24)
-              : (f.callsign || '').trim(),
-            font: '9px JetBrains Mono',
-            fillColor: ptColor,
-            outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            pixelOffset: new Cesium.Cartesian2(8, -5),
-            scaleByDistance: new Cesium.NearFarScalar(5e4, 1, 2e6, 0),
-            translucencyByDistance: new Cesium.NearFarScalar(1e5, 1, 5e6, 0),
-            showBackground: detectionMode,
-            backgroundColor: Cesium.Color.BLACK.withAlpha(0.5),
-            show: detectionMode ? showLabel : true,
-          },
-          properties: {
-            type: 'aircraft', icao24: f.icao24,
-            origin_country: f.origin_country, velocity: f.velocity, heading: f.heading,
-          }
-        });
-      }
-    }
-    for (var fid in flightEntities) {
-      if (!currentIds.has(fid.replace('flight-', ''))) {
-        viewer.entities.remove(flightEntities[fid]);
-        delete flightEntities[fid];
-      }
-    }
+    var n = data.count || 0;
+    $('count-air').textContent = n;
+    $('stat-air').textContent = 'AIR: ' + n;
+    if (window.SDAAircraftCard) SDAAircraftCard.setFlights(data);
   } catch (e) { /* silent */ }
 }
 
@@ -3526,6 +3482,7 @@ function refreshEntityVisuals() {
     var fe = flightEntities[fid];
     if (fe.point) { fe.point.pixelSize = detectionMode ? 5 : 3; }
   }
+  if (window.SDAAircraftCard) SDAAircraftCard.refreshStyle();
   for (var mid in milEntities) {
     var me = milEntities[mid];
     if (me.point) {
@@ -4108,6 +4065,7 @@ function toggleLayer(layer, enabled) {
   }
   if (layer === 'flights') {
     for (id in flightEntities) { flightEntities[id].show = enabled; }
+    if (window.SDAAircraftCard) SDAAircraftCard.setVisible(enabled);
     if (enabled) { loadFlights(); addIntelItem('Aircraft layer enabled'); }
   }
   if (layer === 'military') {
