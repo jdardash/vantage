@@ -671,6 +671,9 @@
   <!-- Look up from any point on Earth (static/js/skyview.js) -->
   <div id="ext-skyview"></div>
 
+  <!-- Seeing, transparency, cloud layers, light pollution and a dark-sky finder (static/js/observing.js) -->
+  <div id="ext-observing"></div>
+
   <!-- Camera -->
   <div class="panel">
     <h3>Camera [7-0]</h3>
@@ -1342,6 +1345,7 @@
 <script src="static/js/camview.js"></script>
 <script src="static/js/importer.js"></script>
 <script src="static/js/avwx.js"></script>
+<script src="static/js/observing.js"></script>
 
 <script>
 // ============================================================
@@ -1746,6 +1750,7 @@ var EXTENSIONS = [
   { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
   { global: 'SDAAvWx', mount: 'ext-avwx' },
   { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' }
+  { global: 'SDAObserving', mount: 'ext-observing' }
 ];
 
 function wirePanelCollapse(h3) {
