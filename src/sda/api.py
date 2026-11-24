@@ -62,6 +62,7 @@ from sda.routes.sitewatch import router as sitewatch_router
 from sda.routes.space import router as space_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
+from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
 from sda.tle_store import STALE_THRESHOLD_HOURS, TLEStore
@@ -1042,6 +1043,7 @@ app.include_router(bodies_router)
 app.include_router(czml_router)
 app.include_router(sitewatch_router)
 app.include_router(places_router)
+app.include_router(wayback_router)
 
 
 def run() -> None:
