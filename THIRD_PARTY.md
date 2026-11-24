@@ -436,3 +436,16 @@ project's own, shared with `static/js/omnisearch.js`.
 | Ship particulars, destination and ETA | AIS messages 5 and 24 over the existing AISStream subscription (`AISSTREAM_API_KEY`, free) | AISStream terms; values are what the crew entered and are shown as such |
 | Ports (positions, UN/LOCODE, harbour size) | NGA World Port Index (Pub 150), already imported by `python -m sda.infra import --only port` | Public domain (US Government) |
 | Owner and manager link | Equasis, `https://www.equasis.org` (free registration) | A plain link built from the IMO number; Equasis is never fetched or scraped |
+## Aviation weather and airspace (beat-paid-products task B5)
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| METARs, TAFs, SIGMETs, AIRMETs, international SIGMETs, G-AIRMETs | NOAA/NWS Aviation Weather Center, `https://aviationweather.gov/data/cache/metars.cache.csv.gz`, `tafs.cache.xml.gz` and `https://aviationweather.gov/api/data/{airsigmet,isigmet,gairmet}?format=json`, keyless, each product asked at most once a minute and cached 5 to 10 minutes (`sda/avwx.py`) | US Government work, public domain; credited as NOAA/NWS Aviation Weather Center. Not for flight planning |
+| Temporary flight restrictions | FAA, `https://tfr.faa.gov/tfrapi/exportTfrList`, the geoserver WFS layer `TFR:V_TFR_LOC` (shapes) and `https://tfr.faa.gov/download/detail_{year}_{seq}.xml` (altitudes and times), keyless | US Government work, public domain; credited as FAA |
+| North Atlantic tracks | FAA NOTAM Management System, `https://nms.aim.faa.gov/datanat/nat.json`, keyless, cached 30 minutes | US Government work, public domain. flightplandatabase.com was tried first and dropped: it returned an empty list under a 100-requests-a-day limit |
+| US Class B, C, D and E2 airspace | FAA Aeronautical Information Services, ArcGIS `Class_Airspace` FeatureServer query, keyless, 2 degree tiles cached 24 hours | US Government work, public domain |
+| Lightning flashes | NOAA GOES-19 and GOES-18 GLM L2 LCFA files from the NOAA Open Data Dissemination buckets on AWS (`noaa-goes19`, `noaa-goes18`), read with h5py (optional extra `.[avwx]`, BSD-3-Clause) | NOAA data, public domain, no restrictions on use |
+| FIR outlines and names | VATSpy Data Project, release v2611.2 (`Boundaries.geojson`, `VATSpy.dat`), [vatsimnetwork/vatspy-data-project](https://github.com/vatsimnetwork/vatspy-data-project), downloaded by `python -m sda.airspace import` into `SDA_AIRSPACE_DIR`, never into the repo; trimmed samples in `tests/data/airspace` | CC BY-SA 4.0. Attributed on every FIR card and in the panel, with the caveat that it is a flight-simulation dataset and not an official source |
+| Runways and navaids | OurAirports `runways.csv` and `navaids.csv` (`https://davidmegginson.github.io/ourairports-data/`), downloaded by the same import into SQLite with an R*Tree | Public domain (OurAirports dedicates its data to the public domain) |
+
+No code was copied for this task. Flight category bands follow the FAA definitions (AIM 7-1-7); the category colours are the common FAA chart convention.

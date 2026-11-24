@@ -39,6 +39,7 @@ from sda.routes.analysis import router as analysis_router
 from sda.routes.areasearch import router as areasearch_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
+from sda.routes.avwx import router as avwx_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
 from sda.routes.cadastre import router as cadastre_router
@@ -1100,6 +1101,7 @@ app.include_router(lidar_roof_router)
 app.include_router(importer_router)
 app.include_router(areasearch_router)
 app.include_router(vessels_router)
+app.include_router(avwx_router)
 
 
 def run() -> None:
