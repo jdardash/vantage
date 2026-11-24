@@ -40,6 +40,7 @@ from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
+from sda.routes.cadastre import router as cadastre_router
 from sda.routes.cameras import router as cameras_router
 from sda.routes.conflict import router as conflict_router
 from sda.routes.conjlive import router as conjlive_router
@@ -1078,6 +1079,7 @@ app.include_router(knowledge_router)
 app.include_router(directions_router)
 app.include_router(streetlevel_router)
 app.include_router(conjlive_router)
+app.include_router(cadastre_router)
 app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
