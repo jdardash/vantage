@@ -78,6 +78,7 @@ from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.trafficcounts import router as trafficcounts_router
+from sda.routes.vessels import router as vessels_router
 from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
@@ -1098,6 +1099,7 @@ app.include_router(landclassify_router)
 app.include_router(lidar_roof_router)
 app.include_router(importer_router)
 app.include_router(areasearch_router)
+app.include_router(vessels_router)
 
 
 def run() -> None:

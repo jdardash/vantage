@@ -423,3 +423,16 @@ project's own, shared with `static/js/omnisearch.js`.
 | Honolulu zoning (`us-hnl-zoning`) | City and County of Honolulu, Hawaii Statewide GIS Program; `geodata.hawaii.gov`; owner names and mailing addresses are withheld on the card | Public record, free to use (no licence restriction stated); credited on screen |
 | Dropped | Tennessee statewide parcels (tnmap.tn.gov) (the service asks for a token); Texas StratMap land parcels (the feature service was not found at its address); Wisconsin statewide parcels (published as a download only, no live service found); Nebraska statewide parcels (terms say official, internal use by the State only); Mississippi MDEQ parcels (no licence or terms stated); Maryland property data (published as parcel points, not parcel shapes) | Not used |
 | Donor search | Nothing in `reference/` reads parcels or zoning; on GitHub, urbankitstudio/atlas is the only maintained registry of open US parcel services found, and it was used as a lead list, not as code | MIT |
+## Ship particulars, destination, ETA and port calls (beat-paid-products task B3)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/vesselinfo.py` (`searoute_router`) | [genthalili/searoute-py](https://github.com/genthalili/searoute-py) | the `searoute` package, version 1.6.0 from PyPI, called as a library (optional extra `[marine]`) | PyPI 1.6.0 (repo pushed 2026-05-17) | Apache-2.0 | Nothing copied: the package and its bundled marine network are a dependency. Sea-route length in nautical miles and the route line feed the ETA estimate |
+| `src/sda/vesselinfo.py` (`merge_static`), `tests/data/ais/*.json` | [aisstream/ais-message-models](https://github.com/aisstream/ais-message-models) | `type-definition.yaml` (`ShipStaticData`, `StaticDataReport`) | read 2026-11-23 | none stated; field names only | The field names of the two static message types; the fixtures follow that shape and were written by hand, not captured |
+| `src/sda/vesselinfo.py` (`type_name`) | ITU-R M.1371-5, table 53 | n/a | n/a | Standard, facts only | The ship and cargo type names and the hazardous category digit |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Ship particulars, destination and ETA | AIS messages 5 and 24 over the existing AISStream subscription (`AISSTREAM_API_KEY`, free) | AISStream terms; values are what the crew entered and are shown as such |
+| Ports (positions, UN/LOCODE, harbour size) | NGA World Port Index (Pub 150), already imported by `python -m sda.infra import --only port` | Public domain (US Government) |
+| Owner and manager link | Equasis, `https://www.equasis.org` (free registration) | A plain link built from the IMO number; Equasis is never fetched or scraped |

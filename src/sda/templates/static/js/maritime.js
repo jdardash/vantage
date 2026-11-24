@@ -188,7 +188,7 @@
     if (s) {
       lines.push({ text: 'SANCTIONED: ' + str(s.source) + ', ' + str(s.programme), cls: 'bad' });
       lines.push({ text: 'Listed as ' + str(s.name) + (str(s.imo) ? ', IMO ' + s.imo : '') +
-        ' (MMSI match)', cls: '' });
+        (s.matched_on === 'imo' ? ' (IMO match)' : ' (MMSI match)'), cls: '' });
       if (str(s.remarks)) lines.push({ text: s.remarks, cls: 'remark' });
     } else if (v.name_match) {
       var n = v.name_match;
@@ -543,6 +543,8 @@
       m.selected = v.mmsi;
       var flag = v.sanction || v.name_match;
       showCard(vesselCard(v), flag ? flag.url : '');
+      // Particulars, destination, ETA and port calls (vesselcard.js).
+      if (global.SDAVesselCard) global.SDAVesselCard.attach(m.card, v.mmsi);
       note('Vessel: ' + vesselName(v) + (v.sanction ? ' (sanctioned)' :
         (v.estimate ? ' (dark, estimated)' : '')));
       if (m.enabled) drawVessels();

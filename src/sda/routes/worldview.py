@@ -2492,11 +2492,17 @@ def _ais_vessels() -> dict[str, dict]:
 
 
 def ais_subscribe_frame(api_key: str) -> str:
-    """The AISStream subscribe frame: whole globe, position reports only."""
+    """The AISStream subscribe frame: whole globe, positions plus static data.
+
+    The two static types (ship particulars, destination, ETA) go to
+    sda.vesselinfo; only PositionReport frames write the position cache.
+    """
+    from sda import vesselinfo
+
     return json.dumps({
         "APIKey": api_key,
         "BoundingBoxes": [[[-90.0, -180.0], [90.0, 180.0]]],
-        "FilterMessageTypes": ["PositionReport"],
+        "FilterMessageTypes": ["PositionReport", *vesselinfo.STATIC_TYPES],
     })
 
 
@@ -2516,7 +2522,14 @@ def ais_ingest(payload: object) -> bool:
     if mmsi is None:
         return False
 
+    from sda import vesselinfo
+
     message = payload.get("Message")
+    if (isinstance(message, dict) and "PositionReport" not in message
+            and any(k in message for k in vesselinfo.STATIC_TYPES)):
+        # Static data (particulars, destination, ETA): never a position row.
+        vesselinfo.merge_static(str(mmsi), message)
+        return False
     report = (message or {}).get("PositionReport") or {} if isinstance(message, dict) else {}
     lat = report.get("Latitude", meta.get("latitude"))
     lon = report.get("Longitude", meta.get("longitude"))
@@ -2541,6 +2554,8 @@ def ais_ingest(payload: object) -> bool:
         "time_utc": str(meta.get("time_utc") or ""),
         "received": time.time(),
     }
+    vesselinfo.record_position(str(mmsi), vessels[str(mmsi)]["received"], lat_f, lon_f,
+                               report.get("Sog"))
     _AIS_STATE["messages"] = _as_int(_AIS_STATE.get("messages")) + 1
 
     # Oldest-first eviction keeps the cache bounded without a sweep on every
