@@ -293,3 +293,26 @@ scenario("reinit_keeps_one_button", r"""
 def test_reinit_keeps_one_button_and_panel(ran):
     r = value(ran, "reinit_keeps_one_button")
     assert r == {"buttons": 1, "panels": 1, "hidden": "none"}
+
+
+scenario("stale_elements_say_why", r"""
+  var stale = { stale: true, sentence: 'The elements of ISS (ZARYA) (20.3 days) are more ' +
+    'than 14 days from this time, so SGP4 may be kilometres off and every figure here is a ' +
+    'guide only.' };
+  route('/api/relative-motion', Object.assign({}, MOTION, { elements: stale, guide: true }));
+  route('/api/cw-tradespace', Object.assign({}, TRADE, { elements: stale, guide: true }));
+  var k = makeCtx({ conjunction: { primary: 25544, secondary: 67796,
+                                   tca: '2026-10-12T02:58:33Z' } });
+  window.SDARelMotion.init(k.ctx);
+  await settle();
+  var heads = byClass(k.mount, 'rm-cw');
+  return { text: texts(k.mount), heads: heads.length,
+           guides: heads.filter(function (h) { return h.has('rm-guide'); }).length };
+""")
+
+
+def test_stale_elements_say_why(ran):
+    r = value(ran, "stale_elements_say_why")
+    # Once under the motion plot and once over the burn table, both styled as a guide.
+    assert r["text"].count("more than 14 days from this time") == 2
+    assert r["heads"] == 2 and r["guides"] == 2

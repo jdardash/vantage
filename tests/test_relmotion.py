@@ -295,3 +295,132 @@ def test_satrec_built_with_wgs72(near_iss_satrec):
     l1, l2 = _near_iss_text().splitlines()[1:3]
     ref = Satrec.twoline2rv(l1, l2, WGS72)
     assert ref.no_kozai == near_iss_satrec.no_kozai
+
+
+# --- safety review 2026-11-23: element age ------------------------------------------
+
+
+def test_fresh_elements_are_not_a_guide(client):
+    body = client.post("/api/relative-motion", json={
+        "primary": 25544, "secondary": NEAR_ISS, "center": T0.isoformat(),
+        "span_minutes": 10, "step_s": 30,
+    }).json()
+    e = body["elements"]
+    # The demo ISS epoch is 2026-03-22 03:54:40 UTC, 8.09 h before T0.
+    assert e["primary_age_days"] == pytest.approx(0.337, abs=1e-3)
+    assert e["secondary_age_days"] == pytest.approx(0.337, abs=1e-3)
+    assert e["limit_days"] == 14.0 and e["stale"] is False and e["sentence"] == ""
+    assert body["guide"] is False
+
+
+def test_old_elements_make_both_answers_a_guide_and_say_why(client):
+    later = T0 + timedelta(days=20)
+    motion = client.post("/api/relative-motion", json={
+        "primary": 25544, "secondary": NEAR_ISS, "center": later.isoformat(),
+        "span_minutes": 10, "step_s": 30,
+    }).json()
+    e = motion["elements"]
+    assert e["stale"] is True and e["primary_age_days"] == pytest.approx(20.337, abs=1e-3)
+    assert motion["guide"] is True
+    assert "more than 14 days from this time" in e["sentence"]
+    assert "ISS (ZARYA) (20.3 days) and NEAR ISS (20.3 days)" in e["sentence"]
+    trade = client.post("/api/cw-tradespace", json={
+        "primary": 25544, "secondary": NEAR_ISS, "tca": later.isoformat(),
+        "lead_hours": [0.5], "dv_m_s": [0.01],
+    }).json()
+    assert trade["elements"]["stale"] is True and trade["guide"] is True
+    assert trade["elements"]["sentence"]
+
+
+def test_elements_after_the_evaluation_time_count_too(store):
+    tle = store.get(25544)
+    ages = routes._element_ages(tle, tle, tle.epoch - timedelta(days=15))
+    assert ages["primary_age_days"] == pytest.approx(-15.0)
+    assert ages["stale"] is True and "15.0 days" in ages["sentence"]
+    edge = routes._element_ages(tle, tle, tle.epoch + timedelta(days=14))
+    assert edge["stale"] is False
+
+
+# --- safety review 2026-11-23: straight line plus burn against integrated truth ----
+#
+# XING crosses the ISS at 90 degrees at 2026-03-22 12:00 UTC with a 0.51 km miss
+# at 10.83 km/s. Its elements were fitted once with sda.rv2tle.state_to_tle (the
+# ISS state with the velocity turned 90 degrees about radial, offset 0.5 km
+# perpendicular to the relative velocity) and are pinned here so the geometry
+# cannot move. Truth for each burn: the primary's SGP4 path plus the burn's
+# displacement from a two-body plus J2 (WGS72) RK4 integration of the burned and
+# unburned states from the burn time, closest approach on a 0.5 s grid with
+# chord refinement.
+
+XING = 90002
+XING_TEXT = (
+    "XING\n"
+    "1 90002U 26001A   26081.50000000  .00000000  00000-0  00000-0 0  9992\n"
+    "2 90002  97.8282  92.7933 0011872 317.1469  93.9797 15.48259875    11\n"
+)
+_MU, _RE, _J2 = 398600.8, 6378.135, 0.001082616
+
+
+def _accel(r: np.ndarray) -> np.ndarray:
+    rn = np.linalg.norm(r, axis=-1, keepdims=True)
+    z = r[..., 2:3]
+    f = 5.0 * z**2 / rn**2
+    k = 1.5 * _J2 * _MU * _RE**2 / rn**5
+    j2 = k * np.concatenate([r[..., :1] * (f - 1), r[..., 1:2] * (f - 1), z * (f - 3)], axis=-1)
+    return -_MU * r / rn**3 + j2
+
+
+def _rk4(r: np.ndarray, v: np.ndarray, dt: float, n: int) -> tuple[np.ndarray, np.ndarray]:
+    for _ in range(n):
+        a1 = _accel(r)
+        a2 = _accel(r + 0.5 * dt * v)
+        a3 = _accel(r + 0.5 * dt * v + 0.25 * dt * dt * a1)
+        a4 = _accel(r + dt * v + 0.5 * dt * dt * a2)
+        r, v = (r + dt * v + dt * dt / 6.0 * (a1 + a2 + a3),
+                v + dt / 6.0 * (a1 + 2 * a2 + 2 * a3 + a4))
+    return r, v
+
+
+def test_tradespace_rows_match_integrated_truth_for_a_fast_crossing(monkeypatch):
+    from sda.relmotion import sgp4_states
+
+    s = TLEStore()
+    s.load_from_text(DEMO_TLE_TEXT)
+    s.load_from_text(XING_TEXT)
+    monkeypatch.setattr(routes, "_store", lambda: s)
+    app = FastAPI()
+    app.include_router(routes.router)
+    body = TestClient(app).post("/api/cw-tradespace", json={
+        "primary": 25544, "secondary": XING, "tca": T0.isoformat(), "lead_hours": [1.0],
+    }).json()
+    assert body["miss_km_before"] == pytest.approx(0.512, abs=0.005)
+    assert body["relative_speed_km_s"] == pytest.approx(10.83, abs=0.01)
+    assert body["guide"] is False and body["elements"]["stale"] is False
+    rows = body["rows"]
+    limit = body["cw"]["limit_km"]
+    assert len(rows) == 30 and all(r["valid"] for r in rows)
+
+    sp, ss = build_satrec(s.get(25544)), build_satrec(s.get(XING))
+    lead = 3600.0
+    window = 60.0  # every row's TCA shift is under 2 s at this speed
+    r0, v0, _ = sgp4_states(sp, T0 - timedelta(seconds=lead), np.zeros(1))
+    basis = ric_basis(r0[0], v0[0])
+    axis = {"R": 0, "I": 1, "C": 2}
+    dv = np.array([np.zeros(3)] + [basis[axis[r["axis"]]] * r["sign"] * r["dv_m_s"] / 1000.0
+                                   for r in rows])
+    pos = np.tile(r0[0], (len(dv), 1))
+    vel = np.tile(v0[0], (len(dv), 1)) + dv
+    pos, vel = _rk4(pos, vel, 2.0, int((lead - window) / 2.0))
+    ts = np.arange(-window, window + 1e-9, 0.5)
+    rp, _, _ = sgp4_states(sp, T0 - timedelta(seconds=window), ts + window)
+    rs, _, _ = sgp4_states(ss, T0 - timedelta(seconds=window), ts + window)
+    shifts = np.empty((len(ts), len(dv) - 1, 3))
+    for k in range(len(ts)):
+        shifts[k] = pos[1:] - pos[0]
+        pos, vel = _rk4(pos, vel, 0.5, 1)
+    rel = rs[:, None, :] - (rp[:, None, :] + shifts)
+    d = rel[1:] - rel[:-1]
+    f = np.clip(-np.sum(rel[:-1] * d, axis=2) / np.maximum(np.sum(d * d, axis=2), 1e-30), 0, 1)
+    truth = np.min(np.linalg.norm(rel[:-1] + f[..., None] * d, axis=2), axis=0)
+    errors = np.array([r["miss_km"] for r in rows]) - truth
+    assert np.all(np.abs(errors) <= limit), (errors.max(), errors.min(), limit)

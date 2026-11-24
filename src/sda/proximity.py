@@ -26,7 +26,13 @@ nothing here re-derives a bound):
 
 When more than ``max_candidates`` objects pass phase 1 the closest
 ``max_candidates`` (by chord distance) are refined and the result says
-``truncated``: the list is then incomplete and must say so on screen.
+``truncated``: the list is then incomplete and must say so on screen. Objects
+the gate could not evaluate (margin -inf) rank after every finite margin, so
+they never take a refinement slot from a real close approach; ``passed_gate``
+and ``unscreenable`` count what passed so the note can say what was dropped.
+
+The per-pair ``find_conjunctions`` calls pass ``record_history=False``: these
+sub-screens never enter the shared history behind GET /conjunctions/history.
 """
 
 from __future__ import annotations
@@ -75,6 +81,8 @@ class ProximityResult:
     hits: list[ProximityHit]
     candidates: int
     truncated: bool
+    passed_gate: int = 0
+    unscreenable: int = 0
 
 
 def _gate_block(
@@ -148,20 +156,24 @@ def neighbours(
     margin = np.concatenate(margins) if margins else np.zeros(0)
 
     passing = np.nonzero(margin <= 0.0)[0]
+    passed_gate = int(passing.size)
+    unscreenable = int(np.count_nonzero(np.isneginf(margin[passing])))
     truncated = passing.size > max_candidates
     if truncated:
-        order = np.argsort(margin[passing], kind="stable")
+        # -inf means "could not evaluate", not "closest": rank those last.
+        rank = np.where(np.isneginf(margin[passing]), np.inf, margin[passing])
+        order = np.argsort(rank, kind="stable")
         passing = passing[order[:max_candidates]]
     kept = [others[i].norad_id for i in passing.tolist()]
     if not kept:
-        return ProximityResult(norad_id, [], 0, False)
+        return ProximityResult(norad_id, [], 0, False, passed_gate, unscreenable)
 
     events = [
         event
         for other_id in kept
         for event in find_conjunctions(
             store, norad_ids=[norad_id, other_id], hours=hours, threshold_km=radius_km,
-            start=start, compute_probability=False,
+            start=start, compute_probability=False, record_history=False,
         )
     ]
     best: dict[int, tuple[float, datetime, float]] = {}
@@ -189,4 +201,6 @@ def neighbours(
                 pass
         hits.append(ProximityHit(other, name, tca, float(range_km), ric, float(vrel)))
     hits.sort(key=lambda h: (h.range_km, h.norad_id))
-    return ProximityResult(norad_id, hits, len(kept), bool(truncated))
+    return ProximityResult(
+        norad_id, hits, len(kept), bool(truncated), passed_gate, unscreenable
+    )

@@ -49,6 +49,9 @@ MAX_PROXIMITY_RADIUS_KM = 200.0
 # A straight-line encounter is not checked past this TCA shift; beyond it the
 # tradespace is a guide outright (a crawl, not a crossing).
 MAX_TCA_SHIFT_S = 3600.0
+# Elements further than this from the evaluation time make every figure a
+# guide: SGP4 error grows to kilometres within days (Vallado 2013, ch. 9).
+STALE_ELEMENTS_DAYS = 14.0
 
 TRADESPACE_NOTE = (
     "Clohessy-Wiltshire, one impulsive burn on the primary. A guide for comparing "
@@ -118,6 +121,34 @@ def _drift_sentence(deviation_km: float, valid: bool, where: str) -> str:
     return text + ("." if valid else ", so the CW figures are a guide only.")
 
 
+def _element_ages(tle_p: TLERecord, tle_s: TLERecord, when: datetime) -> dict[str, Any]:
+    """Days from each object's TLE epoch to ``when`` and whether that makes a guide.
+
+    Positive means the elements are older than ``when``; either sign counts
+    against the limit, since SGP4 degrades both ways from the epoch.
+    """
+    ages = [(when - _utc(t.epoch)).total_seconds() / 86400.0 for t in (tle_p, tle_s)]
+    stale = [t for t, age in zip((tle_p, tle_s), ages, strict=True)
+             if abs(age) > STALE_ELEMENTS_DAYS]
+    sentence = ""
+    if stale:
+        names = " and ".join(
+            f"{t.name} ({abs(a):.1f} days)" for t, a in zip((tle_p, tle_s), ages, strict=True)
+            if t in stale
+        )
+        sentence = (
+            f"The elements of {names} are more than {STALE_ELEMENTS_DAYS:g} days from this "
+            "time, so SGP4 may be kilometres off and every figure here is a guide only."
+        )
+    return {
+        "primary_age_days": round(ages[0], 3),
+        "secondary_age_days": round(ages[1], 3),
+        "limit_days": STALE_ELEMENTS_DAYS,
+        "stale": bool(stale),
+        "sentence": sentence,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Relative motion
 # ---------------------------------------------------------------------------
@@ -161,6 +192,7 @@ def relative_motion(req: RelativeMotionRequest) -> dict[str, Any]:
     valid = cw_valid(deviation, miss_km)
     t_rel = offsets - span_s / 2.0
     centre_range = float(np.linalg.norm(rho_c[0]))
+    elements = _element_ages(tle_p, tle_s, center)
     return {
         "primary": {"norad_id": tle_p.norad_id, "name": tle_p.name},
         "secondary": {"norad_id": tle_s.norad_id, "name": tle_s.name},
@@ -188,6 +220,8 @@ def relative_motion(req: RelativeMotionRequest) -> dict[str, Any]:
             "span_s": span_s,
             "sentence": _drift_sentence(deviation, valid, "this span"),
         },
+        "elements": elements,
+        "guide": not valid or elements["stale"],
         "source": "SGP4 (WGS72) for both objects; CW per Clohessy and Wiltshire 1960, "
                   "Vallado 2013 eq. 6-66.",
     }
@@ -265,6 +299,7 @@ def tradespace(req: TradespaceRequest) -> dict[str, Any]:
     line_ok = cw_valid(line_dev, miss_before)
 
     rows = cw_tradespace(miss_ric, n, lead_s, sizes, rel_vel_ric_km_s=vrel_ric)
+    elements = _element_ages(tle_p, tle_s, tca)
     longest = f"the longest lead ({leads[-1]:g} h)"
     return {
         "primary": {"norad_id": tle_p.norad_id, "name": tle_p.name},
@@ -298,7 +333,8 @@ def tradespace(req: TradespaceRequest) -> dict[str, Any]:
             "deviation_km": _num(line_dev),
             "valid": line_ok,
         },
-        "guide": not (cw_ok and line_ok),
+        "elements": elements,
+        "guide": not (cw_ok and line_ok) or elements["stale"],
         "note": TRADESPACE_NOTE,
     }
 
@@ -319,7 +355,8 @@ def proximity(
 
     Screens the whole catalog (several seconds on 30,000 objects); answers are
     kept for ten minutes per object, minute, window and radius, and one search
-    runs at a time.
+    runs at a time: a request that arrives while another search runs gets a
+    429 with a sentence rather than holding a worker until the first finishes.
     """
     tle = _require(norad_id)
     begin = _utc(start) if start is not None else datetime.now(UTC)
@@ -329,11 +366,18 @@ def proximity(
     if cached is not None and cached[0] > time.monotonic():
         return cached[1]
 
-    with _proximity_lock:
+    if not _proximity_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Another neighbours search is running. Try again in a minute.",
+        )
+    try:
         cached = _proximity_cache.get(key)
         if cached is not None and cached[0] > time.monotonic():
             return cached[1]
         result = neighbours(_store(), norad_id, start=begin, hours=hours, radius_km=radius_km)
+    finally:
+        _proximity_lock.release()
 
     hits = [
         {
@@ -355,9 +399,16 @@ def proximity(
     )
     if result.truncated:
         note += (
-            f" More objects passed the coarse gate than are refined at once; only the "
-            f"{result.candidates} closest were checked, so this list is incomplete."
+            f" {result.passed_gate} objects passed the coarse gate, more than are refined "
+            f"at once; only the {result.candidates} closest were checked, so this list "
+            "is incomplete."
         )
+        if result.unscreenable:
+            note += (
+                f" {result.unscreenable} of those could not be placed by SGP4 somewhere "
+                "in the window; they rank after every object the gate could measure, so "
+                "they are the first left out."
+            )
     payload: dict[str, Any] = {
         "primary": {"norad_id": norad_id, "name": tle.name},
         "start": begin.isoformat(),

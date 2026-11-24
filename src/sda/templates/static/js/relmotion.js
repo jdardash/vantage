@@ -280,6 +280,12 @@
 
     function setStatus(text) { ui.status.textContent = text; }
 
+    // Old elements make every figure a guide; the server says why in one sentence.
+    function staleSentence(data) {
+      var e = data && data.elements;
+      return e && e.stale && e.sentence ? ' ' + e.sentence : '';
+    }
+
     function renderMotion(data) {
       ui.motion = data;
       var points = data.points || [];
@@ -290,8 +296,8 @@
         fmtKm(c.r) + ', I ' + fmtKm(c.i) + ', C ' + fmtKm(c.c) + '). Red: centre, white: primary.';
       var cw = data.cw || {};
       ui.cw.textContent = (cw.sentence || '') + ' Path: SGP4 over ' + SPAN_MINUTES +
-        ' minutes about the centre time.';
-      ui.cw.className = 'rm-cw' + (cw.valid ? '' : ' rm-guide');
+        ' minutes about the centre time.' + staleSentence(data);
+      ui.cw.className = 'rm-cw' + (cw.valid && !data.guide ? '' : ' rm-guide');
     }
 
     function renderTrade(data) {
@@ -311,7 +317,7 @@
         '(direction beside it). ' + ((data.cw && data.cw.sentence) || '') +
         (data.encounter && !data.encounter.valid
           ? ' The straight-line encounter does not hold over the TCA shift, so this is a guide only.'
-          : ''));
+          : '') + staleSentence(data));
       ui.tradeBox.appendChild(head);
       var table = el('table', 'rm-table');
       var tr = el('tr');
