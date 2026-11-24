@@ -89,6 +89,7 @@ $Keys = @(
     @{ Name = 'OPENAI_API_KEY';        Cost = 'PAID'; Secret = $true;  Unlocks = 'agent chat through an OpenAI-compatible API';   From = 'platform.openai.com, OpenRouter or Groq, billed per token' }
     @{ Name = 'FIRMS_MAP_KEY';         Cost = 'free'; Secret = $true;  Unlocks = 'NASA fire detections feed';                     From = 'firms.modaps.eosdis.nasa.gov/api/map_key' }
     @{ Name = 'AISSTREAM_API_KEY';     Cost = 'free'; Secret = $true;  Unlocks = 'ship positions feed, maritime chokepoints and dark ships'; From = 'aisstream.io' }
+    @{ Name = 'MAPILLARY_TOKEN';       Cost = 'free'; Secret = $true;  Unlocks = 'Mapillary street-level pictures beside Panoramax'; From = 'mapillary.com/dashboard/developers, client token (optional; Panoramax works without it)' }
     @{ Name = 'ADSBLOL_API_KEY';       Cost = 'free'; Secret = $true;  Unlocks = 'adsb.lol beyond 500 keyless requests a day (aviation intel)'; From = 'adsb.lol (optional; the overlay works without it)' }
     @{ Name = 'ACLED_EMAIL';           Cost = 'free'; Secret = $false; Unlocks = 'ACLED political violence events on the conflict layer'; From = 'acleddata.com account (optional; the layer works without it)' }
     @{ Name = 'ACLED_PASSWORD';        Cost = 'free'; Secret = $true;  Unlocks = 'pairs with ACLED_EMAIL';                        From = 'same account' }

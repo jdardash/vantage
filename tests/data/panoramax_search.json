@@ -1,0 +1,269 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "ab684be6-c778-4458-aca9-76e667bd117b",
+   "type": "Feature",
+   "bbox": [
+    2.350019,
+    48.857984,
+    2.350019,
+    48.857984
+   ],
+   "collection": "b4cbba94-5388-46d8-b2ec-67d5e3267666",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.350019,
+     48.857984
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "title": "License for this object (CC-BY-SA-4.0)"
+    },
+    {
+     "rel": "self",
+     "href": "https://api.panoramax.xyz/api/collections/b4cbba94-5388-46d8-b2ec-67d5e3267666/items/ab684be6-c778-4458-aca9-76e667bd117b",
+     "type": "application/geo+json"
+    }
+   ],
+   "assets": {
+    "hd": {
+     "href": "https://panoramax.openstreetmap.fr/images/ab/68/4b/e6/c778-4458-aca9-76e667bd117b.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "data"
+     ],
+     "title": "HD picture",
+     "description": "Highest resolution available of this picture"
+    },
+    "sd": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/ab/68/4b/e6/c778-4458-aca9-76e667bd117b/sd.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "visual"
+     ],
+     "title": "SD picture",
+     "description": "Picture in standard definition (fixed width of 2048px)"
+    },
+    "thumb": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/ab/68/4b/e6/c778-4458-aca9-76e667bd117b/thumb.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "thumbnail"
+     ],
+     "title": "Thumbnail",
+     "description": "Picture in low definition (fixed width of 500px)"
+    }
+   },
+   "providers": [
+    {
+     "id": "f53b31d3-0cd8-465d-a0cb-09f809973241",
+     "name": "Britzz",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2024-08-06T05:58:53.866638+00:00",
+    "datetimetz": "2024-08-06T07:58:53.866638+02:00",
+    "license": "CC-BY-SA-4.0",
+    "view:azimuth": 230,
+    "pers:interior_orientation": {
+     "camera_model": "FP3",
+     "focal_length": 4.36,
+     "camera_manufacturer": "Fairphone",
+     "sensor_array_dimensions": [
+      2688,
+      1512
+     ]
+    },
+    "geovisio:producer": "Britzz",
+    "geovisio:status": "ready"
+   }
+  },
+  {
+   "id": "b4b3d772-5f77-44ce-8fd4-ddf07a531515",
+   "type": "Feature",
+   "bbox": [
+    2.3499947,
+    48.8579617,
+    2.3499947,
+    48.8579617
+   ],
+   "collection": "210cd816-efa1-40c1-a88d-cc34edf81e2e",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.3499947,
+     48.8579617
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    },
+    {
+     "rel": "self",
+     "href": "https://api.panoramax.xyz/api/collections/210cd816-efa1-40c1-a88d-cc34edf81e2e/items/b4b3d772-5f77-44ce-8fd4-ddf07a531515",
+     "type": "application/geo+json"
+    }
+   ],
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/b4/b3/d7/72/5f77-44ce-8fd4-ddf07a531515.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "data"
+     ],
+     "title": "HD picture",
+     "description": "Highest resolution available of this picture"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/b4/b3/d7/72/5f77-44ce-8fd4-ddf07a531515/sd.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "visual"
+     ],
+     "title": "SD picture",
+     "description": "Picture in standard definition (fixed width of 2048px)"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/b4/b3/d7/72/5f77-44ce-8fd4-ddf07a531515/thumb.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "thumbnail"
+     ],
+     "title": "Thumbnail",
+     "description": "Picture in low definition (fixed width of 500px)"
+    }
+   },
+   "providers": [
+    {
+     "id": "e3937128-f93a-47ab-bc14-27b8d9c5f14d",
+     "name": "gaelle.gabriel@paris.fr",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2023-12-13T09:12:36+00:00",
+    "datetimetz": "2023-12-13T09:12:36+00:00",
+    "license": "etalab-2.0",
+    "view:azimuth": 288,
+    "pers:interior_orientation": {
+     "camera_model": "Max",
+     "focal_length": 3.0,
+     "field_of_view": 360,
+     "camera_manufacturer": "GoPro",
+     "sensor_array_dimensions": [
+      5760,
+      2880
+     ]
+    },
+    "geovisio:producer": "gaelle.gabriel@paris.fr",
+    "geovisio:status": "ready"
+   }
+  },
+  {
+   "id": "3cd11252-096d-4343-abeb-ad6953ce4951",
+   "type": "Feature",
+   "bbox": [
+    2.350006283,
+    48.857970352,
+    2.350006283,
+    48.857970352
+   ],
+   "collection": "9299455a-53c6-4bde-be4c-677366f3946b",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.350006283,
+     48.857970352
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    },
+    {
+     "rel": "self",
+     "href": "https://api.panoramax.xyz/api/collections/9299455a-53c6-4bde-be4c-677366f3946b/items/3cd11252-096d-4343-abeb-ad6953ce4951",
+     "type": "application/geo+json"
+    }
+   ],
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/3c/d1/12/52/096d-4343-abeb-ad6953ce4951.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "data"
+     ],
+     "title": "HD picture",
+     "description": "Highest resolution available of this picture"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/3c/d1/12/52/096d-4343-abeb-ad6953ce4951/sd.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "visual"
+     ],
+     "title": "SD picture",
+     "description": "Picture in standard definition (fixed width of 2048px)"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/3c/d1/12/52/096d-4343-abeb-ad6953ce4951/thumb.jpg",
+     "type": "image/jpeg",
+     "roles": [
+      "thumbnail"
+     ],
+     "title": "Thumbnail",
+     "description": "Picture in low definition (fixed width of 500px)"
+    }
+   },
+   "providers": [
+    {
+     "id": "38676669-edf7-4831-9bc9-f90ec9da63d9",
+     "name": "immergis",
+     "roles": [
+      "producer"
+     ]
+    },
+    {
+     "name": "Immergis pour la Ville de Paris",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-08-14T04:36:15.503000+00:00",
+    "datetimetz": "2025-08-14T06:36:15.503000+02:00",
+    "license": "etalab-2.0",
+    "view:azimuth": 295,
+    "pers:interior_orientation": {
+     "camera_model": "imajbox 3TX+",
+     "focal_length": 6.5,
+     "field_of_view": 95,
+     "camera_manufacturer": "IMAJING",
+     "sensor_array_dimensions": [
+      4096,
+      2160
+     ]
+    },
+    "geovisio:producer": "immergis",
+    "geovisio:status": "ready"
+   }
+  }
+ ],
+ "links": []
+}
