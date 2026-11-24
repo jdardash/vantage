@@ -1,0 +1,27 @@
+{
+ "type": "standard",
+ "title": "Kano (city)",
+ "pageid": 508782,
+ "description": "Capital city of Kano State, Nigeria",
+ "coordinates": {
+  "lat": 12,
+  "lon": 8.51666667
+ },
+ "thumbnail": {
+  "source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Dala_Hills_%28Dutse_Dala%29.jpg/330px-Dala_Hills_%28Dutse_Dala%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "width": 330,
+  "height": 220
+ },
+ "originalimage": {
+  "source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Dala_Hills_%28Dutse_Dala%29.jpg/3840px-Dala_Hills_%28Dutse_Dala%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "width": 5234,
+  "height": 3487
+ },
+ "content_urls": {
+  "desktop": {
+   "page": "https://en.wikipedia.org/wiki/Kano_(city)"
+  }
+ },
+ "extract": "Kano is a city in northern Nigeria and the capital of Kano State. It is the second largest city in Nigeria after Lagos, with over four million citizens living within 449\u00a0km2 (173\u00a0sq\u00a0mi). Located in the savanna, south of the Sahel, Kano is a major route of the trans-Saharan trade, having been a trade and human settlement for millennia. It is the traditional state of the Dabo dynasty who have ruled as emirs over the city-state since the 19th century. Kano Emirate Council is the current traditional institution inside the city boundaries of Kano, and under the authority of the Government of Kano State.",
+ "timestamp": "2026-11-21T19:25:20Z"
+}

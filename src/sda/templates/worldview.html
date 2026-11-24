@@ -971,6 +971,8 @@
   <div id="ext-presentation"></div>
   <!-- Armed conflict: front lines, control, verified events, UCDP history (conflict.js) -->
   <div id="ext-conflict"></div>
+  <!-- Wikipedia articles, Commons photos and I'm Feeling Lucky (knowledge.js) -->
+  <div id="ext-knowledge"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1237,6 +1239,7 @@
 <script src="static/js/presentation.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/knowledge.js"></script>
 
 <script>
 // ============================================================
@@ -1611,7 +1614,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAKnowledge', mount: 'ext-knowledge' }
 ];
 
 function wirePanelCollapse(h3) {

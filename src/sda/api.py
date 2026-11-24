@@ -45,6 +45,7 @@ from sda.routes.eonet import router as eonet_router
 from sda.routes.history import router as history_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
+from sda.routes.knowledge import router as knowledge_router
 from sda.routes.maritime import router as maritime_router
 from sda.routes.ops import router as ops_router
 from sda.routes.orbitviz import router as orbitviz_router
@@ -1034,6 +1035,7 @@ app.include_router(orbitviz_router)
 app.include_router(search_router)
 app.include_router(conflict_router)
 app.include_router(buildings_router)
+app.include_router(knowledge_router)
 
 
 def run() -> None:
