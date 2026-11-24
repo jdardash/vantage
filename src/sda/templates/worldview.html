@@ -915,6 +915,8 @@
   <div id="ext-maptools"></div>
   <!-- Import KML, KMZ, GeoJSON, shapefiles, CSV, GeoTIFF and GLB, with a data table (static/js/importer.js) -->
   <div id="ext-importer"></div>
+  <!-- Offline areas: save map tiles, open terrain and the app's answers for a box (static/js/offline.js) -->
+  <div id="ext-offline"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
@@ -1357,6 +1359,7 @@
 <script src="static/js/observing.js"></script>
 <script src="static/js/sunshadow.js"></script>
 <script src="static/js/mylocation.js"></script>
+<script src="static/js/offline.js"></script>
 
 <script>
 // ============================================================
@@ -1765,7 +1768,8 @@ var EXTENSIONS = [
   { global: 'SDAAvWx', mount: 'ext-avwx' },
   { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' },
   { global: 'SDAObserving', mount: 'ext-observing' },
-  { global: 'SDASkyEvents', mount: 'ext-skyevents' }
+  { global: 'SDASkyEvents', mount: 'ext-skyevents' },
+  { global: 'SDAOffline', mount: 'ext-offline' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -2194,13 +2198,21 @@ function removeSelectedTrack() {
 
 // --- Catalog ---------------------------------------------------------------
 
+// The live catalog, or with no network the copy an offline area saved (offline.js).
+async function fetchCatalog(group) {
+  try {
+    var resp = await fetch(tleEndpoint(group));
+    return resp.ok ? await resp.json() : null;
+  } catch (e) { /* no network: the saved copy below */ }
+  if (window.SDAOffline && SDAOffline.savedCatalog) return await SDAOffline.savedCatalog();
+  return null;
+}
+
 async function initSatEngine() {
   if (typeof satellite === 'undefined') return false; // CDN blocked: fall back
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
-    if (!resp.ok) return false;
-    var data = await resp.json();
-    if (!(data.satellites || []).length) return false;
+    var data = await fetchCatalog(satEngine.group);
+    if (!data || !(data.satellites || []).length) return false;
 
     if (!satEngine.points) {
       satEngine.points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());

@@ -15,7 +15,8 @@
 // What it caches, and what it never touches:
 //   - Only same-origin GET requests are handled. Cesium, satellite.js, Plotly
 //     and the basemap tiles come from CDNs, NASA and Esri; those requests never
-//     reach respondWith, so nothing cross-origin is stored.
+//     reach respondWith, so nothing cross-origin is stored. The one exception
+//     is offline areas, below: saved tiles and the pinned libraries.
 //   - /api/, /ws/, /mcp and /sw.js go to the network only and are never
 //     stored: live data must be fresh, and /api/config and /api/assistant/*
 //     can carry keys. Nothing outside the static tree and the pages is ever
@@ -31,6 +32,21 @@
 //   - /static/data/ is network only: no runtime copy is written. The demo
 //     precaches the sky view's catalogs (sky.json, sky8.json, dso.json), and
 //     those copies answer only when the network fails.
+//
+// Offline areas (static/js/offline.js) live in their own caches, named
+// sda-offline-<id>, plus sda-offline-lib for the pinned CDN libraries. They are
+// written only by that panel, on the owner's click, from sources whose terms
+// allow storing tiles, and a version bump never deletes them (activate keeps
+// every sda-offline-* cache). Only while an area is saved, or while the worker
+// has not yet looked, does this worker step into cross-origin requests, and then
+// only for the listed tile and library prefixes:
+//   - a tile: when the page is offline, the saved copy first, then the network;
+//     online, the network first and the saved copy if the network fails. Tiles
+//     are never written here; the panel saves them.
+//   - a pinned library file: the network first, written to sda-offline-lib so
+//     the globe can start offline, the saved copy when the network fails.
+// /api/, /ws/ and /mcp stay network only: the panel keeps the app's answers
+// under a host no request reaches, never in place of a live /api/ response.
 //
 // A click on a pass alert (static/js/passnotify.js shows them through this
 // worker's registration) focuses an open globe tab and posts the alert's data
@@ -50,6 +66,22 @@ var NETWORK_ONLY = ['/api/', '/ws/', '/mcp', '/sw.js'];
 var NEVER_CACHE = ['/api/assistant/', '/api/config', '/mcp'];
 
 var NETWORK_TIMEOUT_MS = 6000;
+
+// Offline areas: keep these lists in step with SOURCES and LIB_PREFIXES in
+// static/js/offline.js.
+var OFFLINE_PREFIX = 'sda-offline-';
+var OFFLINE_LIB = 'sda-offline-lib';
+var OFFLINE_TILE_PREFIXES = [
+  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/',
+  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/',
+  'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/',
+  'https://data.geopf.fr/wmts?'
+];
+var OFFLINE_LIB_PREFIXES = [
+  'https://cdn.jsdelivr.net/npm/cesium@1.119.0/',
+  'https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/',
+  'https://cdn.plot.ly/plotly-2.27.0.min.js'
+];
 var CACHE_FIRST_EXT = /\.(svg|png|ico|glb|webmanifest)$/i;
 var KEYISH_QUERY = /(^|[?&])[^=&]*(key|token|secret|password|passwd|auth|session|signature)[^=&]*=/i;
 
@@ -123,6 +155,7 @@ var SHELL = [
   './static/js/camview.js',
   './static/js/importer.js',
   './static/js/avwx.js',
+  './static/js/offline.js',
   './static/data/sky.json',
   './static/data/sky8.json',
   './static/data/dso.json',
@@ -228,7 +261,9 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        return key === CACHE_VERSION ? null : caches.delete(key);
+        // Saved offline areas outlive every version of the app shell.
+        if (key === CACHE_VERSION || key.indexOf(OFFLINE_PREFIX) === 0) return null;
+        return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -246,7 +281,16 @@ self.addEventListener('fetch', function (event) {
   } catch (e) {
     return;
   }
-  if (url.origin !== self.location.origin) return; // CDN and tiles: untouched
+  if (url.origin !== self.location.origin) {
+    // CDN and tiles are untouched, except saved offline areas (see the top).
+    if (!offlineMayAnswer()) return;
+    if (startsWithAny(url.href, OFFLINE_TILE_PREFIXES)) {
+      event.respondWith(offlineTile(request));
+    } else if (startsWithAny(url.href, OFFLINE_LIB_PREFIXES)) {
+      event.respondWith(offlineLibrary(request));
+    }
+    return;
+  }
 
   var path = scopedPath(url);
   if (isNetworkOnly(path)) return; // the browser fetches it; nothing is stored
@@ -270,6 +314,116 @@ self.addEventListener('fetch', function (event) {
   // Everything else (the demo's baked data/*.json, live JSON routes outside
   // /api/): the network, then a precached copy if one exists. Never written.
   event.respondWith(networkFirst(request, false));
+});
+
+// ----- Offline areas -----
+
+// How many saved areas exist; null until the worker has looked. A worker woken
+// by a tile request has not looked yet, so it answers that request through the
+// caches rather than miss a saved tile.
+var offlineAreaCount = null;
+
+function refreshOfflineIndex() {
+  return caches.keys().then(function (keys) {
+    var n = 0;
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i].indexOf(OFFLINE_PREFIX) === 0 && keys[i] !== OFFLINE_LIB) n++;
+    }
+    offlineAreaCount = n;
+    return n;
+  }).catch(function () { offlineAreaCount = 0; return 0; });
+}
+refreshOfflineIndex();
+
+function offlineMayAnswer() {
+  return offlineAreaCount === null || offlineAreaCount > 0 || !isOnline();
+}
+
+function isOnline() {
+  return !(self.navigator && self.navigator.onLine === false);
+}
+
+// The same key static/js/offline.js stores a tile under: the query decoded and
+// sorted, since Cesium percent-encodes a template's query when it builds a URL.
+function canonicalTileUrl(href) {
+  var u;
+  try { u = new URL(href); } catch (e) { return String(href); }
+  if (!u.search || u.search === '?') return u.origin + u.pathname;
+  var parts = u.search.slice(1).split('&').filter(Boolean).map(function (p) {
+    try { return decodeURIComponent(p.replace(/\+/g, ' ')); } catch (e) { return p; }
+  }).sort();
+  return u.origin + u.pathname + '?' + parts.join('&');
+}
+
+// The saved copy of a tile in any offline area, or undefined.
+function matchOfflineTile(request) {
+  var key = canonicalTileUrl(request.url);
+  return caches.keys().then(function (keys) {
+    var names = keys.filter(function (k) {
+      return k.indexOf(OFFLINE_PREFIX) === 0 && k !== OFFLINE_LIB;
+    });
+    return names.reduce(function (found, name) {
+      return found.then(function (hit) {
+        if (hit) return hit;
+        return caches.open(name).then(function (cache) {
+          return cache.match(key, { ignoreVary: true });
+        });
+      });
+    }, Promise.resolve(undefined));
+  }).catch(function () { return undefined; });
+}
+
+function offlineTile(request) {
+  if (!isOnline()) {
+    return matchOfflineTile(request).then(function (hit) { return hit || fetch(request); });
+  }
+  return fetch(request).then(function (response) {
+    var good = response && response.status >= 200 && response.status < 300;
+    if (good || (response && response.type === 'opaque')) return response;
+    return matchOfflineTile(request).then(function (hit) { return hit || response; });
+  }, function (err) {
+    return matchOfflineTile(request).then(function (hit) {
+      if (hit) return hit;
+      throw err;
+    });
+  });
+}
+
+// Pinned, versioned library files: network first, kept in sda-offline-lib while
+// an area is saved, the kept copy when the network fails. Opaque answers are
+// never written (they would count megabytes each against the quota).
+function offlineLibrary(request) {
+  function saved() {
+    return caches.open(OFFLINE_LIB).then(function (cache) { return cache.match(request); })
+      .catch(function () { return undefined; });
+  }
+  if (!isOnline()) {
+    return saved().then(function (hit) { return hit || fetch(request); });
+  }
+  return fetch(request).then(function (response) {
+    var cc = (response && response.headers && response.headers.get &&
+      response.headers.get('Cache-Control')) || '';
+    if (offlineAreaCount > 0 && response && response.status === 200 &&
+        (response.type === 'cors' || response.type === 'basic') && !/no-store/i.test(cc)) {
+      var copy = response.clone();
+      caches.open(OFFLINE_LIB).then(function (cache) { return cache.put(request, copy); })
+        .catch(function () { /* quota: the page still works online */ });
+    }
+    return response;
+  }, function (err) {
+    return saved().then(function (hit) {
+      if (hit) return hit;
+      throw err;
+    });
+  });
+}
+
+self.addEventListener('message', function (event) {
+  var data = event && event.data;
+  if (data && data.type === 'sda-offline-changed') {
+    var done = refreshOfflineIndex();
+    if (event.waitUntil) event.waitUntil(done);
+  }
 });
 
 // ----- Notification clicks -----
