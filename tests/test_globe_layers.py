@@ -118,7 +118,9 @@ def test_registry_has_the_ten_feeds_with_sane_limits():
     assert [f["key"] for f in feeds] == FEED_KEYS
     for feed in feeds:
         assert feed["endpoint"].startswith("/api/")
-        assert 0 < feed["cap"] <= 500
+        # Weather warnings draw one area per warning; a stormy day in Europe alone
+        # passes a thousand, so that feed alone keeps up to 3,000.
+        assert 0 < feed["cap"] <= (3000 if feed["key"] == "weatheralerts" else 500)
         # a non-zero refresh interval is never shorter than five minutes
         assert feed["refreshS"] == 0 or feed["refreshS"] >= 300
     keyed = {f["key"]: f["keyEnv"] for f in feeds if f["keyEnv"]}
