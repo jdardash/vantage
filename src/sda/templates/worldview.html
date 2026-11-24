@@ -971,6 +971,8 @@
   <div id="ext-presentation"></div>
   <!-- Armed conflict: front lines, control, verified events, UCDP history (conflict.js) -->
   <div id="ext-conflict"></div>
+  <!-- Saved scenarios: name, save, open, rename, export and import whole views (scenarios.js) -->
+  <div id="ext-scenarios"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1237,6 +1239,7 @@
 <script src="static/js/presentation.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/scenarios.js"></script>
 
 <script>
 // ============================================================
@@ -1611,6 +1614,7 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
+  { global: 'SDAScenarios', mount: 'ext-scenarios' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
 ];
 
@@ -1636,6 +1640,8 @@ function initExtensions() {
         api: API,
         isStatic: IS_STATIC,
         mount: mount,
+        getShareHash: function() { return encodeShareState(); },
+        openShareHash: openShareHash,
         getVisibleLayers: function() {
           return Object.keys(layerState).filter(function(k) { return layerState[k]; });
         },
@@ -4256,6 +4262,9 @@ function applyPendingShareSelection() {
   }
   var selId = parseInt(q.sel, 10);
   if (isFinite(selId) && satEngine.byNoradId[selId]) selectSatellite(selId);
+  if (isFinite(selId) && satEngine.byNoradId[selId] && q.c && (!q.cam || q.cam === 'free')) {
+    keepShareCamera(q.c);
+  }
   if (q.cam && q.cam !== 'free' && q.cam !== 'tour') setCameraMode(q.cam);
   updatePinButton();
   sendServerTrackSubscription();
@@ -4284,6 +4293,33 @@ function copyShareLink() {
   } else {
     setCopyLinkStatus('NO CLIPBOARD API, LINK IS IN THE ADDRESS BAR');
   }
+}
+
+// Selecting a satellite flies the camera to it. A link or saved scenario that
+// names a camera as well keeps that camera: the fly-to is cancelled and the
+// saved view set again, so the place, height and angle come back as saved.
+function keepShareCamera(cParam) {
+  var c = String(cParam || '').split(',').map(Number);
+  if (c.length < 3 || !isFinite(c[0]) || !isFinite(c[1]) || !isFinite(c[2])) return;
+  viewer.camera.cancelFlight();
+  viewer.camera.setView({
+    destination: Cesium.Cartesian3.fromDegrees(c[0], c[1], c[2]),
+    orientation: {
+      heading: Cesium.Math.toRadians(isFinite(c[3]) ? c[3] : 0),
+      pitch: Cesium.Math.toRadians(isFinite(c[4]) ? c[4] : -45),
+      roll: Cesium.Math.toRadians(isFinite(c[5]) ? c[5] : 0)
+    }
+  });
+}
+
+// Saved scenarios (static/js/scenarios.js) open a view by its share hash.
+// The page reloads, so every module starts from the settings the scenario
+// wrote back and applyShareState() restores the rest, as for a shared link.
+function openShareHash(hash) {
+  var h = String(hash || '');
+  if (h.charAt(0) !== '#') h = '#' + h;
+  location.hash = h;
+  location.reload();
 }
 
 // ===== EVENT LISTENERS =====
