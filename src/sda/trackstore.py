@@ -575,6 +575,34 @@ class TrackStore:
                  "spd": r[5], "hdg": r[6], "ground": bool(r[7])}
                 for r in rows if r[0] not in private]
 
+    def rows_in_box(self, kind: str, start: float, end: float, south: float, west: float,
+                    north: float, east: float,
+                    limit: int = SNAPSHOT_LIMIT) -> list[dict[str, Any]]:
+        """Every row of every object inside a box over [start, end], by object then time.
+
+        For readers that need movement through a place (the airport board's
+        landings and departures) rather than one object or one moment.
+        """
+        if kind not in KINDS:
+            return []
+        ranges = lon_ranges(west, east)
+        lon_sql = " OR ".join("(lon_e5 BETWEEN ? AND ?)" for _ in ranges)
+        params: list[Any] = [kind, int(math.floor(start)), int(math.ceil(end)),
+                             int(math.floor(south * 1e5)), int(math.ceil(north * 1e5))]
+        for lo, hi in ranges:
+            params.extend([int(math.floor(lo * 1e5)), int(math.ceil(hi * 1e5))])
+        params.append(int(limit))
+        with self._dbl:
+            self.flush()
+            rows = self._db.execute(
+                "SELECT id, t, lat_e5, lon_e5, alt_m, spd, hdg, ground FROM pos"
+                " WHERE kind=? AND t>=? AND t<=? AND lat_e5 BETWEEN ? AND ?"
+                f" AND ({lon_sql}) ORDER BY id, t LIMIT ?", params).fetchall()
+        private = self._private if kind == "ac" else frozenset()
+        return [{"id": r[0], "t": r[1], "lat": r[2] / 1e5, "lon": r[3] / 1e5, "alt_m": r[4],
+                 "spd": r[5], "hdg": r[6], "ground": bool(r[7])}
+                for r in rows if r[0] not in private]
+
     def span(self) -> dict[str, Any]:
         """First and last fix time per kind, and the file size."""
         out: dict[str, Any] = {}
@@ -776,6 +804,18 @@ def snapshot(kind: str, t: float, south: float = -90.0, west: float = -180.0,
              north: float = 90.0, east: float = 180.0) -> list[dict[str, Any]]:
     s = store()
     return s.snapshot(kind, t, south, west, north, east) if s is not None else []
+
+
+def rows_in_box(kind: str, start: float, end: float, south: float, west: float,
+                north: float, east: float, limit: int = SNAPSHOT_LIMIT) -> list[dict[str, Any]]:
+    """Rows ``{id, t, lat, lon, alt_m, spd, hdg, ground}`` in a box and a time span.
+
+    Ordered by object then time; [] when the archive is off. A box with west > east
+    crosses the antimeridian. PIA and LADD aircraft never appear.
+    """
+    s = store()
+    return s.rows_in_box(kind, start, end, south, west, north, east, limit) \
+        if s is not None else []
 
 
 def prune(now: float | None = None) -> dict[str, int]:
