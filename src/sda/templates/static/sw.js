@@ -35,6 +35,7 @@ var SHELL = [
   './static/js/skyview.js',
   './static/js/aurora.js',
   './static/js/nasaimagery.js',
+  './static/js/imagehistory.js',
   './static/js/summit.js',
   './static/js/dossier.js',
   './static/js/spaceweather.js',

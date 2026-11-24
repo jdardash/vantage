@@ -896,6 +896,8 @@
   <div id="ext-weather"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
+  <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
+  <div id="ext-imagehistory"></div>
 
   <!-- Contacts Roster -->
   <div class="panel" id="roster-panel">
@@ -1215,6 +1217,7 @@
 <script src="static/js/skyview.js"></script>
 <script src="static/js/aurora.js"></script>
 <script src="static/js/nasaimagery.js"></script>
+<script src="static/js/imagehistory.js"></script>
 <script src="static/js/summit.js"></script>
 <script src="static/js/dossier.js"></script>
 <script src="static/js/spaceweather.js"></script>
@@ -1611,7 +1614,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAImageHistory', mount: 'ext-imagehistory' }
 ];
 
 function wirePanelCollapse(h3) {

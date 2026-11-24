@@ -1,0 +1,723 @@
+{
+ "note": "Esri World Imagery Wayback tilemap walk for the z16 tile over Kano (12.0095 N, 8.5872 E), captured 2026-11-23; config holds only the releases the walk touches",
+ "lat": 12.0095,
+ "lon": 8.5872,
+ "tile": [
+  16,
+  30565,
+  34331
+ ],
+ "config": {
+  "3692": {
+   "itemTitle": "World Imagery (Wayback 2026-11-18)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/3692/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r11/MapServer",
+   "layerIdentifier": "WB_2026_R11"
+  },
+  "63116": {
+   "itemTitle": "World Imagery (Wayback 2026-09-24)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/63116/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r09/MapServer",
+   "layerIdentifier": "WB_2026_R09"
+  },
+  "26334": {
+   "itemTitle": "World Imagery (Wayback 2026-08-05)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/26334/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r07/MapServer",
+   "layerIdentifier": "WB_2026_R07"
+  },
+  "10842": {
+   "itemTitle": "World Imagery (Wayback 2026-05-28)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10842/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r05/MapServer",
+   "layerIdentifier": "WB_2026_R05"
+  },
+  "49059": {
+   "itemTitle": "World Imagery (Wayback 2026-04-30)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/49059/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r04/MapServer",
+   "layerIdentifier": "WB_2026_R04"
+  },
+  "22869": {
+   "itemTitle": "World Imagery (Wayback 2026-03-26)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/22869/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r03/MapServer",
+   "layerIdentifier": "WB_2026_R03"
+  },
+  "64001": {
+   "itemTitle": "World Imagery (Wayback 2026-02-26)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/64001/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2026_r02/MapServer",
+   "layerIdentifier": "WB_2026_R02"
+  },
+  "48925": {
+   "itemTitle": "World Imagery (Wayback 2025-06-26)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/48925/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r06/MapServer",
+   "layerIdentifier": "WB_2025_R06"
+  },
+  "25285": {
+   "itemTitle": "World Imagery (Wayback 2025-05-29)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/25285/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r05/MapServer",
+   "layerIdentifier": "WB_2025_R05"
+  },
+  "27982": {
+   "itemTitle": "World Imagery (Wayback 2025-04-24)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/27982/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2025_r04/MapServer",
+   "layerIdentifier": "WB_2025_R04"
+  },
+  "32553": {
+   "itemTitle": "World Imagery (Wayback 2024-08-15)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/32553/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2024_r08/MapServer",
+   "layerIdentifier": "WB_2024_R08"
+  },
+  "39767": {
+   "itemTitle": "World Imagery (Wayback 2024-06-27)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/39767/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2024_r07/MapServer",
+   "layerIdentifier": "WB_2024_R07"
+  },
+  "12428": {
+   "itemTitle": "World Imagery (Wayback 2024-06-06)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12428/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2024_r06/MapServer",
+   "layerIdentifier": "WB_2024_R06"
+  },
+  "52930": {
+   "itemTitle": "World Imagery (Wayback 2024-05-09)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/52930/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2024_r05/MapServer",
+   "layerIdentifier": "WB_2024_R05"
+  },
+  "56102": {
+   "itemTitle": "World Imagery (Wayback 2023-12-07)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/56102/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2023_r11/MapServer",
+   "layerIdentifier": "WB_2023_R11"
+  },
+  "12457": {
+   "itemTitle": "World Imagery (Wayback 2023-11-01)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12457/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2023_r10/MapServer",
+   "layerIdentifier": "WB_2023_R10"
+  },
+  "25982": {
+   "itemTitle": "World Imagery (Wayback 2023-06-13)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/25982/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2023_r05/MapServer",
+   "layerIdentifier": "WB_2023_R05"
+  },
+  "46399": {
+   "itemTitle": "World Imagery (Wayback 2023-05-03)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/46399/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2023_r04/MapServer",
+   "layerIdentifier": "WB_2023_R04"
+  },
+  "45441": {
+   "itemTitle": "World Imagery (Wayback 2022-08-31)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/45441/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r11/MapServer",
+   "layerIdentifier": "WB_2022_R11"
+  },
+  "17825": {
+   "itemTitle": "World Imagery (Wayback 2022-08-10)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17825/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r10/MapServer",
+   "layerIdentifier": "WB_2022_R10"
+  },
+  "13851": {
+   "itemTitle": "World Imagery (Wayback 2022-07-21)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/13851/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r09/MapServer",
+   "layerIdentifier": "WB_2022_R09"
+  },
+  "4905": {
+   "itemTitle": "World Imagery (Wayback 2022-06-29)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4905/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r08/MapServer",
+   "layerIdentifier": "WB_2022_R08"
+  },
+  "44710": {
+   "itemTitle": "World Imagery (Wayback 2022-06-08)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/44710/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r07/MapServer",
+   "layerIdentifier": "WB_2022_R07"
+  },
+  "5314": {
+   "itemTitle": "World Imagery (Wayback 2022-05-18)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/5314/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2022_r06/MapServer",
+   "layerIdentifier": "WB_2022_R06"
+  },
+  "15423": {
+   "itemTitle": "World Imagery (Wayback 2021-05-19)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/15423/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2021_r07/MapServer",
+   "layerIdentifier": "WB_2021_R07"
+  },
+  "27659": {
+   "itemTitle": "World Imagery (Wayback 2021-04-28)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/27659/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2021_r06/MapServer",
+   "layerIdentifier": "WB_2021_R06"
+  },
+  "6863": {
+   "itemTitle": "World Imagery (Wayback 2021-04-08)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/6863/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2021_r05/MapServer",
+   "layerIdentifier": "WB_2021_R05"
+  },
+  "20753": {
+   "itemTitle": "World Imagery (Wayback 2020-11-18)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/20753/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2020_r15/MapServer",
+   "layerIdentifier": "WB_2020_R15"
+  },
+  "119": {
+   "itemTitle": "World Imagery (Wayback 2020-10-14)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/119/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2020_r14/MapServer",
+   "layerIdentifier": "WB_2020_R14"
+  },
+  "19187": {
+   "itemTitle": "World Imagery (Wayback 2020-09-23)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/19187/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2020_r13/MapServer",
+   "layerIdentifier": "WB_2020_R13"
+  },
+  "4756": {
+   "itemTitle": "World Imagery (Wayback 2019-12-12)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/4756/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2019_r16/MapServer",
+   "layerIdentifier": "WB_2019_R16"
+  },
+  "11060": {
+   "itemTitle": "World Imagery (Wayback 2019-10-30)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/11060/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2019_r14/MapServer",
+   "layerIdentifier": "WB_2019_R14"
+  },
+  "18820": {
+   "itemTitle": "World Imagery (Wayback 2018-10-17)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/18820/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r14/MapServer",
+   "layerIdentifier": "WB_2018_R14"
+  },
+  "14426": {
+   "itemTitle": "World Imagery (Wayback 2018-09-26)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/14426/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r13/MapServer",
+   "layerIdentifier": "WB_2018_R13"
+  },
+  "2168": {
+   "itemTitle": "World Imagery (Wayback 2018-09-06)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/2168/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r12/MapServer",
+   "layerIdentifier": "WB_2018_R12"
+  },
+  "1858": {
+   "itemTitle": "World Imagery (Wayback 2018-08-15)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/1858/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r11/MapServer",
+   "layerIdentifier": "WB_2018_R11"
+  },
+  "7072": {
+   "itemTitle": "World Imagery (Wayback 2018-03-28)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/7072/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r04/MapServer",
+   "layerIdentifier": "WB_2018_R04"
+  },
+  "8255": {
+   "itemTitle": "World Imagery (Wayback 2018-03-14)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/8255/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2018_r03/MapServer",
+   "layerIdentifier": "WB_2018_R03"
+  },
+  "29387": {
+   "itemTitle": "World Imagery (Wayback 2017-03-15)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/29387/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2017_r05/MapServer",
+   "layerIdentifier": "WB_2017_R05"
+  },
+  "31026": {
+   "itemTitle": "World Imagery (Wayback 2017-02-27)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/31026/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2017_r04/MapServer",
+   "layerIdentifier": "WB_2017_R04"
+  },
+  "15084": {
+   "itemTitle": "World Imagery (Wayback 2015-03-18)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/15084/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2015_r04/MapServer",
+   "layerIdentifier": "WB_2015_R14"
+  },
+  "10443": {
+   "itemTitle": "World Imagery (Wayback 2015-02-18)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10443/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2015_r02/MapServer",
+   "layerIdentifier": "WB_2015_R02"
+  },
+  "30195": {
+   "itemTitle": "World Imagery (Wayback 2014-11-12)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/30195/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2014_r18/MapServer",
+   "layerIdentifier": "WB_2014_R18"
+  },
+  "11019": {
+   "itemTitle": "World Imagery (Wayback 2014-10-29)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/11019/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2014_r17/MapServer",
+   "layerIdentifier": "WB_2014_R17"
+  },
+  "10": {
+   "itemTitle": "World Imagery (Wayback 2014-02-20)",
+   "itemURL": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10/{level}/{row}/{col}",
+   "metadataLayerUrl": "https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_2014_r01/MapServer",
+   "layerIdentifier": "WB_2014_R01"
+  }
+ },
+ "answers": {
+  "3692": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    63116
+   ],
+   "size": [
+    21371
+   ],
+   "valid": true
+  },
+  "26334": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    10842
+   ],
+   "size": [
+    22766
+   ],
+   "valid": true
+  },
+  "49059": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    22869
+   ],
+   "size": [
+    22766
+   ],
+   "valid": true
+  },
+  "64001": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    48925
+   ],
+   "size": [
+    18708
+   ],
+   "valid": true
+  },
+  "25285": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "size": [
+    23142
+   ],
+   "valid": true
+  },
+  "27982": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    32553
+   ],
+   "size": [
+    23142
+   ],
+   "valid": true
+  },
+  "39767": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    12428
+   ],
+   "size": [
+    18191
+   ],
+   "valid": true
+  },
+  "52930": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    56102
+   ],
+   "size": [
+    18191
+   ],
+   "valid": true
+  },
+  "12457": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    25982
+   ],
+   "size": [
+    18191
+   ],
+   "valid": true
+  },
+  "46399": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    45441
+   ],
+   "size": [
+    18846
+   ],
+   "valid": true
+  },
+  "17825": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    13851
+   ],
+   "size": [
+    18846
+   ],
+   "valid": true
+  },
+  "4905": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    44710
+   ],
+   "size": [
+    18846
+   ],
+   "valid": true
+  },
+  "5314": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    15423
+   ],
+   "size": [
+    15000
+   ],
+   "valid": true
+  },
+  "27659": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "size": [
+    15000
+   ],
+   "valid": true
+  },
+  "6863": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    20753
+   ],
+   "size": [
+    14796
+   ],
+   "valid": true
+  },
+  "119": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "size": [
+    14796
+   ],
+   "valid": true
+  },
+  "19187": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    4756
+   ],
+   "size": [
+    22123
+   ],
+   "valid": true
+  },
+  "11060": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    18820
+   ],
+   "size": [
+    29155
+   ],
+   "valid": true
+  },
+  "14426": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    2168
+   ],
+   "size": [
+    23308
+   ],
+   "valid": true
+  },
+  "1858": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    7072
+   ],
+   "size": [
+    23308
+   ],
+   "valid": true
+  },
+  "8255": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    29387
+   ],
+   "size": [
+    24503
+   ],
+   "valid": true
+  },
+  "31026": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    15084
+   ],
+   "size": [
+    22932
+   ],
+   "valid": true
+  },
+  "10443": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    30195
+   ],
+   "size": [
+    22036
+   ],
+   "valid": true
+  },
+  "11019": {
+   "data": [
+    1
+   ],
+   "location": {
+    "height": 1,
+    "left": 34331,
+    "top": 30565,
+    "width": 1
+   },
+   "select": [
+    10
+   ],
+   "size": [
+    22036
+   ],
+   "valid": true
+  }
+ },
+ "change_nums": [
+  63116,
+  22869,
+  48925,
+  32553,
+  25982,
+  44710,
+  27659,
+  119,
+  4756,
+  18820,
+  7072,
+  29387,
+  15084,
+  10
+ ]
+}

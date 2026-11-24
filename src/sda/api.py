@@ -58,6 +58,7 @@ from sda.routes.search import router as search_router
 from sda.routes.space import router as space_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
+from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
 from sda.tle_store import STALE_THRESHOLD_HOURS, TLEStore
@@ -1034,6 +1035,7 @@ app.include_router(orbitviz_router)
 app.include_router(search_router)
 app.include_router(conflict_router)
 app.include_router(buildings_router)
+app.include_router(wayback_router)
 
 
 def run() -> None:
