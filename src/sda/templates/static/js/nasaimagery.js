@@ -29,6 +29,9 @@
 //
 // Frames: geodetic degrees only. Text is only ever set with textContent.
 //
+// SDANasaImagery.showDate(isoDate, layerId) shows one chosen day (site watch uses it
+// for a daylight pass) until the clock moves to another day.
+//
 // Page wiring: list it in EXTENSIONS (it builds its panel in ctx.mount) and call
 // SDANasaImagery.setEventsEnabled(on) from the events layer toggle. A span with
 // id count-eonet, when the page has one, shows the number of event markers, and
@@ -193,6 +196,7 @@
     if (r === 'before-start') {
       return 'the clock is before this layer begins, so its first day';
     }
+    if (r === 'pinned') return 'the day of a chosen pass; move the clock to a new day to follow it';
     return 'the day on the clock';
   }
 
@@ -404,7 +408,7 @@
       lastLine: '', failed: false, staticNoted: false, card: null, cardEvent: null,
       root: null, dateEl: null, imageryBox: null, layerSelect: null, opacityInput: null,
       compareBox: null, compareInput: null, eventsBox: null, eventsStatusEl: null,
-      cardHost: null
+      cardHost: null, pinDay: null, pinClockDay: null
     };
 
     function note(msg) {
@@ -490,6 +494,12 @@
       if (!m.imageryOn) return false;
       var layer = layerById(m.layerId);
       var pick = pickDate(simNow(), Date.now(), layer);
+      // A day chosen through showDate holds until the clock moves to another day.
+      if (m.pinDay && pick.day !== m.pinClockDay) {
+        m.pinDay = null;
+        m.pinClockDay = null;
+      }
+      if (m.pinDay) pick = { day: m.pinDay, reason: 'pinned', simDay: pick.simDay };
       m.pick = pick;
       var changed = !!force || !m.primary || pick.day !== m.primaryDay ||
         layer.id !== m.primaryLayerId;
@@ -524,8 +534,33 @@
         m.primaryDay = null;
         m.primaryLayerId = null;
         m.pick = null;
+        m.pinDay = null;
+        m.pinClockDay = null;
         showDate();
       }
+    }
+
+    // Show the imagery of one day (YYYY-MM-DD), optionally on a named layer, until
+    // the clock moves to another day. Site watch calls it for a daylight pass.
+    // Returns the day shown (clamped to what GIBS holds), or null for a bad date.
+    function pinDate(isoDate, layerId) {
+      var target = findLayer(layerId) || layerById(m.layerId);
+      var day = clampDay(typeof isoDate === 'string' ? isoDate.trim().slice(0, 10) : isoDate,
+        target, Date.now());
+      if (!day) return null;
+      m.pinDay = day;
+      m.pinClockDay = pickDate(simNow(), Date.now(), target).day;
+      var newLayer = target.id !== m.layerId;
+      if (!m.imageryOn) {
+        if (newLayer) setLayer(target.id);
+        setImagery(true);
+      } else if (newLayer) {
+        setLayer(target.id);  // rebuilds the layer on the pinned day and notes it
+      } else {
+        sync(true);
+        note(imageryLine());
+      }
+      return day;
     }
 
     function setLayer(id) {
@@ -1070,7 +1105,7 @@
       setImagery: setImagery, setLayer: setLayer, setOpacity: setOpacity, sync: sync,
       setCompare: setCompare, setCompareDate: setCompareDate, setSplit: setSplit,
       setEventsEnabled: setEventsEnabled, refreshEvents: loadEvents, openEvent: openEvent,
-      closeCard: closeCard, destroy: destroy
+      closeCard: closeCard, destroy: destroy, showDate: pinDate
     };
     return m;
   }
@@ -1110,6 +1145,9 @@
     },
     openEvent: call('openEvent'),
     closeCard: call('closeCard'),
+    showDate: function (isoDate, layerId) {
+      return current ? current.api.showDate(isoDate, layerId) : null;
+    },
     isImageryOn: function () { return !!(current && current.imageryOn); },
     isCompareOn: function () { return !!(current && current.compareOn); },
     isEventsEnabled: function () { return !!(current && current.eventsOn); },

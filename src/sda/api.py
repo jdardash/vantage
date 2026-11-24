@@ -57,6 +57,7 @@ from sda.routes.sanctions import router as sanctions_router
 from sda.routes.satcat import router as satcat_router
 from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
+from sda.routes.sitewatch import router as sitewatch_router
 from sda.routes.space import router as space_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
@@ -1038,6 +1039,7 @@ app.include_router(conflict_router)
 app.include_router(buildings_router)
 app.include_router(bodies_router)
 app.include_router(czml_router)
+app.include_router(sitewatch_router)
 
 
 def run() -> None:
