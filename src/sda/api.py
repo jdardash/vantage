@@ -42,6 +42,7 @@ from sda.routes.buildings import router as buildings_router
 from sda.routes.cameras import router as cameras_router
 from sda.routes.conflict import router as conflict_router
 from sda.routes.conjunctions import router as conjunctions_router
+from sda.routes.czml import router as czml_router
 from sda.routes.eonet import router as eonet_router
 from sda.routes.history import router as history_router
 from sda.routes.infra import router as infra_router
@@ -1036,6 +1037,7 @@ app.include_router(search_router)
 app.include_router(conflict_router)
 app.include_router(buildings_router)
 app.include_router(bodies_router)
+app.include_router(czml_router)
 
 
 def run() -> None:
