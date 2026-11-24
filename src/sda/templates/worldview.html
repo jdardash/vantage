@@ -904,6 +904,8 @@
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
+  <!-- Camera view cones: the ground each camera can see (static/js/camview.js) -->
+  <div id="ext-camview"></div>
   <!-- NOAA SWPC aurora oval (static/js/aurora.js) -->
   <div id="ext-aurora"></div>
   <!-- NOAA SWPC space weather (static/js/spaceweather.js) -->
@@ -1291,6 +1293,7 @@
 <script src="static/js/knowledge.js"></script>
 <script src="static/js/streetlevel.js"></script>
 <script src="static/js/conjheat.js"></script>
+<script src="static/js/camview.js"></script>
 
 <script>
 // ============================================================
@@ -1680,7 +1683,8 @@ var EXTENSIONS = [
   { global: 'SDADirections', mount: 'ext-directions' },
   { global: 'SDAStreetLevel', mount: 'ext-streetlevel' },
   { global: 'SDAConjLive', mount: 'ext-conjlive' },
-  { global: 'SDAConjHeat', mount: 'ext-conjheat' }
+  { global: 'SDAConjHeat', mount: 'ext-conjheat' },
+  { global: 'SDACamView', mount: 'ext-camview' }
 ];
 
 function wirePanelCollapse(h3) {

@@ -983,6 +983,10 @@
       frame.appendChild(bar);
       frame.appendChild(media);
       frame.appendChild(foot);
+      // "View cone" control from static/js/camview.js: the ground this camera can see.
+      if (global.SDACamView && typeof global.SDACamView.attach === 'function') {
+        try { global.SDACamView.attach(cam, bar, frame); } catch (e) { /* the card works without it */ }
+      }
       return { root: frame, media: media, foot: foot };
     }
 
