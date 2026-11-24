@@ -1,0 +1,158 @@
+{
+ "inputs": {
+  "location": {
+   "latitude": 12.0,
+   "longitude": 8.52,
+   "elevation": 481.0
+  },
+  "meteo_data": {
+   "radiation_db": "PVGIS-SARAH3",
+   "meteo_db": "ERA5",
+   "year_min": 2005,
+   "year_max": 2023,
+   "use_horizon": true,
+   "horizon_db": "DEM-calculated"
+  },
+  "mounting_system": {
+   "fixed": {
+    "slope": {
+     "value": 30,
+     "optimal": false
+    },
+    "azimuth": {
+     "value": 0,
+     "optimal": false
+    },
+    "type": "free-standing"
+   }
+  },
+  "pv_module": {
+   "technology": "c-Si",
+   "peak_power": 1.0,
+   "system_loss": 14.0
+  },
+  "economic_data": {
+   "system_cost": null,
+   "interest": null,
+   "lifetime": null
+  }
+ },
+ "outputs": {
+  "monthly": {
+   "fixed": [
+    {
+     "month": 1,
+     "E_d": 5.66,
+     "E_m": 175.33,
+     "H(i)_d": 7.51,
+     "H(i)_m": 232.79,
+     "SD_m": 8.42
+    },
+    {
+     "month": 2,
+     "E_d": 5.6,
+     "E_m": 156.85,
+     "H(i)_d": 7.62,
+     "H(i)_m": 213.43,
+     "SD_m": 3.96
+    },
+    {
+     "month": 3,
+     "E_d": 5.08,
+     "E_m": 157.44,
+     "H(i)_d": 7.07,
+     "H(i)_m": 219.17,
+     "SD_m": 5.32
+    },
+    {
+     "month": 4,
+     "E_d": 4.57,
+     "E_m": 137.25,
+     "H(i)_d": 6.42,
+     "H(i)_m": 192.55,
+     "SD_m": 4.42
+    },
+    {
+     "month": 5,
+     "E_d": 3.93,
+     "E_m": 121.8,
+     "H(i)_d": 5.49,
+     "H(i)_m": 170.32,
+     "SD_m": 4.28
+    },
+    {
+     "month": 6,
+     "E_d": 3.63,
+     "E_m": 108.93,
+     "H(i)_d": 4.99,
+     "H(i)_m": 149.59,
+     "SD_m": 3.04
+    },
+    {
+     "month": 7,
+     "E_d": 3.54,
+     "E_m": 109.64,
+     "H(i)_d": 4.77,
+     "H(i)_m": 147.79,
+     "SD_m": 4.75
+    },
+    {
+     "month": 8,
+     "E_d": 3.6,
+     "E_m": 111.6,
+     "H(i)_d": 4.81,
+     "H(i)_m": 149.03,
+     "SD_m": 6.2
+    },
+    {
+     "month": 9,
+     "E_d": 4.33,
+     "E_m": 129.97,
+     "H(i)_d": 5.89,
+     "H(i)_m": 176.59,
+     "SD_m": 4.43
+    },
+    {
+     "month": 10,
+     "E_d": 5.07,
+     "E_m": 157.2,
+     "H(i)_d": 6.96,
+     "H(i)_m": 215.9,
+     "SD_m": 6.46
+    },
+    {
+     "month": 11,
+     "E_d": 5.63,
+     "E_m": 168.87,
+     "H(i)_d": 7.65,
+     "H(i)_m": 229.4,
+     "SD_m": 4.56
+    },
+    {
+     "month": 12,
+     "E_d": 5.75,
+     "E_m": 178.18,
+     "H(i)_d": 7.62,
+     "H(i)_m": 236.36,
+     "SD_m": 4.56
+    }
+   ]
+  },
+  "totals": {
+   "fixed": {
+    "E_d": 4.69,
+    "E_m": 142.75,
+    "E_y": 1713.06,
+    "H(i)_d": 6.39,
+    "H(i)_m": 194.41,
+    "H(i)_y": 2332.91,
+    "SD_m": 1.72,
+    "SD_y": 20.61,
+    "l_aoi": -2.73,
+    "l_spec": "0.17",
+    "l_tg": -12.36,
+    "l_total": -26.57
+   }
+  }
+ }
+}

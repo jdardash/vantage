@@ -632,6 +632,9 @@
   <!-- 3D city: Google Photorealistic 3D Tiles or OpenStreetMap buildings (static/js/buildings3d.js) -->
   <div id="ext-buildings3d"></div>
 
+  <!-- Solar site check: roof yield from PVGIS (static/js/solar.js) -->
+  <div id="ext-solar"></div>
+
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
 
@@ -1258,6 +1261,7 @@
 <script src="static/js/reflayers.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/solar.js"></script>
 <script src="static/js/scenarios.js"></script>
 
 <script>
@@ -1638,6 +1642,7 @@ var EXTENSIONS = [
   { global: 'SDAConflict', mount: 'ext-conflict' },
   { global: 'SDAScenarios', mount: 'ext-scenarios' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARefLayers', mount: 'ext-reflayers' }
 ];
 
@@ -1754,6 +1759,7 @@ function initCesium() {
   handler.setInputAction(function(click) {
     // While a map tool is drawing, clicks place points, not select satellites.
     if (window.SDAMapTools && SDAMapTools.isActive()) return;
+    if (window.SDASolar && SDASolar.isActive()) return; // a roof is being drawn
     var picked = scene.pick(click.position);
     // A field drawn over everything (the aurora oval at 110 km) only answers a
     // click when nothing of its own lies under the cursor.

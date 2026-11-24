@@ -214,3 +214,11 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Landing site coordinates on the Moon and Mars | NASA NSSDCA, NASA JPL, HiRISE image centres (University of Arizona), Golombek et al. 2020 (InSight), CNSA, ISRO, JAXA; each value and its check is listed in `tests/test_globe_bodies.py` | Facts, credited on screen |
 | Named craters, maria and volcanoes on the Moon and Mars | IAU Gazetteer of Planetary Nomenclature (USGS Astrogeology), centres rounded | Public, credited on screen |
 | Pass alerts (`static/js/passnotify.js`): the service worker `getRegistration().showNotification` route with a plain `Notification` fallback, and one alert per pass | Flowm/satvis `src/modules/util/PushManager.ts` and `passNotifications.ts` at a6dff83 | MIT; rewritten in ES5, no code copied verbatim |
+
+## Solar site check (task P5)
+
+| What | Source | License |
+| --- | --- | --- |
+| Roof yield in `src/sda/solar.py` (`GET /api/solar`): monthly and yearly energy of a fixed crystalline-silicon array | PVGIS 5.3 `PVcalc` (`re.jrc.ec.europa.eu/api/v5_3/PVcalc`), European Commission Joint Research Centre, keyless, asked server-side at 1 kWp and scaled; radiation from PVGIS-SARAH3, NSRDB or ERA5 as PVGIS chooses | Free reuse with acknowledgement of the source; credited on the card as "Solar estimate: PVGIS 5.3, (c) European Union, Joint Research Centre" |
+| `tests/data/pvgis_pvcalc_kano.json`, `tests/data/pvgis_pvcalc_sea.json` | Two live PVGIS 5.3 answers captured 2026-11-24 (Kano at 12.0 N 8.52 E with its `meta` block removed; a Pacific point PVGIS calls sea) | As above |
+| Donor search | pvlib-python (BSD-3) wraps PVGIS `seriescalc`, `tmy` and `printhorizon` but not `PVcalc`; nothing was copied. Its `get_pvgis_horizon` is the donor to read for task P5b's horizon profile | BSD-3-Clause |
