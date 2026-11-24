@@ -1008,6 +1008,8 @@
   <div id="ext-orbitviz"></div>
   <!-- Pass alerts: a notification before a watched satellite rises, next passes of the watchlist (passnotify.js) -->
   <div id="ext-passnotify"></div>
+  <!-- Watch lists, areas and alerts: aircraft, ships, weather and events, browser notifications (watch.js) -->
+  <div id="ext-watch"></div>
   <!-- View mode: floating 3D / 2D / Columbus switch, remembered (viewmode.js) -->
   <div id="ext-viewmode"></div>
   <!-- Camera favourites and the camera wall (camwall.js) -->
@@ -1308,6 +1310,7 @@
 <script src="static/js/infra.js"></script>
 <script src="static/js/orbitviz.js"></script>
 <script src="static/js/passnotify.js"></script>
+<script src="static/js/watch.js"></script>
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/camwall.js"></script>
 <script src="static/js/omnisearch.js"></script>
@@ -1709,6 +1712,7 @@ var EXTENSIONS = [
   { global: 'SDAInfra', mount: 'ext-infra' },
   { global: 'SDAOrbitViz', mount: 'ext-orbitviz' },
   { global: 'SDAPassNotify', mount: 'ext-passnotify' },
+  { global: 'SDAWatch', mount: 'ext-watch' },
   { global: 'SDAViewMode', mount: 'ext-viewmode' },
   { global: 'SDACamWall', mount: 'ext-camwall' },
   { global: 'SDAOmniSearch', mount: 'ext-omnisearch' },
