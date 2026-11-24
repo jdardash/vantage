@@ -118,6 +118,14 @@ def test_plan_limit_message_says_nothing_charged():
         check_quota({"status": "rejected"})
 
 
+def test_overage_message_never_claims_nothing_was_charged():
+    """The event follows a call already served, so overage may have billed that one call."""
+    with pytest.raises(PlanLimitError) as caught:
+        check_quota({"status": "allowed", "isUsingOverage": True})
+    assert "Nothing was charged" not in str(caught.value)
+    assert "may be billed as extra usage" in str(caught.value)
+
+
 # --- decoding --------------------------------------------------------------------
 
 

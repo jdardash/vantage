@@ -1,9 +1,9 @@
 """Claude on the owner's own subscription, through the Claude Code CLI.
 
 The assistant answers with `claude -p`, signed in to the owner's Claude plan,
-so a question costs plan allowance and never money. Four properties carry that
-guarantee, all taken from the owner's diakrisis project (core/claudecode.py and
-its subscription-billed provider spec; see THIRD_PARTY.md):
+so a question costs plan allowance, not an API bill. Four properties carry
+that, all taken from the owner's diakrisis project (core/claudecode.py and its
+subscription-billed provider spec; see THIRD_PARTY.md):
 
 - The paid-key variables (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN) are removed
   from the child's environment. With either present the CLI bills the key.
@@ -11,7 +11,12 @@ its subscription-billed provider spec; see THIRD_PARTY.md):
   and so are the switches that would send the CLI to a cloud provider's bill.
 - `--bare` is never passed: its own help says auth becomes strictly an API key.
 - Every rate_limit_event goes through check_quota, which stops the turn when
-  the plan reports overage or is not serving, so nothing is billed.
+  the plan reports overage or is not serving. The CLI emits that event after
+  the API has answered the call it describes, so the check reacts to a call
+  already served: if the owner has paid extra usage turned on, the one call
+  that first reports overage may be billed as extra usage before the turn
+  stops; the child is killed as soon as the event is read. With extra usage
+  off the plan refuses instead of billing, and nothing is charged.
 - The child gets no built-in tools (`--tools ""`), no settings files, no MCP
   server but this app's own (`--strict-mcp-config`), and may call only those
   (`--allowed-tools mcp__vantage`). It cannot read or write files or run a shell.
@@ -100,6 +105,13 @@ PLAN_LIMIT_MESSAGE = (
     "Your Claude plan is at its limit, so the assistant is paused until it "
     "resets. Nothing was charged."
 )
+#: The plan answered on extra usage. The call that reported it was already served,
+#: so "nothing was charged" would not be true.
+OVERAGE_MESSAGE = (
+    "Your Claude plan is at its limit and answered on extra usage, so the assistant "
+    "stopped. The one request that reported it may be billed as extra usage; no "
+    "further request was made."
+)
 NOT_SIGNED_IN_MESSAGE = "Claude Code is not installed or not signed in on this computer."
 _TIMEOUT_MESSAGE = "Claude took too long to answer, so the question was stopped."
 _UNREAD_MESSAGE = "Claude Code stopped before it read the question; ask again."
@@ -176,9 +188,13 @@ def build_argv(
 
 
 def check_quota(info: Mapping[str, Any]) -> None:
-    """Raise PlanLimitError when answering would cost money or the plan is not serving."""
+    """Raise PlanLimitError when the plan reports overage or is not serving.
+
+    The event describes a call the API has already answered, so an overage raised
+    here ends the turn but cannot unbill that call.
+    """
     if info.get("isUsingOverage"):
-        raise PlanLimitError(PLAN_LIMIT_MESSAGE)
+        raise PlanLimitError(OVERAGE_MESSAGE)
     if info.get("status") not in SERVING_STATUSES:
         raise PlanLimitError(PLAN_LIMIT_MESSAGE)
 
@@ -251,8 +267,8 @@ def decode_turn(lines: Iterable[str]) -> Turn:
     Keeps the assistant's text and tool_use blocks and the tool_result blocks
     the CLI reports back as a user message. Thinking blocks are dropped. A
     rate_limit_event is checked the moment it arrives, so an overage stops the
-    read before another line is consumed. A stream that ends without a result
-    raises TurnFailed: the answer was cut off.
+    read before another line is consumed and run_turn kills the child. A stream
+    that ends without a result raises TurnFailed: the answer was cut off.
     """
     texts: list[str] = []
     tool_uses: list[dict[str, Any]] = []
