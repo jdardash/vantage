@@ -502,7 +502,12 @@
       return {
         type: 'aircraft', icao24: t.icao24, origin_country: t.country || '',
         velocity: isNum(t.velocity) ? t.velocity : null,
-        heading: isNum(t.heading) ? t.heading : null
+        heading: isNum(t.heading) ? t.heading : null,
+        // models.js picks the 3D model from these; without them an opened
+        // R44 fell through to the speed guess or the airliner default.
+        aircraft_type: t.type ? String(t.type) : '',
+        category: t.category != null ? t.category : null,
+        alt_m: isNum(t.alt_m) ? t.alt_m : null
       };
     }
 

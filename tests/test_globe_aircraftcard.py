@@ -186,7 +186,8 @@ SCENARIOS = {
       var ent = window.flightEntities['flight-3c0003'];
       var info = { type: p.id.type, icao24: p.id.icao24, opened: OPENED.slice(),
         selected: SELECTED.slice(), name: ent.name, props: ent.properties.type,
-        entities: v.entities.values.length, picks: typeof ent.sdaPick };
+        entities: v.entities.values.length, picks: typeof ent.sdaPick,
+        model: [ent.properties.aircraft_type, ent.properties.category, ent.properties.alt_m] };
       var moved = payload(20);
       moved.rows[3][3] = 52.0;
       SDAAircraftCard.setFlights(moved);
@@ -329,6 +330,8 @@ def test_click_selects_and_opens_the_card(ran):
     assert info["selected"] == ["flight-3c0003"]
     assert info["name"] == "TST3" and info["props"] == "aircraft" and info["entities"] == 1
     assert info["picks"] == "function"
+    # models.js reads these to pick the 3D model (an opened R44 drew as an airliner).
+    assert info["model"] == ["B738", "A3", 3900]
     assert r["followed"] is True
     assert r["gone"] is True  # left the feed: aviation.js may carry it as an estimate
     assert r["capped"] == 8
