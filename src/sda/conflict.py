@@ -72,7 +72,7 @@ import sys
 import threading
 import time
 import zipfile
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -1218,6 +1218,267 @@ def parse_wiki_api(payload: object) -> tuple[str, int, str] | None:
         return None
 
 
+# ---------------------------------------------------------------------------
+# Estimated front lines from towns held (the 13 Wikipedia theatres)
+# ---------------------------------------------------------------------------
+
+FRONT_REACH_KM = 40.0
+FRONT_CELL_DEG = 0.05
+FRONT_BASIS = f"nearest town held within {FRONT_REACH_KM:.0f} km, on land"
+FRONT_BASIS_NO_LAND = (f"nearest town held within {FRONT_REACH_KM:.0f} km (no coastline "
+                       "on the server, so a line may cross water)")
+FRONT_VERSION = 1
+
+
+def _front_anchors(marks: Iterable[Mapping[str, Any]]) -> list[tuple[float, float, Any]]:
+    """(lon, lat, party) of every mark held by exactly one party."""
+    out: list[tuple[float, float, Any]] = []
+    for mk in marks:
+        parties = mk.get("p")
+        if not isinstance(parties, (list, tuple)) or len(parties) != 1:
+            continue
+        lon, lat = _float(mk.get("lon")), _float(mk.get("lat"))
+        if lon is None or lat is None or not valid_point(lat, lon):
+            continue
+        party = parties[0]
+        if not isinstance(party, (int, str)) or isinstance(party, bool):
+            continue
+        out.append((lon, lat, party))
+    return out
+
+
+def front_grid(west: float, south: float, east: float, north: float, *,
+               cell_deg: float = FRONT_CELL_DEG, reach_km: float = FRONT_REACH_KM,
+               max_cells: int = 160_000) -> tuple[float, float, float, int, int]:
+    """The estimated-front grid over a box of towns, padded by *reach_km*:
+    (west edge, south edge, cell size in degrees, columns, rows).
+
+    Edges sit on whole multiples of the cell size. When the grid would pass
+    *max_cells*, the cell grows until it fits.
+    """
+    pad_lat = reach_km / KM_PER_DEG
+    widest = min(max(abs(south), abs(north)) + pad_lat, 89.0)
+    pad_lon = reach_km / (KM_PER_DEG * math.cos(math.radians(widest)))
+    lo_lon, hi_lon = west - pad_lon, east + pad_lon
+    lo_lat, hi_lat = max(south - pad_lat, -90.0), min(north + pad_lat, 90.0)
+    cell = max(float(cell_deg), 1e-4)
+    cap = max(int(max_cells), 1)
+    while True:
+        x0 = math.floor(lo_lon / cell) * cell
+        y0 = math.floor(lo_lat / cell) * cell
+        nx = max(1, math.ceil((hi_lon - x0) / cell))
+        ny = max(1, math.ceil((hi_lat - y0) / cell))
+        if nx * ny <= cap:
+            return x0, y0, cell, nx, ny
+        cell *= max(1.05, math.sqrt(nx * ny / cap))
+
+
+def _chain_segments(segments: list[tuple[tuple[int, int], tuple[int, int]]]
+                    ) -> list[list[tuple[int, int]]]:
+    """Join segments that share endpoints into chains of grid corners. A
+    chain stops where three or more segments meet; closed loops stay closed."""
+    by_vertex: dict[tuple[int, int], list[int]] = {}
+    for i, (a, b) in enumerate(segments):
+        by_vertex.setdefault(a, []).append(i)
+        by_vertex.setdefault(b, []).append(i)
+    used = [False] * len(segments)
+
+    def walk(start: tuple[int, int], first: int) -> list[tuple[int, int]]:
+        chain = [start]
+        here, seg = start, first
+        while True:
+            used[seg] = True
+            a, b = segments[seg]
+            here = b if a == here else a
+            chain.append(here)
+            nxt = [s for s in by_vertex[here] if not used[s]]
+            if len(by_vertex[here]) != 2 or not nxt:
+                return chain
+            seg = nxt[0]
+
+    chains: list[list[tuple[int, int]]] = []
+    for vertex in sorted(by_vertex):
+        if len(by_vertex[vertex]) == 2:
+            continue
+        for seg in by_vertex[vertex]:
+            if not used[seg]:
+                chains.append(walk(vertex, seg))
+    for seg, (a, _b) in enumerate(segments):
+        if not used[seg]:
+            chains.append(walk(a, seg))
+    return chains
+
+
+def chaikin(points: list[tuple[float, float]], passes: int = 2) -> list[tuple[float, float]]:
+    """Chaikin corner cutting. An open line keeps its two ends; a closed one
+    (first point equal to the last) stays closed."""
+    pts = list(points)
+    for _ in range(passes):
+        if len(pts) < 3:
+            return pts
+        closed = pts[0] == pts[-1]
+        out: list[tuple[float, float]] = [] if closed else [pts[0]]
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:], strict=False):
+            out.append((0.75 * x1 + 0.25 * x2, 0.75 * y1 + 0.25 * y2))
+            out.append((0.25 * x1 + 0.75 * x2, 0.25 * y1 + 0.75 * y2))
+        out.append(out[0] if closed else pts[-1])
+        pts = out
+    return pts
+
+
+def estimated_front(marks: Sequence[Mapping[str, Any]], land: Sequence[Polygon], *,
+                    cell_deg: float = FRONT_CELL_DEG, reach_km: float = FRONT_REACH_KM,
+                    min_segments: int = 4, max_cells: int = 160_000
+                    ) -> list[list[list[float]]]:
+    """Estimated front lines between the parties holding *marks*.
+
+    An anchor is a mark held by exactly one party (contested and shared marks
+    are not). Each cell of a grid over the anchors takes the party of its
+    nearest anchor when that anchor is within *reach_km* and the cell centre
+    is on *land* (any cell counts when *land* is empty). A segment is drawn on
+    every edge between two neighbouring cells held by different parties, so
+    no line crosses sea or ground with no held town within reach. Chains of
+    fewer than *min_segments* segments are dropped and the rest smoothed with
+    two Chaikin passes. Polylines of [lon, lat], 4 decimals.
+    """
+    anchors = _front_anchors(marks)
+    if len({a[2] for a in anchors}) < 2:
+        return []
+    lons = np.array([a[0] for a in anchors], dtype=np.float64)
+    lats = np.array([a[1] for a in anchors], dtype=np.float64)
+    party_ids: dict[Any, int] = {}
+    pid = np.array([party_ids.setdefault(a[2], len(party_ids)) for a in anchors],
+                   dtype=np.int32)
+    x0, y0, cell, nx, ny = front_grid(float(lons.min()), float(lats.min()),
+                                      float(lons.max()), float(lats.max()),
+                                      cell_deg=cell_deg, reach_km=reach_km,
+                                      max_cells=max_cells)
+    best = np.full((ny, nx), np.inf)
+    owner = np.full((ny, nx), -1, dtype=np.int32)
+    centre_lon = np.asarray(x0 + (np.arange(nx) + 0.5) * cell, dtype=np.float64)
+    centre_lat = np.asarray(y0 + (np.arange(ny) + 0.5) * cell, dtype=np.float64)
+    reach_lat = reach_km / KM_PER_DEG
+    for lon, lat, party in zip(lons.tolist(), lats.tolist(), pid.tolist(), strict=True):
+        coslat = max(math.cos(math.radians(min(abs(lat) + reach_lat, 89.0))), 1e-6)
+        reach_lon = reach_lat / coslat
+        j0 = max(math.floor((lon - reach_lon - x0) / cell), 0)
+        j1 = min(math.ceil((lon + reach_lon - x0) / cell), nx)
+        i0 = max(math.floor((lat - reach_lat - y0) / cell), 0)
+        i1 = min(math.ceil((lat + reach_lat - y0) / cell), ny)
+        if j0 >= j1 or i0 >= i1:
+            continue
+        clon = np.radians(centre_lon[j0:j1])[None, :]
+        clat = np.radians(centre_lat[i0:i1])[:, None]
+        p1 = math.radians(lat)
+        a = (np.sin((clat - p1) / 2.0) ** 2
+             + math.cos(p1) * np.cos(clat) * np.sin((clon - math.radians(lon)) / 2.0) ** 2)
+        dist = 2.0 * EARTH_MEAN_RADIUS_KM * np.arcsin(np.minimum(1.0, np.sqrt(a)))
+        win_best = best[i0:i1, j0:j1]
+        win_owner = owner[i0:i1, j0:j1]
+        closer = (dist <= reach_km) & (dist < win_best)
+        win_best[closer] = dist[closer]
+        win_owner[closer] = party
+    held = owner >= 0
+    if land and held.any():
+        west, east = x0, x0 + nx * cell
+        south, north = y0, y0 + ny * cell
+        near = [p for p in land
+                if float(p.outer[:, 0].min()) <= east and float(p.outer[:, 0].max()) >= west
+                and float(p.outer[:, 1].min()) <= north and float(p.outer[:, 1].max()) >= south]
+        rows, cols = np.nonzero(held)
+        on_land = any_contains(near, centre_lon[cols], centre_lat[rows])
+        owner[rows[~on_land], cols[~on_land]] = -1
+        held = owner >= 0
+    segments: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    # cells side by side: the shared edge is the vertical line at column j + 1
+    split = held[:, :-1] & held[:, 1:] & (owner[:, :-1] != owner[:, 1:])
+    for i, j in zip(*np.nonzero(split), strict=True):
+        segments.append(((int(j) + 1, int(i)), (int(j) + 1, int(i) + 1)))
+    # cells one above the other: the shared edge is the horizontal line at row i + 1
+    split = held[:-1, :] & held[1:, :] & (owner[:-1, :] != owner[1:, :])
+    for i, j in zip(*np.nonzero(split), strict=True):
+        segments.append(((int(j), int(i) + 1), (int(j) + 1, int(i) + 1)))
+    lines: list[list[list[float]]] = []
+    for chain in _chain_segments(segments):
+        if len(chain) - 1 < min_segments:
+            continue
+        pts = [(x0 + cx * cell, y0 + cy * cell) for cx, cy in chain]
+        lines.append([[round(px, 4), round(py, 4)] for px, py in chaikin(pts, 2)])
+    return lines
+
+
+_land_lock = threading.Lock()
+_land_memo: dict[str, Any] = {"key": None, "countries": None}
+
+
+def _intel_countries() -> list[Any]:
+    """Natural Earth countries from the intel layer: its loaded index, else
+    its disk copy under ``SDA_INTEL_DIR``; [] when neither exists."""
+    from sda import intel  # lazy: intel pulls in the worldview routes
+
+    index = intel._state.index
+    if index is not None:
+        return list(index.countries)
+    path = intel.intel_dir() / intel.BORDERS_FILE
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        return []
+    key = (str(path), stamp)
+    with _land_lock:
+        if _land_memo["key"] == key:
+            return list(_land_memo["countries"] or [])
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        countries = intel.parse_countries(data)
+        _land_memo.update(key=key, countries=countries)
+        return list(countries)
+
+
+def theatre_land(theatre: Theatre) -> list[Polygon]:
+    """Land polygons for one theatre: every Natural Earth country polygon whose
+    bounding box meets the theatre's view box (its centre plus or minus
+    ``view_km`` each way). [] when the borders are not on disk, in which
+    case reach alone limits the estimated front."""
+    half_lat = theatre.view_km / KM_PER_DEG
+    coslat = max(math.cos(math.radians(min(abs(theatre.lat) + half_lat, 89.0))), 1e-6)
+    half_lon = half_lat / coslat
+    west, east = theatre.lon - half_lon, theatre.lon + half_lon
+    south, north = theatre.lat - half_lat, theatre.lat + half_lat
+    out: list[Polygon] = []
+    for country in _intel_countries():
+        for poly in country.polygons:
+            w, s, e, n = poly.bbox
+            if w > east or e < west or s > north or n < south:
+                continue
+            outer = as_ring(poly.outer.points)
+            if outer is None:
+                continue
+            holes = [r for r in (as_ring(h.points) for h in poly.holes) if r is not None]
+            out.append(Polygon(outer=outer, holes=holes))
+    return out
+
+
+def front_for(theatre: Theatre, marks: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The ``front`` field of a theatre's control map."""
+    land = theatre_land(theatre)
+    lines = estimated_front(marks, land)
+    return {"lines": lines, "method": "estimated",
+            "basis": FRONT_BASIS if land else FRONT_BASIS_NO_LAND,
+            "cell_deg": FRONT_CELL_DEG, "reach_km": FRONT_REACH_KM, "land": bool(land),
+            "version": FRONT_VERSION}
+
+
+def _front_current(front: object) -> bool:
+    """A stored front is reused unless it is from an older method, or it was
+    drawn without coastlines that the server now has."""
+    if not isinstance(front, dict) or front.get("version") != FRONT_VERSION:
+        return False
+    return bool(front.get("land")) or not _intel_countries()
+
+
 async def control_map(slug: str) -> dict[str, Any]:
     """Control of settlements for one theatre, cached ``WIKI_TTL_S``."""
     th = THEATRE_BY_SLUG.get(slug)
@@ -1246,6 +1507,7 @@ async def control_map(slug: str) -> dict[str, Any]:
             if got is not None:
                 content, revid, stamp = got
                 parsed = await asyncio.to_thread(parse_control_module, content)
+                parsed["front"] = await asyncio.to_thread(front_for, th, parsed["marks"])
                 disk = {**base, **parsed, "revid": revid, "revised_at": stamp,
                         "url": wiki_page_url(th.module, revid),
                         "history_url": wiki_page_url(th.module) + "&action=history",
@@ -1258,6 +1520,9 @@ async def control_map(slug: str) -> dict[str, Any]:
                     base["error"] = "Wikipedia unavailable"
                     return base
                 disk = {**old, "stale": True}
+        if not _front_current(disk.get("front")):
+            front = await asyncio.to_thread(front_for, th, disk.get("marks") or [])
+            disk = {**disk, "front": front}  # memo only: a rewrite would reset the cache age
         return dict(memo_put(key, disk))
 
 

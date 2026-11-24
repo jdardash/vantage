@@ -250,3 +250,10 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Estimated front lines (close-the-gaps task 6)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/conflict.py` (`chaikin`) | simplifaisoul/osiris | `src/lib/lidar/drainage.ts` (`chaikin`) | 231881e | MIT, Copyright (c) 2026 simplifaisoul | The 0.75 / 0.25 corner cut, two passes, open-line ends kept. Rewritten in Python; closed loops kept closed is ours |
+| `src/sda/conflict.py` (`estimated_front`, `theatre_land`, `front_for`) | none: `reference/` has no estimator (osiris `api/frontlines` only relays DeepStateMap); ARGOS ATLAS drawn fronts were the idea only | n/a | n/a | Ours | Nearest-town grid with a 40 km reach, Natural Earth land mask (public domain, via `sda.intel`), edges between differently held cells chained and smoothed. The towns held come from the Wikipedia detailed-map modules (CC BY-SA 4.0), credited on every line's card |
