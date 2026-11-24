@@ -63,6 +63,7 @@ from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
 from sda.routes.sitewatch import router as sitewatch_router
 from sda.routes.space import router as space_router
+from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.wayback import router as wayback_router
@@ -1050,6 +1051,7 @@ app.include_router(wayback_router)
 app.include_router(mapsoverlays_router)
 app.include_router(knowledge_router)
 app.include_router(directions_router)
+app.include_router(streetlevel_router)
 
 
 def run() -> None:

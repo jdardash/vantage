@@ -634,6 +634,8 @@
 
   <!-- Explore nearby: places with hours, phone and website from OpenStreetMap (static/js/places.js) -->
   <div id="ext-places"></div>
+  <!-- Street-level imagery: Panoramax, Mapillary with a free token, 360 viewer (static/js/streetlevel.js) -->
+  <div id="ext-streetlevel"></div>
 
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
@@ -1281,6 +1283,7 @@
 <script src="static/js/flightsim.js"></script>
 <script src="static/js/mapsoverlays.js"></script>
 <script src="static/js/knowledge.js"></script>
+<script src="static/js/streetlevel.js"></script>
 
 <script>
 // ============================================================
@@ -1668,6 +1671,8 @@ var EXTENSIONS = [
   { global: 'SDAMapsOverlays', mount: 'ext-mapsoverlays' },
   { global: 'SDAKnowledge', mount: 'ext-knowledge' },
   { global: 'SDADirections', mount: 'ext-directions' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAStreetLevel', mount: 'ext-streetlevel' }
 ];
 
 function wirePanelCollapse(h3) {
