@@ -44,6 +44,7 @@ from sda.routes.conflict import router as conflict_router
 from sda.routes.conjunctions import router as conjunctions_router
 from sda.routes.czml import router as czml_router
 from sda.routes.eonet import router as eonet_router
+from sda.routes.forecast import router as forecast_router
 from sda.routes.history import router as history_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
@@ -1038,6 +1039,7 @@ app.include_router(conflict_router)
 app.include_router(buildings_router)
 app.include_router(bodies_router)
 app.include_router(czml_router)
+app.include_router(forecast_router)
 
 
 def run() -> None:
