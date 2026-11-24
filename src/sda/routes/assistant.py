@@ -47,6 +47,7 @@ from sda import mcp_server
 from sda.agent import SYSTEM_PROMPT, ToolContext, execute_tool
 from sda.claudecode import (
     NOT_SIGNED_IN_MESSAGE,
+    OVERAGE_MESSAGE,
     PLAN_LIMIT_MESSAGE,
     ClaudeCodeUnavailable,
     PlanLimitError,
@@ -376,7 +377,10 @@ def assistant_chat(body: AssistantChatRequest, request: Request) -> AssistantCha
                 timeout_s=TURN_TIMEOUT_S,
             )
         except PlanLimitError as exc:
-            raise HTTPException(status_code=503, detail=PLAN_LIMIT_MESSAGE) from exc
+            # The overage sentence says one request may be billed; anything else is
+            # the plain limit sentence.
+            detail = OVERAGE_MESSAGE if str(exc) == OVERAGE_MESSAGE else PLAN_LIMIT_MESSAGE
+            raise HTTPException(status_code=503, detail=detail) from exc
         except ClaudeCodeUnavailable as exc:
             raise HTTPException(status_code=503, detail=NOT_SIGNED_IN_MESSAGE) from exc
         except TurnTimeout as exc:

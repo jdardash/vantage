@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sda import mcp_server
-from sda.claudecode import PlanLimitError, Turn, TurnFailed, TurnTimeout
+from sda.claudecode import OVERAGE_MESSAGE, PlanLimitError, Turn, TurnFailed, TurnTimeout
 from sda.demo_tles import DEMO_TLE_TEXT
 from sda.owner_gate import REFUSAL, require_owner
 from sda.routes import agent as agent_routes
@@ -276,6 +276,16 @@ def test_plan_limit_is_a_sentence(
     response = owner.post("/api/assistant/chat", json={"message": "hi"})
     assert response.status_code == 503
     assert "Nothing was charged" in response.json()["detail"]
+
+
+def test_overage_is_a_sentence_that_does_not_promise_nothing_was_charged(
+    owner: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_turn(monkeypatch, PlanLimitError(OVERAGE_MESSAGE))
+    response = owner.post("/api/assistant/chat", json={"message": "hi"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == OVERAGE_MESSAGE
+    assert "Nothing was charged" not in OVERAGE_MESSAGE
 
 
 def test_turn_failures_are_sentences(
