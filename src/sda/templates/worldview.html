@@ -418,6 +418,11 @@
   }
   .time-live-badge.inactive { background: rgba(255,176,0,0.1);
     border-color: rgba(255,176,0,0.3); color: var(--hud-dim); }
+  /* Always daylight (visuals.js): lit when on, so night never hides the view. */
+  .time-btn.time-day { width: auto; padding: 0 9px; font-size: 9px; font-weight: 700;
+    letter-spacing: 2px; border-color: rgba(255,214,90,0.55); color: #ffd65a; }
+  .time-btn.time-day[aria-pressed="true"] { background: #ffd65a; color: #1a1200;
+    border-color: #ffd65a; box-shadow: 0 0 8px rgba(255,214,90,0.7); }
 
   /* ===== TIMELINE STRIP ===== */
   #timeline-strip {
@@ -1057,6 +1062,7 @@
   <input type="range" id="time-slider" min="0" max="86400" value="0" step="60">
   <span id="time-display" style="color:var(--hud-color);">--:--:-- UTC</span>
   <span class="time-live-badge" id="time-live" title="Return to live">LIVE</span>
+  <button class="time-btn time-day" id="time-day" aria-pressed="false" title="Always daylight: see everything whatever the time">DAY</button>
 </div>
 
 <!-- Bottom Status Bar -->
@@ -1126,6 +1132,7 @@
     <h4>TIME CONTROL</h4>
     <div class="key-row"><kbd>Space</kbd> <span>Play / Pause the simulation clock</span></div>
     <div class="key-row"><kbd>K</kbd> <span>Snap back to live (now, 1x)</span></div>
+    <div class="key-row"><kbd>*</kbd> <span>Always daylight on / off (the DAY button)</span></div>
     <div class="key-row"><kbd>,</kbd> <span>Step back 1 hour</span></div>
     <div class="key-row"><kbd>.</kbd> <span>Step forward 1 hour</span></div>
     <div class="key-row"><kbd>[</kbd> <span>Slower playback</span></div>
@@ -4348,6 +4355,7 @@ function setupEventListeners() {
   $('time-rw').addEventListener('click', function() { stepTime(-1); });
   $('time-ff').addEventListener('click', function() { stepTime(1); });
   $('time-live').addEventListener('click', goLive);
+  $('time-day').addEventListener('click', toggleDaylight);
   $('time-speed').addEventListener('change', function() {
     setClockSpeed(this.value);
   });
@@ -4468,6 +4476,7 @@ function setupEventListeners() {
       case ' ':
         e.preventDefault(); togglePlayPause(); break;
       case 'k': case 'K': goLive(); break;
+      case '*': toggleDaylight(); break;
       case ',': stepTime(-1); break;
       case '.': stepTime(1); break;
       case '[': stepSpeed(-1); break;
@@ -4782,6 +4791,18 @@ function updateTimeDisplay() {
     badge.classList.add('inactive');
     badge.textContent = timeState.playing ? 'SIM ' + speedLabel() : 'HOLD';
   }
+}
+
+// Always daylight lives in static/js/visuals.js; the DAY button and the *
+// key flip it, and the button mirrors the panel checkbox through onChange.
+function toggleDaylight() {
+  if (window.SDAVisuals && SDAVisuals.isDaylight) SDAVisuals.setOption('daylight', !SDAVisuals.isDaylight());
+}
+function syncDayButton() {
+  var b = $('time-day');
+  if (!b) return;
+  var on = !!(window.SDAVisuals && SDAVisuals.isDaylight && SDAVisuals.isDaylight());
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 function goLive() {
@@ -5320,6 +5341,7 @@ async function init() {
     if (!IS_STATIC) connectServerTrack();
     applyShareState();
     initExtensions();
+    if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
     registerDemoServiceWorker();
 
     // Orbits and earthquakes load on-demand when user enables the layer
@@ -5350,7 +5372,7 @@ async function init() {
 
     setLoadingProgress(100, 'SYSTEMS ONLINE');
     addIntelItem('Vantage initialized, all systems operational');
-    addIntelItem('Keys: 1-6 styles, 7-0 camera, S/F/M/Q/J/V/E layers, A trails, X declutter, ? help');
+    addIntelItem('Keys: 1-6 styles, 7-0 camera, S/F/M/Q/J/V/E layers, A trails, X declutter, * always daylight, ? help');
     (window.SDAPresent ? SDAPresent.whenSettled(6000) : Promise.resolve()).then(hideLoading);
   } catch (e) {
     setLoadingProgress(0, 'INIT FAILED: ' + e.message);

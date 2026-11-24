@@ -32,6 +32,9 @@ Cesium.UrlTemplateImageryProvider = UrlTemplateImageryProvider;
 Cesium.Credit = Credit;
 Cesium.SceneMode = { SCENE2D: 2, COLUMBUS_VIEW: 1, SCENE3D: 3 };
 Cesium.DynamicAtmosphereLightingType = { NONE: 0, SCENE_LIGHT: 1, SUNLIGHT: 2 };
+function DirectionalLight(o) { this.direction = Cesium.Cartesian3.clone(o.direction);
+  this.intensity = o.intensity === undefined ? 1 : o.intensity; this.kind = 'directional'; }
+Cesium.DirectionalLight = DirectionalLight;
 
 function Layers() { this.list = []; }
 Layers.prototype.add = function (l, i) { if (i === undefined) this.list.push(l);
@@ -60,6 +63,8 @@ window.basemapLayers = [base1, base2];
 v.scene.skyAtmosphere.perFragmentAtmosphere = false;
 v.scene.atmosphere = { dynamicLighting: 0 };
 v.scene.globe.maximumScreenSpaceError = 2;
+var SUN = { kind: 'sun' };
+v.scene.light = SUN;
 var ctx = { viewer: v, mount: new El('div') };
 var g = v.scene.globe;
 function glowStage() {
@@ -270,6 +275,147 @@ return { preset: s.preset, auto: s.auto, glow: s.opts.glow, fog: s.opts.fog,
 """)
 
 
+scenario("daylight_on", r"""
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+var s = SDAVisuals.state();
+return { lighting: g.enableLighting, dyn: g.dynamicAtmosphereLighting,
+  fromSun: g.dynamicAtmosphereLightingFromSun, atmo: v.scene.atmosphere.dynamicLighting,
+  night: s.nightLayer, layers: v.imageryLayers.length,
+  light: v.scene.light === SUN ? 'sun' : v.scene.light.kind, mode: s.lightMode,
+  daylight: SDAVisuals.isDaylight(), glow: s.glow,
+  first: byTag(ctx.mount, 'LABEL')[1].textContent };
+""")
+
+scenario("daylight_off_restores", r"""
+setCamera(v, 8.52, 12.0, 1.5e7);
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+SDAVisuals.setOption('daylight', false);
+var s = SDAVisuals.state();
+return { lighting: g.enableLighting, sunBack: v.scene.light === SUN, mode: s.lightMode,
+  atmo: v.scene.atmosphere.dynamicLighting, night: s.nightLayer,
+  daylight: SDAVisuals.isDaylight() };
+""")
+
+scenario("flashlight_follows", r"""
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+v.camera.directionWC = new Cesium.Cartesian3(0, 0, -1);
+v.scene.preRender.raiseEvent(v.scene, {});
+var a = v.scene.light.direction;
+a = [a.x, a.y, a.z];
+v.camera.directionWC = new Cesium.Cartesian3(1, 0, 0);
+v.scene.preRender.raiseEvent(v.scene, {});
+var b = v.scene.light.direction;
+return [a, [b.x, b.y, b.z]];
+""")
+
+scenario("close_view_lit_at_night", r"""
+SDAVisuals.init(ctx);
+var out = {};
+function snap() { var s = SDAVisuals.state(); return { mode: s.lightMode,
+  atmo: v.scene.atmosphere.dynamicLighting, dyn: g.dynamicAtmosphereLighting,
+  lighting: g.enableLighting, light: v.scene.light === SUN ? 'sun' : v.scene.light.kind,
+  glow: s.glow }; }
+setCamera(v, 8.52, 12.0, 465); SDAVisuals._preUpdate(); out.close = snap();
+setCamera(v, 8.52, 12.0, 1.5e7); SDAVisuals._preUpdate(); out.far = snap();
+setCamera(v, 8.52, 12.0, 2.1e6); SDAVisuals._preUpdate(); out.band = snap();
+setCamera(v, 8.52, 12.0, 1.9e6); SDAVisuals._preUpdate(); out.under = snap();
+setCamera(v, 8.52, 12.0, 2.1e6); SDAVisuals._preUpdate(); out.bandFromClose = snap();
+// A frame with the mode unchanged writes nothing.
+g.dynamicAtmosphereLighting = 'untouched';
+SDAVisuals._preUpdate(); out.untouched = g.dynamicAtmosphereLighting;
+return out;
+""")
+
+scenario("daynight_black_marble", r"""
+window.currentBasemap = 'daynight';
+var bm = new ImageryLayer('black-marble'); bm.dayAlpha = 0; bm.show = true;
+base2.dayAlpha = 1; base2.show = true;
+window.basemapLayers = [base1, base2, bm];
+v.imageryLayers.add(bm);
+SDAVisuals.init(ctx);
+var before = bm.show;
+SDAVisuals.setOption('daylight', true);
+var on = [bm.show, base2.show];
+SDAVisuals.setOption('daylight', false);
+var off = bm.show;
+// The NIGHT basemap's own layer (dayAlpha 1) is never hidden.
+window.currentBasemap = 'night';
+var nightBase = new ImageryLayer('black-marble'); nightBase.show = true;
+window.basemapLayers = [nightBase];
+SDAVisuals.setOption('daylight', true);
+return { before: before, on: on, off: off, nightBasemap: nightBase.show,
+  lighting: g.enableLighting };
+""")
+
+scenario("daylight_persists", r"""
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+var stored = JSON.parse(STORE['sda.visuals.v1']).opts.daylight;
+var ctx2 = { viewer: v, mount: new El('div') };
+SDAVisuals.init(ctx2);
+var s = SDAVisuals.state();
+return { stored: stored, again: s.opts.daylight, mode: s.lightMode, lighting: g.enableLighting,
+  box: byTag(ctx2.mount, 'INPUT')[1].checked };
+""")
+
+scenario("day_button_listener", r"""
+var seen = [];
+var off = SDAVisuals.onChange(function (on) { seen.push(on); });
+SDAVisuals.init(ctx);
+SDAVisuals.setOption('daylight', true);
+// The panel checkbox drives the same option.
+var box = byTag(ctx.mount, 'INPUT')[1];
+box.checked = false; box.listeners.change.forEach(function (fn) { fn({}); });
+var afterBox = SDAVisuals.isDaylight();
+off();
+SDAVisuals.setOption('daylight', true);
+return { seen: seen, afterBox: afterBox };
+""")
+
+scenario("sky_view_keeps_mode", r"""
+setCamera(v, 8.52, 12.0, 465);
+SDAVisuals.init(ctx);
+var out = { before: SDAVisuals.state().lightMode };
+var open = true;
+window.SDASkyView = { isActive: function () { return open; } };
+// What skyview.js does on entry: save the flags, light the globe from the sun.
+var saved = [g.enableLighting, g.dynamicAtmosphereLighting, g.dynamicAtmosphereLightingFromSun];
+g.enableLighting = true; g.dynamicAtmosphereLighting = true;
+g.dynamicAtmosphereLightingFromSun = true;
+setCamera(v, 8.52, 12.0, 2);
+NOW += 1500; SDAVisuals._preUpdate();
+out.whileOpen = [g.enableLighting, g.dynamicAtmosphereLighting, SDAVisuals.state().lightMode];
+// And on exit: put the saved flags and the camera back.
+open = false;
+g.enableLighting = saved[0]; g.dynamicAtmosphereLighting = saved[1];
+g.dynamicAtmosphereLightingFromSun = saved[2];
+setCamera(v, 8.52, 12.0, 465);
+NOW += 1500; SDAVisuals._preUpdate();
+out.after = [g.enableLighting, g.dynamicAtmosphereLighting, SDAVisuals.state().lightMode];
+// Daylight switched on while the sky is open still lands once it closes.
+open = true;
+g.enableLighting = true; g.dynamicAtmosphereLighting = true;
+SDAVisuals.setOption('daylight', true);
+out.toggledOpen = g.enableLighting;
+open = false;
+g.enableLighting = saved[0]; g.dynamicAtmosphereLighting = saved[1];
+NOW += 1500; SDAVisuals._preUpdate();
+out.toggledAfter = [g.enableLighting, g.dynamicAtmosphereLighting, SDAVisuals.state().lightMode];
+return out;
+""")
+
+scenario("disable_puts_sun_back", r"""
+setCamera(v, 8.52, 12.0, 465);
+SDAVisuals.init(ctx);
+var close = v.scene.light !== SUN;
+SDAVisuals.setEnabled(false);
+return { close: close, sunBack: v.scene.light === SUN, mode: SDAVisuals.state().lightMode };
+""")
+
+
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
     # EXTRA calls SDAVisuals._setClock, so it runs after the module loads: each
@@ -305,7 +451,7 @@ def test_defaults_on_init(ran):
     assert r["night"] == {"day": 0, "night": 1}
     assert r["budgets"] == ["medium"]
     assert r["title"] == "Visual quality" and r["options"] == ["LOW", "MEDIUM", "HIGH"]
-    assert r["boxes"] == 8
+    assert r["boxes"] == 9
 
 
 @needs_node
@@ -370,7 +516,7 @@ def test_render_error_removes_glow(ran):
     assert r["after"]["stages"] == 0
     assert r["after"]["state"]["glow"] is False
     assert r["after"]["state"]["note"] == "Glow switched off after a render error"
-    assert r["after"]["box"] == 1
+    assert r["after"]["box"] == 2               # glow, and Always daylight (off by default)
     assert r["rebuilt"] is True
 
 
@@ -412,3 +558,72 @@ def test_the_sun_and_moon_show_on_the_globe(ran):
         "init": [True, True], "off": [False, False], "on": [True, True],
         "skyOpen": [True, True], "afterSky": [False, False],
         "disabled": [False, False], "stored": True}
+
+
+@needs_node
+def test_daylight_option_turns_night_off(ran):
+    r = value(ran, "daylight_on")
+    assert r["lighting"] is False and r["dyn"] is False and r["fromSun"] is False
+    assert r["atmo"] == 0                       # DynamicAtmosphereLightingType.NONE
+    assert r["night"] is False and r["layers"] == 2
+    assert r["light"] == "directional" and r["mode"] == "daylight"
+    assert r["daylight"] is True and r["glow"] is False
+    assert r["first"] == "Always daylight"
+
+
+@needs_node
+def test_daylight_off_restores_sun(ran):
+    assert value(ran, "daylight_off_restores") == {
+        "lighting": True, "sunBack": True, "mode": "sun-far", "atmo": 2, "night": True,
+        "daylight": False}
+
+
+@needs_node
+def test_flashlight_follows_camera(ran):
+    assert value(ran, "flashlight_follows") == [[0, 0, -1], [1, 0, 0]]
+
+
+@needs_node
+def test_close_view_is_lit_at_night(ran):
+    r = value(ran, "close_view_lit_at_night")
+    assert r["close"] == {"mode": "sun-close", "atmo": 0, "dyn": False, "lighting": True,
+                          "light": "directional", "glow": False}
+    assert r["far"] == {"mode": "sun-far", "atmo": 2, "dyn": True, "lighting": True,
+                        "light": "sun", "glow": True}
+    assert r["band"]["mode"] == "sun-far" and r["band"]["light"] == "sun"   # hysteresis
+    assert r["under"]["mode"] == "sun-close"
+    assert r["bandFromClose"]["mode"] == "sun-close"
+    assert r["untouched"] == "untouched"
+
+
+@needs_node
+def test_daynight_basemap_black_marble_hidden_in_daylight(ran):
+    assert value(ran, "daynight_black_marble") == {
+        "before": True, "on": [False, True], "off": True, "nightBasemap": True,
+        "lighting": False}
+
+
+@needs_node
+def test_daylight_persists(ran):
+    assert value(ran, "daylight_persists") == {
+        "stored": True, "again": True, "mode": "daylight", "lighting": False, "box": True}
+
+
+@needs_node
+def test_day_button_mirrors_the_option(ran):
+    r = value(ran, "day_button_listener")
+    assert r["seen"][-2:] == [True, False] and r["afterBox"] is False
+    assert len(r["seen"]) == 3                  # init, on, off; nothing after unsubscribe
+
+
+@needs_node
+def test_sky_view_leaves_the_mode_in_force(ran):
+    assert value(ran, "sky_view_keeps_mode") == {
+        "before": "sun-close", "whileOpen": [True, True, "sun-close"],
+        "after": [True, False, "sun-close"], "toggledOpen": True,
+        "toggledAfter": [False, False, "daylight"]}
+
+
+@needs_node
+def test_disabling_the_module_puts_the_sun_back(ran):
+    assert value(ran, "disable_puts_sun_back") == {"close": True, "sunBack": True, "mode": "off"}
