@@ -388,3 +388,45 @@ scenario("panel_collapse", r"""
 
 def test_panel_head_toggles_once_alongside_the_page_binding(ran):
     assert ran["panel_collapse"] is True
+
+
+scenario("data_layers", r"""
+  var on = [];
+  window.SDADataLayers = {
+    ranked: function (q) {
+      return String(q).toLowerCase().indexOf('water') >= 0
+        ? [{ id: 'surface_water', tier: 2 }, { id: 'floods_now', tier: 4 }] : [];
+    },
+    get: function (id) {
+      return { surface_water: { name: 'Surface water occurrence', group: 'Water and flood',
+        date: '1984 to 2021' }, floods_now: { name: 'Floods in the last two days',
+        group: 'Water and flood', date: '' } }[id] || null;
+    },
+    isOn: function (id) { return id === 'floods_now'; },
+    setLayer: function (id, v) { on.push([id, v]); return id === 'surface_water'; }
+  };
+  var k = makeCtx({ isStatic: true });
+  window.SDAOmniSearch.init(k.ctx);
+  var res = await window.SDAOmniSearch.search('water');
+  var picked = window.SDAOmniSearch.pick(res.results[0]);
+  var failed = window.SDAOmniSearch.pick(res.results[1]);
+  var short = await window.SDAOmniSearch.search('w');
+  return { rows: res.results.map(function (r) {
+      return [r.kind, r.id, r.name, r.tier, r.detail]; }),
+    picked: picked, failed: failed, on: on, feed: k.feed, short: short.results.length,
+    kinds: window.SDAOmniSearch.KINDS };
+""")
+
+
+def test_data_layers_are_search_hits(ran):
+    r = ran["data_layers"]
+    assert r["rows"] == [
+        ["layer", "surface_water", "Surface water occurrence", 2,
+         "Data layer | Water and flood | 1984 to 2021"],
+        ["layer", "floods_now", "Floods in the last two days", 4, "On | Water and flood"]]
+    assert r["picked"] is True and r["failed"] is False
+    assert r["on"] == [["surface_water", True], ["floods_now", True]]
+    assert r["feed"] == ["Search: data layer Surface water occurrence on",
+                         "Search: data layer Floods in the last two days is not available"]
+    assert r["short"] == 0
+    assert "layer" in r["kinds"]

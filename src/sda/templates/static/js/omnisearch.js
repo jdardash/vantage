@@ -11,6 +11,8 @@
 //                              with their live positions (satsearch.js)
 //   SDAMapTools.parseCoordinate decimal, DMS, UTM, MGRS, plus codes, map URLs
 //   viewer.entities            aircraft on the globe (properties.type 'aircraft')
+//   SDADataLayers.ranked       the data layer catalog (datalayers.js); picking a
+//                              LAYER hit switches that layer on
 //
 // While typing, the server is asked without places (places=0): the place
 // geocoder is Nominatim behind /api/geocode, whose usage policy rules out
@@ -36,10 +38,10 @@
   var TYPE_DELAY_MS = 180;
   var CACHE_TTL_MS = 60000;
   var CACHE_MAX = 60;
-  var KINDS = ['coordinate', 'satellite', 'aircraft', 'camera', 'peak', 'place'];
+  var KINDS = ['coordinate', 'satellite', 'aircraft', 'camera', 'peak', 'place', 'layer'];
   var LABELS = {
     coordinate: 'COORD', satellite: 'SAT', aircraft: 'AIRCRAFT', camera: 'CAMERA',
-    peak: 'PEAK', place: 'PLACE'
+    peak: 'PEAK', place: 'PLACE', layer: 'LAYER'
   };
   var TIER = { EXACT: 0, PREFIX: 1, WORD: 2, SUBSTRING: 3, OTHER: 4 };
   var ALPHA5 = /^[A-HJ-NP-Z]\d{4}$/;
@@ -236,6 +238,22 @@
     return hits.slice(0, limit);
   }
 
+  // Data layers whose name or tags match (datalayers.js), as LAYER rows.
+  function layerRows(raw, limit) {
+    var dl = global.SDADataLayers;
+    if (!dl || typeof dl.ranked !== 'function') return [];
+    var max = isNum(limit) && limit > 0 ? limit : DEFAULT_LIMIT;
+    return dl.ranked(raw).slice(0, max).map(function (h) {
+      var e = dl.get(h.id) || {};
+      var on = typeof dl.isOn === 'function' && dl.isOn(h.id);
+      return {
+        kind: 'layer', id: h.id, name: String(e.name || h.id),
+        detail: (on ? 'On | ' : 'Data layer | ') + (e.group || '') + (e.date ? ' | ' + e.date : ''),
+        tier: h.tier, lat: null, lon: null, alt_m: null, extra: { on: !!on }
+      };
+    });
+  }
+
   function coordinateRow(raw) {
     var mt = global.SDAMapTools;
     if (!mt || typeof mt.parseCoordinate !== 'function') return null;
@@ -323,6 +341,7 @@
       var sats = enough(q) ? satRows(ctx.satEngine && ctx.satEngine.sats, q, limit) : null;
       if (sats) local = local.concat(sats);
       if (enough(q)) local = local.concat(aircraftRows(viewer, q, limit));
+      if (enough(q)) local = local.concat(layerRows(q, limit));
       var failed = false;
       return getServer(q, full).catch(function () { failed = true; return null; }).then(function (data) {
         var rows = local.slice();
@@ -386,6 +405,12 @@
         flew = flyTo(r.lon, r.lat, (isNum(r.alt_m) ? r.alt_m : 0) + 40000, -50);
         note('Search: aircraft ' + r.name + (flew ? '' : ', no position'));
         return true;
+      }
+      if (r.kind === 'layer') {
+        var dl = global.SDADataLayers;
+        var ok = !!(dl && typeof dl.setLayer === 'function' && dl.setLayer(r.id, true));
+        note(ok ? 'Search: data layer ' + r.name + ' on' : 'Search: data layer ' + r.name + ' is not available');
+        return ok;
       }
       if (r.kind === 'camera') {
         flew = flyTo(r.lon, r.lat, 3000);

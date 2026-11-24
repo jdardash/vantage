@@ -920,6 +920,8 @@
   <div id="ext-imagehistory"></div>
   <!-- Live traffic (TomTom), transit lines (OpenRailwayMap), air quality (Open-Meteo CAMS) (static/js/mapsoverlays.js) -->
   <div id="ext-mapsoverlays"></div>
+  <!-- Data layers: population, land cover, forest, water, flood, heat, terrain, US census (static/js/datalayers.js) -->
+  <div id="ext-datalayers"></div>
 
   <!-- Contacts Roster -->
   <div class="panel" id="roster-panel">
@@ -1300,6 +1302,7 @@
 <script src="static/js/knowledge.js"></script>
 <script src="static/js/streetlevel.js"></script>
 <script src="static/js/conjheat.js"></script>
+<script src="static/js/datalayers.js"></script>
 
 <script>
 // ============================================================
@@ -1654,6 +1657,7 @@ var EXTENSIONS = [
   { global: 'SDASkyView', mount: 'ext-skyview' },
   { global: 'SDAAurora', mount: 'ext-aurora' },
   { global: 'SDANasaImagery', mount: 'ext-nasaimagery' },
+  { global: 'SDADataLayers', mount: 'ext-datalayers' },
   { global: 'SDASummit', mount: 'ext-summit' },
   { global: 'SDADossier', mount: 'ext-dossier' },
   { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },

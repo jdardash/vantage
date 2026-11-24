@@ -273,3 +273,22 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | --- | --- | --- | --- |
 | `static/js/capture.js` `webmWithDuration` | keeptrack.space `src/plugins/screen-recorder/webm-duration.ts` at 575a8da | AGPL-3.0; idea only, rewritten in ES5, no code copied | Writing the missing Segment Info Duration into the head of a MediaRecorder WebM so players can seek it, and refusing when a SeekHead, Cues or Cluster comes before Info |
 | `static/js/capture.js` postRender read, credit strip | Our own `static/js/maptools.js` `screenshot()` and `static/js/presentation.js` `shareParts()` | Ours | The canvas copy inside `scene.postRender` (the WebGL buffer is not preserved), and the share card's attribution line for the credits along the bottom edge |
+
+## Data layer catalog (task P1)
+
+`static/js/datalayers.js` draws these layers straight from their public tile, WMS or ArcGIS
+export services in the browser; nothing is copied into the repo and no code was taken. Each
+layer's credit is shown on its panel row, on the click card and in Cesium's credit line.
+`src/sda/datalayers.py` reads the same catalog for the assistant. The search fold is this
+project's own, shared with `static/js/omnisearch.js`.
+
+| Layers | Source | Terms |
+| --- | --- | --- |
+| Population density, night lights, human footprint, urban expansion, anthropogenic biomes, low coastal zone, MODIS land cover, canopy height (GEDI), mangroves, croplands, flood history, floods in the last two days, land surface temperature, urban heat islands, SRTM elevation colours | NASA GIBS WMTS (`gibs.earthdata.nasa.gov`), with NASA SEDAC / CIESIN Columbia University, NASA Black Marble, MODIS, LANCE and GEDI products; DescribeDomains read for the latest date of timed layers | NASA open data, credit to NASA and each dataset's authors |
+| Land cover, 10 m (2025) | Impact Observatory, Microsoft and Esri, Sentinel-2 10 m Land Use/Land Cover ImageServer (`ic.imagery1.arcgis.com`) | CC BY 4.0 |
+| Land cover, US (NLCD 2021) | USGS MRLC GeoServer WMS (`mrlc.gov`) | US Government work, public |
+| Forest loss since 2001 | Hansen et al. 2013, University of Maryland and Google, Global Forest Change v1.13 tiles (`earthenginepartners-hansen`) | CC BY 4.0 |
+| Surface water occurrence, seasonality, change | EC JRC and Google, Global Surface Water 1984-2021 tiles (Pekel et al. 2016) | Free with credit to EC JRC and Google |
+| Hillshade | Esri World Hillshade tiles (`server.arcgisonline.com`) | Esri terms of use, credit line as the service reports it |
+| Flood zones, US | FEMA National Flood Hazard Layer, MapServer export and query | US Government work, public |
+| Census tracts, counties, ZIP code areas, congressional districts | US Census Bureau TIGERweb MapServer export and query | US Government work, public |
