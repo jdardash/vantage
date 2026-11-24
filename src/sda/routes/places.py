@@ -3,8 +3,11 @@
 * GET /api/places?category=&south=&west=&north=&east=[&utc_offset_min=]
 
 Each side of the box may span at most 0.1 degrees (about 11 km); a larger box
-answers 400 "Zoom in to explore". A box whose east edge is west of its west
-edge crosses the antimeridian and is asked for in two halves. When Overpass
+answers 400 "Zoom in to explore"; street infrastructure categories (hydrants,
+lamps, signals, signs, drains, covers, chargers, toilets, defibrillators) take
+at most 0.04 degrees and answer "Zoom in to see street infrastructure". A
+box whose east edge is west of its west edge crosses the antimeridian and is
+asked for in two halves. When Overpass
 fails the answer is still 200, with no places and ``error`` set to a sentence
 for the user, as the other globe proxies do.
 """
@@ -34,7 +37,9 @@ async def get_places(
     east: float = Query(..., ge=-180.0, le=180.0),
     utc_offset_min: int | None = Query(None, ge=-720, le=840),
 ) -> dict[str, Any]:
-    """Restaurants, fuel, health, hotels and more around the view.
+    """Restaurants, fuel, health, hotels and more around the view, and street
+    infrastructure (hydrants, street lights, traffic lights, signs, drains,
+    covers, EV chargers, toilets, defibrillators) with every OSM tag.
 
     Each place carries its OSM id, name, kind, position, opening hours,
     phone, website, cuisine, wheelchair access, address and Wikidata id.
@@ -49,7 +54,7 @@ async def get_places(
     span_lon = places.lon_span(west, east)
     if north <= south or span_lon <= 0:
         raise HTTPException(status_code=400, detail="Empty bounding box")
-    limit = places.MAX_SPAN_DEG + _SLACK
+    limit = places.max_span_deg(category) + _SLACK
     if north - south > limit or span_lon > limit:
-        raise HTTPException(status_code=400, detail="Zoom in to explore")
+        raise HTTPException(status_code=400, detail=places.zoom_message(category))
     return await places.lookup(category, south, west, north, east, utc_offset_min)

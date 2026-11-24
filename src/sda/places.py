@@ -13,7 +13,17 @@ shows the hours as written and never claims "Open now" it cannot know. The
 parser is a Python port of gods-view-sweden ``openingHours.js`` (MIT).
 
 Categories are a plain table, ``CATEGORIES``: a new one is one entry of
-(OSM key, value) pairs plus a name in ``CATEGORY_NAMES``. Boxes are rounded
+(OSM key, value) pairs plus a name in ``CATEGORY_NAMES``. A value starting
+with "~" is a case-blind regular expression (Overpass ``~"...",i``).
+
+Street infrastructure (``STREET_CATEGORIES``: hydrants, street lights,
+traffic lights, stop, give way and speed signs, storm drains, maintenance
+covers, EV chargers, toilets, defibrillators) uses the same table. Each such
+point carries its OSM tags for the card, a ``kind`` from ``STREET_KINDS`` (the
+one vocabulary Mapillary detections also map onto, see ``mapillary_kind``) and
+a ``source`` ("osm" here, "mapillary" for detections). These are dense, so
+their boxes are smaller (``STREET_MAX_SPAN_DEG``) and their answers longer
+(``STREET_MAX_PLACES``). Boxes are rounded
 outward to 0.01 degrees and each (category, rounded box) is cached for an
 hour, so a camera moving about one town asks Overpass once per category. A
 failed answer is never cached and comes back as a sentence.
@@ -25,7 +35,7 @@ import math
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -42,6 +52,16 @@ GRID_DEG = 0.01
 CACHE_TTL_S = 3600.0
 CACHE_MAX = 256
 MAX_PLACES = 500
+STREET_MAX_SPAN_DEG = 0.04
+STREET_MAX_PLACES = 2000
+MAX_TAGS = 60
+
+# A speed limit sign by its traffic_sign value: the generic form and the national
+# codes mappers use most (Germany, US, UK, France, Poland, Czechia, Spain, Russia,
+# Belgium, Switzerland). Bracketed character classes, not backslashes, so the
+# pattern reads the same in Python and in Overpass QL.
+SPEED_SIGN_RE = ("maxspeed|DE:274|US:R2-1|GB:670|FR:B14|PL:B-33|CZ:B20a|ES:R-301|"
+                 "RU:3[.]24|BE:C43|CH:2[.]30")
 
 # category -> the OSM (key, value) tags it covers, in the order a place's kind is read.
 CATEGORIES: dict[str, list[tuple[str, str]]] = {
@@ -57,7 +77,88 @@ CATEGORIES: dict[str, list[tuple[str, str]]] = {
     "transit": [("highway", "bus_stop"), ("railway", "station"), ("railway", "tram_stop")],
     "sights": [("tourism", "attraction"), ("tourism", "museum"), ("tourism", "viewpoint")],
     "parks": [("leisure", "park")],
+    # Street infrastructure: one row of its own in the panel.
+    "hydrants": [("emergency", "fire_hydrant")],
+    "lamps": [("highway", "street_lamp")],
+    "signals": [("highway", "traffic_signals")],
+    "signs": [("highway", "stop"), ("highway", "give_way"), ("traffic_sign", "~" + SPEED_SIGN_RE)],
+    "drains": [("manhole", "drain")],
+    "covers": [("manhole", "drain"), ("man_made", "manhole")],
+    "chargers": [("amenity", "charging_station")],
+    "toilets": [("amenity", "toilets")],
+    "defibrillators": [("emergency", "defibrillator")],
 }
+
+STREET_CATEGORIES: tuple[str, ...] = (
+    "hydrants", "lamps", "signals", "signs", "drains", "covers", "chargers", "toilets",
+    "defibrillators",
+)
+
+# Street categories mapped only as points: their queries ask for nodes alone, which
+# Overpass answers faster than node, way and relation together.
+NODE_CATEGORIES: frozenset[str] = frozenset(
+    {"hydrants", "lamps", "signals", "signs", "drains", "covers"})
+
+# The street kind vocabulary: every street point, from an OSM tag or (task G10b) a
+# Mapillary detection, has one of these kinds.
+STREET_KINDS: dict[str, str] = {
+    "fire_hydrant": "Fire hydrant",
+    "street_lamp": "Street light",
+    "traffic_signals": "Traffic lights",
+    "stop_sign": "Stop sign",
+    "give_way_sign": "Give way sign",
+    "speed_sign": "Speed limit sign",
+    "storm_drain": "Storm drain",
+    "manhole": "Maintenance cover",
+    "charging_station": "EV charger",
+    "toilets": "Public toilets",
+    "defibrillator": "Defibrillator (AED)",
+}
+
+# (OSM key, CATEGORIES value) -> street kind.
+OSM_STREET_KINDS: dict[tuple[str, str], str] = {
+    ("emergency", "fire_hydrant"): "fire_hydrant",
+    ("highway", "street_lamp"): "street_lamp",
+    ("highway", "traffic_signals"): "traffic_signals",
+    ("highway", "stop"): "stop_sign",
+    ("highway", "give_way"): "give_way_sign",
+    ("traffic_sign", "~" + SPEED_SIGN_RE): "speed_sign",
+    ("manhole", "drain"): "storm_drain",
+    ("man_made", "manhole"): "manhole",
+    ("amenity", "charging_station"): "charging_station",
+    ("amenity", "toilets"): "toilets",
+    ("emergency", "defibrillator"): "defibrillator",
+}
+
+# Mapillary map feature and traffic sign values (prefixes) -> street kind, for G10b.
+MAPILLARY_KINDS: tuple[tuple[str, str], ...] = (
+    ("object--fire-hydrant", "fire_hydrant"),
+    ("object--street-light", "street_lamp"),
+    ("object--traffic-light--", "traffic_signals"),
+    ("regulatory--stop--", "stop_sign"),
+    ("regulatory--yield--", "give_way_sign"),
+    ("regulatory--maximum-speed-limit-", "speed_sign"),
+    ("object--catch-basin", "storm_drain"),
+    ("object--manhole", "manhole"),
+)
+
+# The category a street kind is drawn in.
+STREET_KIND_CATEGORY: dict[str, str] = {
+    "fire_hydrant": "hydrants",
+    "street_lamp": "lamps",
+    "traffic_signals": "signals",
+    "stop_sign": "signs",
+    "give_way_sign": "signs",
+    "speed_sign": "signs",
+    "storm_drain": "drains",
+    "manhole": "covers",
+    "charging_station": "chargers",
+    "toilets": "toilets",
+    "defibrillator": "defibrillators",
+}
+
+# Where a point came from: machine value -> what the card says.
+SOURCES: dict[str, str] = {"osm": "OSM tag", "mapillary": "Mapillary detection"}
 
 CATEGORY_NAMES: dict[str, str] = {
     "food": "Restaurants and cafes",
@@ -69,6 +170,15 @@ CATEGORY_NAMES: dict[str, str] = {
     "transit": "Transit stops",
     "sights": "Things to do",
     "parks": "Parks",
+    "hydrants": "Fire hydrants",
+    "lamps": "Street lights",
+    "signals": "Traffic lights",
+    "signs": "Stop, give way and speed signs",
+    "drains": "Storm drains",
+    "covers": "Maintenance covers",
+    "chargers": "EV chargers",
+    "toilets": "Public toilets",
+    "defibrillators": "Defibrillators",
 }
 
 ATTRIBUTION = "Places: OpenStreetMap contributors (ODbL), via Overpass"
@@ -81,6 +191,8 @@ RATE_LIMITED = (
     "places will load again in a minute."
 )
 NO_ZONE_NOTE = "Open now is not shown: the local time zone did not load."
+ZOOM_IN = "Zoom in to explore"
+STREET_ZOOM_IN = "Zoom in to see street infrastructure"
 
 _QID_RE = re.compile(r"^Q[1-9]\d{0,11}$")
 
@@ -91,6 +203,32 @@ _cache: dict[tuple[str, tuple[float, float, float, float]], tuple[float, list[Pl
 def clear_cache() -> None:
     """Forget every cached box (tests)."""
     _cache.clear()
+
+
+def is_street(category: str) -> bool:
+    return category in STREET_CATEGORIES
+
+
+def max_span_deg(category: str) -> float:
+    """The widest box side, in degrees, the route accepts for ``category``."""
+    return STREET_MAX_SPAN_DEG if is_street(category) else MAX_SPAN_DEG
+
+
+def zoom_message(category: str) -> str:
+    return STREET_ZOOM_IN if is_street(category) else ZOOM_IN
+
+
+def max_places(category: str) -> int:
+    return STREET_MAX_PLACES if is_street(category) else MAX_PLACES
+
+
+def mapillary_kind(value: str) -> str:
+    """The street kind of a Mapillary feature value, or "" for one not drawn here."""
+    text = str(value or "")
+    for prefix, kind in MAPILLARY_KINDS:
+        if text.startswith(prefix):
+            return kind
+    return ""
 
 
 # ---------------------------------------------------------------- places
@@ -111,6 +249,8 @@ class Place:
     wheelchair: str
     address: str
     wikidata: str
+    source: str = "osm"
+    tags: dict[str, str] = field(default_factory=dict)
 
 
 def _text(tags: Mapping[str, Any], *keys: str, limit: int = 200) -> str:
@@ -121,11 +261,46 @@ def _text(tags: Mapping[str, Any], *keys: str, limit: int = 200) -> str:
     return ""
 
 
+def tag_matches(tags: Mapping[str, Any], key: str, value: str) -> bool:
+    """Whether ``tags[key]`` equals ``value``, or matches it when it starts with "~"."""
+    have = str(tags.get(key, "")).strip()
+    if not have:
+        return False
+    if value.startswith("~"):
+        return re.search(value[1:], have, re.IGNORECASE) is not None
+    return have == value
+
+
 def _kind(tags: Mapping[str, Any], category: str) -> str:
     for key, value in CATEGORIES.get(category, []):
-        if str(tags.get(key, "")).strip() == value:
-            return value
+        if tag_matches(tags, key, value):
+            return OSM_STREET_KINDS.get((key, value), value) if is_street(category) else value
     return ""
+
+
+def _street_tags(tags: Mapping[str, Any]) -> dict[str, str]:
+    """Every OSM tag of a street point for its card, sorted, bounded in count and length."""
+    out: dict[str, str] = {}
+    for key in sorted(str(k) for k in tags)[:MAX_TAGS]:
+        value = tags.get(key)
+        if value is None or not str(value).strip():
+            continue
+        out[key[:80]] = str(value).strip()[:200]
+    return out
+
+
+def _street_name(tags: Mapping[str, Any], kind: str) -> str:
+    named = _text(tags, "name", "name:en", limit=120)
+    if named:
+        return named
+    base = STREET_KINDS.get(kind, kind.replace("_", " ").capitalize())
+    if kind == "speed_sign" and _text(tags, "maxspeed"):
+        return f"Speed limit {_text(tags, 'maxspeed', limit=20)}"
+    if kind in ("charging_station", "toilets", "defibrillator"):
+        operator = _text(tags, "operator", "brand", "network", limit=80)
+        return f"{base}, {operator}" if operator else base
+    ref = _text(tags, "ref", "fire_hydrant:ref", limit=40)
+    return f"{base} {ref}" if ref else base
 
 
 def _address(tags: Mapping[str, Any]) -> str:
@@ -175,9 +350,11 @@ def parse_places(overpass_json: Mapping[str, Any], category: str) -> list[Place]
             continue
         seen.add(osm_id)
         wikidata = _text(tags, "wikidata", limit=20)
+        street = is_street(category)
         out.append(Place(
             id=osm_id,
-            name=_text(tags, "name", "name:en", "brand", limit=120)
+            name=_street_name(tags, kind) if street
+            else _text(tags, "name", "name:en", "brand", limit=120)
             or kind.replace("_", " ").capitalize(),
             category=category,
             kind=kind,
@@ -190,6 +367,7 @@ def parse_places(overpass_json: Mapping[str, Any], category: str) -> list[Place]
             wheelchair=_text(tags, "wheelchair", limit=20),
             address=_address(tags),
             wikidata=wikidata if _QID_RE.match(wikidata) else "",
+            tags=_street_tags(tags) if street else {},
         ))
     return out
 
@@ -326,8 +504,15 @@ def rounded_box(
 def overpass_query(category: str, south: float, west: float, north: float, east: float) -> str:
     """The Overpass QL for every tag of ``category`` in one box, centres for ways."""
     bbox = f"{south:.4f},{west:.4f},{north:.4f},{east:.4f}"
-    parts = "".join(f'nwr["{key}"="{value}"]({bbox});' for key, value in CATEGORIES[category])
-    return f"[out:json][timeout:50];({parts});out center {MAX_PLACES};"
+
+    def match(key: str, value: str) -> str:
+        if value.startswith("~"):
+            return f'["{key}"~"{value[1:]}",i]'
+        return f'["{key}"="{value}"]'
+
+    kind = "node" if category in NODE_CATEGORIES else "nwr"
+    parts = "".join(f"{kind}{match(key, value)}({bbox});" for key, value in CATEGORIES[category])
+    return f"[out:json][timeout:50];({parts});out center {max_places(category)};"
 
 
 # ---------------------------------------------------------------- fetching
@@ -370,7 +555,7 @@ async def _box_places(
     if data is None:
         return [], False, error or UNAVAILABLE
     found = parse_places(data, category)
-    truncated = len(data.get("elements") or []) >= MAX_PLACES
+    truncated = len(data.get("elements") or []) >= max_places(category)
     if len(_cache) >= CACHE_MAX:
         _cache.pop(next(iter(_cache)))
     _cache[key] = (now, found, truncated)
@@ -418,6 +603,8 @@ async def lookup(
         "places": rows,
         "count": len(rows),
         "truncated": truncated,
+        "limit": max_places(category),
+        "street": is_street(category),
         "hours_zone": zone_label(utc_offset_min) if utc_offset_min is not None else None,
         "attribution": ATTRIBUTION,
     }
