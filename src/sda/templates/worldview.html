@@ -899,6 +899,8 @@
 
   <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
   <div id="ext-maptools"></div>
+  <!-- Import KML, KMZ, GeoJSON, shapefiles, CSV, GeoTIFF and GLB, with a data table (static/js/importer.js) -->
+  <div id="ext-importer"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
@@ -1297,6 +1299,7 @@
 <script src="static/js/knowledge.js"></script>
 <script src="static/js/streetlevel.js"></script>
 <script src="static/js/conjheat.js"></script>
+<script src="static/js/importer.js"></script>
 
 <script>
 // ============================================================
@@ -1688,6 +1691,7 @@ var EXTENSIONS = [
   { global: 'SDAStreetLevel', mount: 'ext-streetlevel' },
   { global: 'SDAConjLive', mount: 'ext-conjlive' },
   { global: 'SDAConjHeat', mount: 'ext-conjheat' },
+  { global: 'SDAImporter', mount: 'ext-importer' },
   { global: 'SDASolar', mount: 'ext-solar' }
 ];
 

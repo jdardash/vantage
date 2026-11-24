@@ -1,0 +1,31 @@
+City,Country,Population,Latitude,Longitude
+"Kano",Nigeria,4103000,12.0022,8.592
+"Lagos",Nigeria,15388000,6.5244,3.3792
+"Abuja",Nigeria,3840000,9.0765,7.3986
+"Accra",Ghana,2660000,5.6037,-0.187
+"Dakar",Senegal,3330000,14.7167,-17.4677
+"Cairo",Egypt,22183000,30.0444,31.2357
+"Nairobi",Kenya,5325000,-1.2921,36.8219
+"Addis Ababa",Ethiopia,5461000,8.9806,38.7578
+"Kinshasa",DR Congo,16316000,-4.4419,15.2663
+"Luanda",Angola,9292000,-8.839,13.2894
+"Johannesburg",South Africa,6198000,-26.2041,28.0473
+"Cape Town",South Africa,4890000,-33.9249,18.4241
+"Casablanca",Morocco,3893000,33.5731,-7.5898
+"Algiers",Algeria,2902000,36.7538,3.0588
+"Tunis",Tunisia,2475000,36.8065,10.1815
+"Khartoum",Sudan,6160000,15.5007,32.5599
+"Dar es Salaam",Tanzania,7776000,-6.7924,39.2083
+"Kampala",Uganda,3846000,0.3476,32.5825
+"Abidjan",Ivory Coast,5866000,5.36,-4.0083
+"Bamako",Mali,2929000,12.6392,-8.0029
+"Niamey",Niger,1437000,13.5116,2.1254
+"N'Djamena",Chad,1592000,12.1348,15.0557
+"Douala",Cameroon,4064000,4.0511,9.7679
+"Yaounde",Cameroon,4509000,3.848,11.5021
+"Antananarivo",Madagascar,3871000,-18.8792,47.5079
+"Lusaka",Zambia,3181000,-15.3875,28.3228
+"Harare",Zimbabwe,1578000,-17.8252,31.0335
+"Maputo",Mozambique,1191000,-25.9692,32.5732
+"Mogadishu",Somalia,2846000,2.0469,45.3182
+"Ouagadougou",Burkina Faso,3204000,12.3714,-1.5197
