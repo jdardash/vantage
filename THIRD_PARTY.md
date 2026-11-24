@@ -250,3 +250,9 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Cel-shaded style (close-the-gaps task 13)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/templates/static/js/styles.js` (`CEL_SHADER`, the `cel` style) | [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view) | `src/styles/anime.js:7-72` (`animeShader`) | fca2c81d86747c17a211c7f7a009af387633d229 | MIT, Copyright (c) 2026 Bilawal Sidhu | The luma banding `bands = mix(256.0, 4.0, intensity)` (five levels at full strength), the `rgb2hsv` / `hsv2rgb` pair, the saturation boost and its `saturation` uniform, the warm shift `vec3(1.02, 1.0, 0.95)`, the `edgeThick` uniform and the 4-tap colour-difference outline. Ours: the Sobel pass over log2 distance read from `depthTexture` (raw log depth under `LOG_DEPTH`, else `czm_readDepth`), so buildings and the Earth's limb ink at any scale; the cap on the luma scale; the saturation boost faded out in the shadows; the CSS fallback filter |

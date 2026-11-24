@@ -62,6 +62,11 @@
   }
   body.mode-snow { --hud-color: #b8d8ff; --hud-dim: #4a6a8a; --hud-glow: rgba(184,216,255,0.25); }
 
+  body.mode-cel #cesiumContainer canvas {
+    filter: saturate(170%) contrast(1.35) brightness(1.05);
+  }
+  body.mode-cel { --hud-color: #ffd36e; --hud-dim: #a07a1e; --hud-glow: rgba(255,211,110,0.25); }
+
   /* --hud-dim carries the 9px labels: #9a6c00 is 4.5:1 on black, #7a5500 was 3.1:1. */
   body.mode-normal { --hud-color: #ffb000; --hud-dim: #9a6c00; --hud-glow: rgba(255,176,0,0.2); }
 
@@ -590,7 +595,7 @@
 <aside id="controls" class="hud hud-interactive">
   <!-- View Modes -->
   <div class="panel">
-    <h3>View Mode [1-6]</h3>
+    <h3>View Mode [1-6, -]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
         <button class="mode-btn active" data-mode="normal" title="True colour">1 NORMAL</button>
@@ -599,6 +604,7 @@
         <button class="mode-btn" data-mode="flir" title="Thermal camera look">4 FLIR</button>
         <button class="mode-btn" data-mode="noir" title="Black and white film">5 NOIR</button>
         <button class="mode-btn" data-mode="snow" title="Analogue TV static">6 SNOW</button>
+        <button class="mode-btn" data-mode="cel" title="Cel-shaded cartoon look: five colour bands, ink outlines on buildings and the Earth's edge">- CEL</button>
       </div>
       <label class="layer-toggle" style="padding:3px 0;">
         <input type="checkbox" id="fx-hotpolarity">
@@ -1131,6 +1137,7 @@
     <div class="key-row"><kbd>4</kbd> <span>FLIR / Thermal</span></div>
     <div class="key-row"><kbd>5</kbd> <span>Noir</span></div>
     <div class="key-row"><kbd>6</kbd> <span>Snow / interference</span></div>
+    <div class="key-row"><kbd>-</kbd> <span>Cel-shaded (cartoon outlines)</span></div>
     <div class="key-row"><kbd>H</kbd> <span>FLIR white-hot / black-hot</span></div>
   </div>
   <div class="key-group">
@@ -3423,7 +3430,8 @@ var FX_PRESETS = {
   nvg:    { bloom: 40, sensitivity: 80, sharpen: 0,  pixelate: 0 },
   flir:   { bloom: 30, sensitivity: 60, sharpen: 20, pixelate: 0 },
   noir:   { bloom: 0,  sensitivity: 45, sharpen: 25, pixelate: 0 },
-  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 }
+  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 },
+  cel:    { bloom: 0,  sensitivity: 50, sharpen: 0,  pixelate: 0 }
 };
 
 function setViewMode(mode) {
@@ -4570,6 +4578,7 @@ function setupEventListeners() {
       case '4': setViewMode('flir'); break;
       case '5': setViewMode('noir'); break;
       case '6': setViewMode('snow'); break;
+      case '-': setViewMode('cel'); break;
       case '7': setCameraMode(camState.mode === 'chase' ? 'free' : 'chase'); break;
       case '8': setCameraMode(camState.mode === 'cockpit' ? 'free' : 'cockpit'); break;
       case '9': setCameraMode(camState.mode === 'orbit' ? 'free' : 'orbit'); break;
