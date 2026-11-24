@@ -199,3 +199,11 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | What a planet or the Moon is (diameter, length of year) on the sky view card | NASA planetary and lunar fact sheets | Public, credit to NASA |
 | Building footprints, heights and levels for the PHOTOREAL 3D basemap | OpenStreetMap through the Overpass API (`overpass-api.de`), through `GET /api/buildings`, one request a second at most and each box cached 24 h | ODbL data, credited on screen; Overpass usage policy |
 | Google Photorealistic 3D Tiles for the PHOTOREAL 3D basemap | Google Map Tiles API, directly with `GOOGLE_MAPS_API_KEY` or through Cesium ion asset 2275207 with `CESIUM_ION_TOKEN`; loaded only while that basemap is chosen | Google Map Tiles API terms; Google and data-provider credits shown on screen by Cesium |
+
+## Claude on the owner's own plan (task A1)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/claudecode.py` | diakrisis (the owner's own project, `C:/Dev/diakrisis`) | `core/claudecode.py` (`child_env`, `build_argv`, `_check_quota`, `iter_text`, `terminate`, `no_window_kwargs`) | 7a262e8 | Owner's own code | Running `claude -p` on the owner's subscription: paid-key variables stripped from the child, never `--bare`, the overage guard on every `rate_limit_event`, no built-in tools, strict MCP config, no settings sources, thinking off and dropped, a hidden console on Windows. Rewritten as a one-shot turn with typed results |
+| `src/sda/claudecode.py`, `src/sda/owner_gate.py` | diakrisis | `docs/superpowers/specs/2026-07-31-subscription-billed-provider-design.md` | 0443eb4 | Owner's own code | The billing design: subscription auth only, quota statuses that still serve, and the reasons for each argv flag |
+| `tests/data/claudecode_turn.jsonl` | One live turn of Claude Code 2.1.328 on the owner's plan, 2026-11-23, against this app's own MCP tools | | | Ours | Trimmed stream-json: init, a `fly_to` tool_use, the rate_limit_event, the tool_result, the answer and the result. The thinking block is added by hand (the live turn ran with thinking off) so the decoder's drop is tested |
