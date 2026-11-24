@@ -246,3 +246,25 @@ def test_a_failed_window_fails_the_screen():
 
     with pytest.raises(RuntimeError, match="window broke"):
         screen_in_windows(store, second_window_breaks, T0, 1.0, 10.0, workers=0)
+
+
+def test_merge_span_reaches_back_one_window_not_to_the_first():
+    """A pair inside the threshold all look-ahead long: each edge checks the span from
+    the previous window's own report, so the cost is linear in the window count."""
+    windows = time_windows(T0, 6.0, 0.5)
+    edges = [start for start, _ in windows[1:]]
+    reports = [[ev(3, 4, start + timedelta(minutes=15), miss=2.0 if k == 0 else 3.0,
+                   co="co-orbiting")] for k, (start, _) in enumerate(windows)]
+    spans = []
+
+    def stays(a, b, t0, t1):
+        spans.append((t0, t1))
+        return True
+
+    merged = merge_window_events(reports, edges, stays)
+    # One approach, the smallest miss of the stretch (window 0's) kept.
+    assert [e["miss_distance_km"] for e in merged] == [2.0]
+    assert len(spans) == len(edges)
+    for k, (t0, t1) in enumerate(spans):
+        assert t0 == windows[k][0] + timedelta(minutes=15)
+        assert t1 - t0 == timedelta(minutes=30)
