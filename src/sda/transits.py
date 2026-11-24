@@ -66,6 +66,9 @@ FINE_MOVE_DEG = 0.3
 BODY_NODE_S = 600.0
 MAX_DAYS = 30.0
 STALE_TLE_DAYS = 3.0
+# Beyond this many days from the element set's epoch an event is labelled "indicative",
+# never "transit": SGP4 along-track error by then is tens of km, many path widths.
+INDICATIVE_TLE_DAYS = 14.0
 
 # TT - UT for the Moon's series, seconds. 69.2 s held through 2024-2026 (IERS Bulletin A);
 # a 1 s error moves the Moon about 0.5 arcsec, far inside the TLE's error.
@@ -78,7 +81,10 @@ ACCURACY = (
     "(Meeus chapter 47), the observer on the WGS72 ellipsoid. The limit is the TLE: SGP4 "
     "from a fresh ISS element set is good to about 1 km and drifts a few km a day after its "
     "epoch, and a reboost moves it more. 1 km along track moves a transit about 0.13 s and "
-    "its centre line about 1 km. Check again with a fresh element set within a day of the event."
+    "its centre line about 1 km. UT1 is taken as UTC (they differ by under 0.9 s), which "
+    "can turn the Earth under the line by up to about 0.4 km. Events more than 14 days "
+    "from the element set's epoch are marked indicative. Check again with a fresh element "
+    "set within a day of the event."
 )
 
 # Meeus table 47.A: multiples of D, M, M', F; sum-l coefficient (1e-6 deg); sum-r (1e-3 km).
@@ -559,6 +565,8 @@ def find_transits(
         raise ValueError(f"body must be one of {BODIES}, not {body!r}")
     if start.tzinfo is None:
         raise ValueError("start must be timezone-aware")
+    # datetime_to_jd reads the wall clock as UTC, so an offset start must be converted first
+    start = start.astimezone(UTC)
     span_s = max(60.0, min(days, MAX_DAYS) * 86400.0)
     scene = _Scene(positions, observer, body, start, span_s)
     radius_km = body_radius_km(body)
@@ -638,23 +646,35 @@ def transits(
     when = start or datetime.now(UTC)
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
+    # an offset such as -05:00 is the same instant in UTC; datetime_to_jd needs UTC
+    when = when.astimezone(UTC)
     days = max(1.0 / 24.0, min(float(days), MAX_DAYS))
     observer = Observer(name="observer", latitude_deg=lat, longitude_deg=lon,
                         altitude_km=max(-0.5, min(alt_m / 1000.0, 9.0)))
     epoch = tle.epoch if tle.epoch.tzinfo else tle.epoch.replace(tzinfo=UTC)
+    epoch = epoch.astimezone(UTC)
     found = find_transits(sgp4_positions(tle), observer, when, days, body)
     for ev in found:
         age = (datetime.fromisoformat(ev["t"]) - epoch).total_seconds() / 86400.0
         ev["tle_age_days"] = round(age, 2)
         ev["stale"] = abs(age) > STALE_TLE_DAYS
+        # the geometry's verdict stays readable; the label says how far to trust it
+        ev["geometric_kind"] = ev["kind"]
+        if abs(age) > INDICATIVE_TLE_DAYS:
+            ev["kind"] = "indicative"
     lead = (when - epoch).total_seconds() / 86400.0
     warning = None
     if lead < -STALE_TLE_DAYS or lead + days > STALE_TLE_DAYS:
+        far, edge = (lead, when) if abs(lead) >= abs(lead + days) else (
+            lead + days, when + timedelta(days=days))
         warning = (
-            f"The element set's epoch is {abs(lead):.1f} days "
-            f"{'before' if lead >= 0 else 'after'} the start of this search; times and centre "
-            "lines more than a few days from the epoch are a guide only. Load a fresh element "
-            "set before travelling."
+            f"The element set's epoch is {abs(far):.1f} days "
+            f"{'before' if far >= 0 else 'after'} the "
+            f"{'start' if edge == when else 'end'} of this search "
+            f"({edge.isoformat(timespec='minutes')}); times and centre lines more than a few "
+            "days from the epoch are a guide only, and events over "
+            f"{INDICATIVE_TLE_DAYS:.0f} days from it are marked indicative. Load a fresh "
+            "element set before travelling."
         )
     return {
         "norad_id": tle.norad_id,

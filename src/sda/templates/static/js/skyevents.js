@@ -82,6 +82,7 @@
     '.se-ev b{color:var(--hud-color,#ffb000);font-weight:600}',
     '.se-ev .se-when{color:var(--hud-dim,#7a5500)}',
     '.se-ev.se-far{opacity:0.6}',
+    '.se-ev.se-ind{border-style:dashed}',
     '.se-sub{font-size:9px;font-weight:600;letter-spacing:1px;margin-top:8px}',
     '.se-note{font-size:8px;color:var(--hud-dim,#7a5500);margin-top:4px;line-height:1.4}'
   ].join('');
@@ -370,12 +371,23 @@
     return out;
   }
 
+  /** Transit, Near miss, or Indicative transit / near miss (element set over 14 days away). */
+  function kindName(ev) {
+    var crosses = (ev.geometric_kind || ev.kind) === 'transit';
+    if (ev.kind === 'indicative') return 'Indicative ' + (crosses ? 'transit' : 'near miss');
+    return crosses ? 'Transit' : 'Near miss';
+  }
+
   /** One line for a transit from /api/transits. */
   function transitLine(ev) {
     var body = ev.body === 'moon' ? 'Moon' : 'Sun';
-    var head = ev.kind === 'transit'
+    var head = (ev.geometric_kind || ev.kind) === 'transit'
       ? body + ' transit, ' + ev.duration_s.toFixed(2) + ' s'
       : 'Near miss, ' + ev.sep_deg.toFixed(2) + ' deg from the ' + body + "'s centre";
+    if (ev.kind === 'indicative') {
+      head = 'Indicative only, the element set is ' + Math.abs(ev.tle_age_days).toFixed(0) +
+        ' days from this, so it may not happen here. ' + head;
+    }
     var line = '';
     if (isNum(ev.centreline_km)) {
       line = ev.centreline_km < 0.05 ? 'You are on the centre line'
@@ -393,7 +405,7 @@
       ['Time', ev.t.replace('T', ' ').replace('+00:00', ' UTC')],
       ['Object', answer.name + ' (' + answer.norad_id + ')'],
       ['Body', ev.body === 'moon' ? 'Moon' : 'Sun'],
-      ['Kind', ev.kind === 'transit' ? 'Transit' : 'Near miss'],
+      ['Kind', kindName(ev)],
       ['Separation', ev.sep_deg.toFixed(4) + ' deg (disc radius ' + ev.body_radius_deg.toFixed(3) + ' deg)'],
       ['Duration', ev.duration_s.toFixed(2) + ' s'],
       ['Seen at', 'az ' + ev.sat_az_deg.toFixed(1) + ', el ' + ev.sat_el_deg.toFixed(1) + ' deg, ' +
@@ -404,7 +416,12 @@
       rows.push(['From you', ev.centreline_km.toFixed(2) + ' km ' + (ev.centreline_compass || '')]);
     }
     rows.push(['TLE epoch', answer.tle_epoch + ' (' + ev.tle_age_days + ' d from the event)']);
-    if (ev.stale) rows.push(['Warning', 'Element set over 3 days from the event; check again nearer the time.']);
+    if (ev.kind === 'indicative') {
+      rows.push(['Warning', 'Indicative only: the element set is over 14 days from the event, ' +
+        'so the time and the line can be off by many path widths. Search again with a fresh one.']);
+    } else if (ev.stale) {
+      rows.push(['Warning', 'Element set over 3 days from the event; check again nearer the time.']);
+    }
     rows.push(['Accuracy', answer.accuracy]);
     return rows;
   }
@@ -578,7 +595,8 @@
     var C = global.Cesium;
     clearDrawn();
     var rows = transitRows(ev, answer);
-    var type = (ev.kind === 'transit' ? 'Transit' : 'Near miss') + ' centre line';
+    var type = kindName(ev) + ' centre line';
+    var colour = ev.kind === 'indicative' ? '#9aa4b2' : '#ffd24a';
     var flat = [];
     (ev.centreline || []).forEach(function (q) { flat.push(q[1], q[0]); });
     var props = { type: type, name: answer.name + ' ' + type.toLowerCase(), detail_rows: rows };
@@ -587,13 +605,13 @@
         drawn.push(ctx.viewer.entities.add({
           name: answer.name + ' transit path',
           corridor: { positions: C.Cartesian3.fromDegreesArray(flat), width: ev.path_width_km * 1000,
-            material: C.Color.fromCssColorString('#ffd24a').withAlpha(0.22) },
+            material: C.Color.fromCssColorString(colour).withAlpha(0.22) },
           properties: props }));
       }
       drawn.push(ctx.viewer.entities.add({
         name: answer.name + ' centre line',
         polyline: { positions: C.Cartesian3.fromDegreesArray(flat), width: 3, clampToGround: true,
-          material: C.Color.fromCssColorString('#ffd24a') },
+          material: C.Color.fromCssColorString(colour) },
         properties: props }));
     }
     drawn.push(ctx.viewer.entities.add({
@@ -615,10 +633,13 @@
     ui.tlist.replaceChildren();
     var evs = answer.transits || [];
     evs.forEach(function (ev) {
-      var b = el('button', 'se-ev' + (ev.kind === 'transit' ? '' : ' se-far'));
+      var b = el('button', 'se-ev' + (ev.kind === 'transit' ? '' : ' se-far') +
+        (ev.kind === 'indicative' ? ' se-ind' : ''));
       b.type = 'button';
-      b.appendChild(el('b', null, ev.t.replace('T', ' ').replace('+00:00', ' UTC')));
-      b.appendChild(el('div', null, transitLine(ev) + (ev.stale ? ' Element set is over 3 days old for this.' : '')));
+      b.appendChild(el('b', null, ev.t.replace('T', ' ').replace('+00:00', ' UTC') +
+        (ev.kind === 'indicative' ? '  INDICATIVE' : '')));
+      b.appendChild(el('div', null, transitLine(ev) +
+        (ev.stale && ev.kind !== 'indicative' ? ' Element set is over 3 days old for this.' : '')));
       b.title = 'Draw the centre line on the globe';
       b.addEventListener('click', function () { drawTransit(ev, answer, p); });
       var sky = button('SKY', 'Open the sky view at this moment');
@@ -663,12 +684,14 @@
         say(ui.tstatus, 'The transit search sent an answer this panel cannot read.');
         return null;
       }
-      var n = (a.transits || []).filter(function (e) { return e.kind === 'transit'; }).length;
-      var near = (a.transits || []).length - n;
+      var count = function (k) { return a.transits.filter(function (e) { return e.kind === k; }).length; };
+      var n = count('transit'), near = count('near_miss'), ind = count('indicative');
       say(ui.tstatus, a.name + ': ' + n + ' ' + (body === 'moon' ? 'Moon' : 'Sun') + ' transit' +
         (n === 1 ? '' : 's') + ' and ' + near + ' near miss' + (near === 1 ? '' : 'es') +
         ' (under ' + a.near_miss_deg + ' deg) within ' + days + ' days.' +
-        (n + near === 0 ? ' Try the other body, more days, or a place on a centre line.' : ''));
+        (ind ? ' ' + ind + ' more ' + (ind === 1 ? 'is' : 'are') +
+          ' indicative only: the element set is over 14 days from ' + (ind === 1 ? 'it' : 'them') + '.' : '') +
+        (n + near + ind === 0 ? ' Try the other body, more days, or a place on a centre line.' : ''));
       renderTransits(a, p);
       return a;
     }).catch(function () {
@@ -771,6 +794,7 @@
     lonOfDate: lonOfDate,
     radiantCulmination: radiantCulmination,
     transitLine: transitLine,
+    kindName: kindName,
     transitRows: transitRows,
     utcText: utcText,
     compass: compass

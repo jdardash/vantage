@@ -48,7 +48,12 @@ var TRANSITS = {
       body_radius_deg: 0.2675, duration_s: 0, range_km: 900.1, sat_az_deg: 200,
       sat_el_deg: 25, body_az_deg: 199, body_el_deg: 25, centreline_km: null,
       centreline_bearing_deg: null, centreline_compass: null, path_width_km: null,
-      centreline: [], tle_age_days: 3.3, stale: true }
+      centreline: [], tle_age_days: 3.3, stale: true },
+    { t: '2026-04-12T09:00:00.000+00:00', kind: 'indicative', geometric_kind: 'transit',
+      body: 'sun', sep_deg: 0.1, body_radius_deg: 0.2675, duration_s: 0.5, range_km: 450,
+      sat_az_deg: 150, sat_el_deg: 60, body_az_deg: 150, body_el_deg: 60, centreline_km: 4.0,
+      centreline_bearing_deg: 90, centreline_compass: 'E', path_width_km: 4.4,
+      centreline: [[9.0, 43.2], [9.1, 43.3]], tle_age_days: 21.2, stale: true }
   ]
 };
 function ctxFor(mount, extra) {
@@ -151,12 +156,20 @@ SCENARIOS = {
       SDASkyEvents.setPosition({ lat: 9.0, lon: 43.2 });
       var a = await SDASkyEvents.runTransits();
       var rows = findAll(mount, function (e) { return e.className.indexOf('se-ev') === 0; });
+      function described() {
+        return SDASkyEvents.drawn().map(function (e) {
+          return { type: e.properties.type, rows: e.properties.detail_rows,
+            line: !!e.polyline, n: e.polyline ? e.polyline.positions.length : 0,
+            colour: e.polyline ? e.polyline.material : null }; });
+      }
       click(rows[0]);
-      var drawn = SDASkyEvents.drawn().map(function (e) {
-        return { type: e.properties.type, rows: e.properties.detail_rows,
-          line: !!e.polyline, n: e.polyline ? e.polyline.positions.length : 0 }; });
+      var drawn = described();
+      var cards = c.cards.length;
+      click(rows[2]);
+      var indicative = described();
       return { req: REQUESTS.filter(function (u) { return u.indexOf('/api/transits') === 0; }),
-        text: textOf(mount), drawn: drawn, cards: c.cards.length, flown: !!c.viewer.camera.flown };
+        text: textOf(mount), drawn: drawn, cards: cards, flown: !!c.viewer.camera.flown,
+        indicative: indicative, rowClasses: rows.map(function (r) { return r.className; }) };
     """,
     "transits_errors": r"""
       var out = {};
@@ -281,6 +294,24 @@ def test_transits_listed_and_drawn(ran):
     labels = [r[0] for r in line["rows"]]
     assert "TLE epoch" in labels and "Accuracy" in labels and "Path width" in labels
     assert got["cards"] == 1 and got["flown"]
+
+
+def test_old_element_set_events_read_as_indicative(ran):
+    got = value(ran, "transits_listed_and_drawn")
+    text = got["text"]
+    # counted apart from real transits, flagged on the row, and explained
+    assert "1 Sun transit and 1 near miss" in text
+    assert "1 more is indicative only: the element set is over 14 days from it." in text
+    assert "INDICATIVE" in text
+    assert "Indicative only, the element set is 21 days from this" in text
+    assert got["rowClasses"][2].endswith("se-ind") and "se-ind" not in got["rowClasses"][0]
+    line = [d for d in got["indicative"] if d["line"]][0]
+    assert line["type"] == "Indicative transit centre line"
+    rows = dict(line["rows"])
+    assert rows["Kind"] == "Indicative transit"
+    assert rows["Warning"].startswith("Indicative only: the element set is over 14 days")
+    drawn = [d for d in got["drawn"] if d["line"]][0]
+    assert line["colour"] != drawn["colour"]
 
 
 def test_transit_failures_give_a_sentence(ran):

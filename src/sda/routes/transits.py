@@ -33,6 +33,8 @@ def get_transits(
     when = start or datetime.now(UTC)
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
+    # start=...-05:00 is the same instant as ...Z: the engine works in UTC only
+    when = when.astimezone(UTC)
     try:
         return transit_engine.transits(norad, lat, lon, alt_m, days=days, body=body, start=when)
     except LookupError as exc:
