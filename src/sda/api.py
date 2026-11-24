@@ -58,6 +58,7 @@ from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
 from sda.routes.landclassify import router as landclassify_router
 from sda.routes.backcountry import router as backcountry_router
+from sda.routes.transits import router as transits_router
 from sda.routes.mapsoverlays import router as mapsoverlays_router
 from sda.routes.knowledge import router as knowledge_router
 from sda.routes.lidar_roof import router as lidar_roof_router
@@ -1112,6 +1113,7 @@ app.include_router(backcountry_router)
 app.include_router(aircraftdb_router)
 app.include_router(observing_router)
 app.include_router(smallbodies_router)
+app.include_router(transits_router)
 
 
 def run() -> None:

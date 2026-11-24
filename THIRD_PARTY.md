@@ -522,3 +522,13 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Test fixture `tests/data/brouter_hike_bernese.json` | One live BRouter answer captured 2026-11-23 (8.0,46.5 to 8.05,46.55, hiking-mountain), untrimmed | As above |
 | Walking time | Naismith's rule (1892) and Tranter's corrections table as given on Wikipedia's "Naismith's rule" article (read 2026-11-23); the panel names both | Published rules, no code taken |
 | GPX writer (`trackToGPX` in `static/js/maptools.js`) | Written for this project against the GPX 1.1 schema (topografix.com) | Ours |
+## Sky events and transits (task B15)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Events calendar in `static/js/skyevents.js` (eclipses, Moon phases, oppositions, elongations, close pairings, meteor peak times) | astronomy-engine 2.1.19 by Don Cross (`SearchLocalSolarEclipse`, `SearchGlobalSolarEclipse`, `SearchLunarEclipse`, `SearchMoonQuarter`, `SearchRelativeLongitude`, `SearchMaxElongation`, `SearchSunLongitude`, `Equator`, `Horizon`, `Illumination`), loaded by the browser from the jsDelivr URL and SRI hash `skyview.js` already pins; not copied into `src/` | MIT, Copyright (c) 2019-2023 Don Cross |
+| Test fixture `tests/data/astronomy-engine/astronomy.browser.min.js` | The same file, unmodified, fetched 2026-11-23; its SHA-384 equals the pinned SRI (checked by `tests/test_globe_skyevents.py`), licence text in the file header and `NOTICE.md` alongside | MIT, Copyright (c) 2019-2023 Don Cross |
+| Meteor shower facts in `skyevents.js` (`METEOR_SHOWERS`: solar longitude of maximum, ZHR, radiant, speed, activity) | International Meteor Organization, 2026 Meteor Shower Calendar, Table 5 "Working List of Visual Meteor Showers", J. Rendtel (ed.), IMO_INFO(3-25), `https://www.imo.net/files/meteor-shower/cal2026.pdf`, read 2026-11-23; showers with ZHR 5 or more or a variable rate | Facts, credited on screen ("Meteor showers: IMO 2026 Meteor Shower Calendar, Table 5 (J. Rendtel, ed.)") |
+| Moon position in `src/sda/transits.py` (`moon_ecliptic_of_date`, `mean_obliquity_deg`) | J. Meeus, *Astronomical Algorithms*, 2nd ed. (1998), chapter 47 (tables 47.A and 47.B, truncated ELP-2000/82) and equation 22.2; checked against Meeus example 47.a in `tests/test_transits.py` | Published formulas |
+| Sun position, observer and GMST in `src/sda/transits.py` | This repo's `sda.passes` (Vallado algorithm 29, WGS72 observer, IAU-82 GMST); the GMST series is repeated in vectorised form | Ours |
+| Donor search | `reference/` has no transit finder; transit-finder.com and SkySafari's ISS transit search are closed services, so the search, centre line and path width are ours | Ours |

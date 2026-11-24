@@ -763,6 +763,40 @@ def test_enter_draws_the_sky_and_exit_restores_the_globe(ran):
     assert r["unlit"] == [False, False, False, True, True]
 
 
+scenario("aimed_entry", r"""
+  // an event (skyevents.js) opens the sky facing its body: az and el are honoured,
+  // el is held to -20..90, and a missing aim falls back to the pole-ward default
+  var k = makeCtx();
+  window.SDASkyView.init(k.ctx);
+  window.Astronomy = Astronomy;
+  function read() {
+    k.ctx.viewer._pre.forEach(function (fn) { fn(); });
+    return byClass(byClass(document.body, 'sky-hud')[0], 'sky-read')[0].textContent;
+  }
+  await window.SDASkyView.enter({ lat: 25.69, lon: 32.64, az: 141.3, el: 81.8 });
+  var aimed = read();
+  window.SDASkyView.exit();
+  await settle();
+  await window.SDASkyView.enter({ lat: 25.69, lon: 32.64, az: 10, el: 120 });
+  var high = read();
+  window.SDASkyView.exit();
+  await settle();
+  await window.SDASkyView.enter({ lat: -33.9, lon: 18.4, az: NaN });
+  var south = read();
+  window.SDASkyView.exit();
+  await settle();
+  return { aimed: aimed, high: high, south: south };
+""")
+
+
+def test_enter_faces_the_aim_it_is_given(ran):
+    r = ran["aimed_entry"]
+    assert r["aimed"].startswith("AZ 141.3 SE  EL 81.8"), r["aimed"]
+    assert r["high"].startswith("AZ 10.0 N  EL 90.0"), r["high"]
+    # no usable aim: a southern observer faces north, 30 deg up
+    assert r["south"].startswith("AZ 0.0 N  EL 30.0"), r["south"]
+
+
 scenario("daylight", r"""
   var k = makeCtx();
   window.SDASkyView.init(k.ctx);
