@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sda import spaceweather
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
-from sda.models import ConjunctionRequest, TLERecord
+from sda.models import ConjunctionEvent, ConjunctionRequest, TLERecord
 from sda.propagator import build_satrec, datetime_to_jd, propagate_at
 from sda.screening import GEO_BAND_HALF_WIDTH_KM
 from sda.tle_store import TLEStore
@@ -1189,6 +1189,103 @@ def _tle_age_hours(tle: TLERecord, at_dt: datetime) -> float:
     return max(0.0, (at_dt - epoch).total_seconds() / 3600.0)
 
 
+def _globe_event(event: ConjunctionEvent, store: TLEStore) -> dict | None:
+    """One conjunction event as the globe draws it, or None when an object has no state.
+
+    The dict ``/api/conjunction-globe-data`` returns per event and the live screen
+    (``sda.routes.conjlive``) pushes: positions at TCA, B-plane miss, TLE-age
+    covariance estimate and Pc, exactly as the pipeline reported them.
+    """
+    from sda.probability import _rotation_matrix_to_conjunction_plane, sigma_from_tle_age
+
+    tca_dt = event.tca
+    if tca_dt.tzinfo is None:
+        tca_dt = tca_dt.replace(tzinfo=UTC)
+
+    jd, fr = datetime_to_jd(tca_dt)
+
+    primary_tle = store.get(event.primary)
+    secondary_tle = store.get(event.secondary)
+    if primary_tle is None or secondary_tle is None:
+        return None
+
+    try:
+        satrec_p = build_satrec(primary_tle)
+        satrec_s = build_satrec(secondary_tle)
+        sv_p = propagate_at(satrec_p, tca_dt)
+        sv_s = propagate_at(satrec_s, tca_dt)
+    except RuntimeError:
+        return None
+
+    lat_p, lon_p, alt_p = _teme_to_geographic(
+        sv_p.position_km[0], sv_p.position_km[1], sv_p.position_km[2], jd, fr
+    )
+    lat_s, lon_s, alt_s = _teme_to_geographic(
+        sv_s.position_km[0], sv_s.position_km[1], sv_s.position_km[2], jd, fr
+    )
+
+    miss_vec = np.array(sv_p.position_km) - np.array(sv_s.position_km)
+    rel_vel_vec = np.array(sv_p.velocity_km_s) - np.array(sv_s.velocity_km_s)
+    rel_speed = float(np.linalg.norm(rel_vel_vec))
+    miss_x_km = 0.0
+    miss_y_km = 0.0
+    if rel_speed > 1e-10:
+        R = _rotation_matrix_to_conjunction_plane(rel_vel_vec)
+        miss_rotated = R @ miss_vec
+        miss_x_km = float(miss_rotated[0])
+        miss_y_km = float(miss_rotated[1])
+
+    pc_model = event.collision_probability
+    sigma_combined_km = pc_model.combined_sigma_km if pc_model else 0.0
+    pc_value = pc_model.probability if pc_model else 0.0
+
+    age_p_hours = _tle_age_hours(primary_tle, tca_dt)
+    age_s_hours = _tle_age_hours(secondary_tle, tca_dt)
+    sigma_p_km = sigma_from_tle_age(age_p_hours)
+    sigma_s_km = sigma_from_tle_age(age_s_hours)
+    if sigma_combined_km <= 0.0:
+        sigma_combined_km = float(math.sqrt(sigma_p_km ** 2 + sigma_s_km ** 2))
+
+    risk_str = event.risk.value
+    return {
+        "primary_norad_id": event.primary,
+        "primary_name": event.primary_name,
+        "secondary_norad_id": event.secondary,
+        "secondary_name": event.secondary_name,
+        "tca": tca_dt.isoformat(),
+        "risk": risk_str,
+        "risk_color": _RISK_COLORS.get(risk_str, "#aaaaaa"),
+        "miss_distance_km": round(event.miss_distance_km, 4),
+        "relative_velocity_km_s": round(event.relative_velocity_km_s, 4),
+        "primary_position": {
+            "lat": round(lat_p, 4),
+            "lon": round(lon_p, 4),
+            "alt_km": round(alt_p, 1),
+        },
+        "secondary_position": {
+            "lat": round(lat_s, 4),
+            "lon": round(lon_s, 4),
+            "alt_km": round(alt_s, 1),
+        },
+        "bplane": {
+            "miss_x_km": round(miss_x_km, 6),
+            "miss_y_km": round(miss_y_km, 6),
+            "sigma_combined_km": round(sigma_combined_km, 6),
+        },
+        "covariance": {
+            "source": "tle-age-estimate",
+            "model": "sda.probability.sigma_from_tle_age (Vallado 2013 ch. 9)",
+            "isotropic": True,
+            "primary_sigma_km": round(sigma_p_km, 6),
+            "secondary_sigma_km": round(sigma_s_km, 6),
+            "combined_sigma_km": round(sigma_combined_km, 6),
+            "primary_tle_age_hours": round(age_p_hours, 3),
+            "secondary_tle_age_hours": round(age_s_hours, 3),
+        },
+        "pc": pc_value,
+    }
+
+
 @router.post(
     "/api/conjunction-globe-data",
     tags=["WorldView"],
@@ -1211,7 +1308,6 @@ def conjunction_globe_data(request: ConjunctionRequest):
     """
     from sda.api import store
     from sda.conjunction import find_conjunctions
-    from sda.probability import _rotation_matrix_to_conjunction_plane, sigma_from_tle_age
 
     events = find_conjunctions(
         store,
@@ -1223,92 +1319,9 @@ def conjunction_globe_data(request: ConjunctionRequest):
 
     results = []
     for event in events:
-        tca_dt = event.tca
-        if tca_dt.tzinfo is None:
-            tca_dt = tca_dt.replace(tzinfo=UTC)
-
-        jd, fr = datetime_to_jd(tca_dt)
-
-        primary_tle = store.get(event.primary)
-        secondary_tle = store.get(event.secondary)
-        if primary_tle is None or secondary_tle is None:
-            continue
-
-        try:
-            satrec_p = build_satrec(primary_tle)
-            satrec_s = build_satrec(secondary_tle)
-            sv_p = propagate_at(satrec_p, tca_dt)
-            sv_s = propagate_at(satrec_s, tca_dt)
-        except RuntimeError:
-            continue
-
-        lat_p, lon_p, alt_p = _teme_to_geographic(
-            sv_p.position_km[0], sv_p.position_km[1], sv_p.position_km[2], jd, fr
-        )
-        lat_s, lon_s, alt_s = _teme_to_geographic(
-            sv_s.position_km[0], sv_s.position_km[1], sv_s.position_km[2], jd, fr
-        )
-
-        miss_vec = np.array(sv_p.position_km) - np.array(sv_s.position_km)
-        rel_vel_vec = np.array(sv_p.velocity_km_s) - np.array(sv_s.velocity_km_s)
-        rel_speed = float(np.linalg.norm(rel_vel_vec))
-        miss_x_km = 0.0
-        miss_y_km = 0.0
-        if rel_speed > 1e-10:
-            R = _rotation_matrix_to_conjunction_plane(rel_vel_vec)
-            miss_rotated = R @ miss_vec
-            miss_x_km = float(miss_rotated[0])
-            miss_y_km = float(miss_rotated[1])
-
-        pc_model = event.collision_probability
-        sigma_combined_km = pc_model.combined_sigma_km if pc_model else 0.0
-        pc_value = pc_model.probability if pc_model else 0.0
-
-        age_p_hours = _tle_age_hours(primary_tle, tca_dt)
-        age_s_hours = _tle_age_hours(secondary_tle, tca_dt)
-        sigma_p_km = sigma_from_tle_age(age_p_hours)
-        sigma_s_km = sigma_from_tle_age(age_s_hours)
-        if sigma_combined_km <= 0.0:
-            sigma_combined_km = float(math.sqrt(sigma_p_km ** 2 + sigma_s_km ** 2))
-
-        risk_str = event.risk.value
-        results.append({
-            "primary_norad_id": event.primary,
-            "primary_name": event.primary_name,
-            "secondary_norad_id": event.secondary,
-            "secondary_name": event.secondary_name,
-            "tca": tca_dt.isoformat(),
-            "risk": risk_str,
-            "risk_color": _RISK_COLORS.get(risk_str, "#aaaaaa"),
-            "miss_distance_km": round(event.miss_distance_km, 4),
-            "relative_velocity_km_s": round(event.relative_velocity_km_s, 4),
-            "primary_position": {
-                "lat": round(lat_p, 4),
-                "lon": round(lon_p, 4),
-                "alt_km": round(alt_p, 1),
-            },
-            "secondary_position": {
-                "lat": round(lat_s, 4),
-                "lon": round(lon_s, 4),
-                "alt_km": round(alt_s, 1),
-            },
-            "bplane": {
-                "miss_x_km": round(miss_x_km, 6),
-                "miss_y_km": round(miss_y_km, 6),
-                "sigma_combined_km": round(sigma_combined_km, 6),
-            },
-            "covariance": {
-                "source": "tle-age-estimate",
-                "model": "sda.probability.sigma_from_tle_age (Vallado 2013 ch. 9)",
-                "isotropic": True,
-                "primary_sigma_km": round(sigma_p_km, 6),
-                "secondary_sigma_km": round(sigma_s_km, 6),
-                "combined_sigma_km": round(sigma_combined_km, 6),
-                "primary_tle_age_hours": round(age_p_hours, 3),
-                "secondary_tle_age_hours": round(age_s_hours, 3),
-            },
-            "pc": pc_value,
-        })
+        globe_event = _globe_event(event, store)
+        if globe_event is not None:
+            results.append(globe_event)
 
     return {"conjunctions": results, "count": len(results)}
 

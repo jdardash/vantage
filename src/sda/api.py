@@ -41,6 +41,7 @@ from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
 from sda.routes.cameras import router as cameras_router
 from sda.routes.conflict import router as conflict_router
+from sda.routes.conjlive import router as conjlive_router
 from sda.routes.conjunctions import router as conjunctions_router
 from sda.routes.czml import router as czml_router
 from sda.routes.directions import router as directions_router
@@ -899,9 +900,22 @@ async def _background_refresh_loop() -> None:
         await asyncio.sleep(delay_s)
         delay_s = TLE_REFRESH_INTERVAL_S
         await _seed_catalog()
+        _kick_live_screen()
         f107_counter += 1
         if f107_counter % 3 == 0:
             await _fetch_live_f107()
+
+
+def _kick_live_screen() -> None:
+    """Screen the catalog in the background after a refresh pass (sda.livescreen).
+
+    The screen window starts now, so a pass that brought no new elements still moves
+    it forward. A run still going when the next pass ends is left alone.
+    """
+    from sda import livescreen
+
+    if livescreen.live_screen_automatic():
+        livescreen.kick()
 
 
 # --- App lifecycle ---
@@ -909,6 +923,7 @@ async def _background_refresh_loop() -> None:
 async def _initial_live_fetch() -> None:
     """Fetch live CelesTrak + F10.7 data (runs in background after instant startup)."""
     await _seed_catalog()
+    _kick_live_screen()
     await _fetch_live_f107()
 
 
@@ -932,6 +947,10 @@ async def lifespan(app: FastAPI):
     _load_tle_cache()
     background: list[asyncio.Task] = []
     _tle_refresh_task = None
+    # The live conjunction screen (SDA_LIVE_SCREEN); it runs after each refresh pass.
+    from sda.routes.conjlive import install_live_screen
+
+    install_live_screen(store)
     if not _offline():
         # Fetch live data in background - app is already serving
         _tle_refresh_task = asyncio.create_task(_initial_live_fetch())
@@ -946,6 +965,9 @@ async def lifespan(app: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+    from sda import livescreen as _livescreen
+
+    _livescreen.cancel_pending()
     # The maritime sampler stops itself when idle; this ends it with the app.
     from sda import maritime
 
@@ -1052,6 +1074,7 @@ app.include_router(mapsoverlays_router)
 app.include_router(knowledge_router)
 app.include_router(directions_router)
 app.include_router(streetlevel_router)
+app.include_router(conjlive_router)
 
 
 def run() -> None:
