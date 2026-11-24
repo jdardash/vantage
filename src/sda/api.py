@@ -77,6 +77,7 @@ from sda.routes.satcat import router as satcat_router
 from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
 from sda.routes.sitewatch import router as sitewatch_router
+from sda.routes.smallbodies import router as smallbodies_router
 from sda.routes.solar import router as solar_router
 from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
@@ -1110,6 +1111,7 @@ app.include_router(avwx_router)
 app.include_router(backcountry_router)
 app.include_router(aircraftdb_router)
 app.include_router(observing_router)
+app.include_router(smallbodies_router)
 
 
 def run() -> None:
