@@ -32,6 +32,66 @@ ROT = [
 SIRIUS = {"ra": 101.287, "dec": -16.716, "az": 109.36, "el": -0.204}
 VEGA = {"ra": 279.2347, "dec": 38.7837, "az": 309.252, "el": 10.142}
 
+# --- B16 fixtures: fainter stars, deep sky, comets and lookups ---------------------
+SKY8_JSON = STATIC / "data" / "sky8.json"
+DSO_JSON = STATIC / "data" / "dso.json"
+SMALLBODIES = Path(__file__).resolve().parent / "data" / "smallbodies"
+SKY8_FIXTURE = {"fields": ["ra", "dec", "mag", "bv"], "scale": [100, 100, 10, 10],
+                "stars": [1000, 1000, 60, 5, 2000, -500, 75, 12, 3000, 2000, 79, -1]}
+DSO_FIXTURE = {
+    "fields": ["ra", "dec", "type", "mag", "maj_arcmin", "min_arcmin", "pa_deg", "id",
+               "messier", "name", "const"],
+    "objects": [
+        [10.6848, 41.2691, "G", 3.44, 177.83, 69.66, 35.0, "NGC 224", 31, "Andromeda Galaxy",
+         "And"],
+        [314.6982, 44.3214, "HII", 4.0, 120.0, 100.0, None, "NGC 7000", 0,
+         "North America Nebula", "Cyg"],
+        [269.6393, 66.6332, "PN", 8.1, 0.33, 0.33, None, "NGC 6543", 0, "Cat's Eye Nebula",
+         "Dra"],
+    ],
+}
+
+
+def _comet_elements() -> dict:
+    from sda.smallbodies import parse_cometels
+
+    text = (SMALLBODIES / "CometEls.txt").read_text(encoding="utf-8")
+    keep = ("q", "e", "i", "node", "peri", "tp_jd", "epoch_jd", "h", "n")
+    return {e.designation: {k: getattr(e, k) for k in keep} for e in parse_cometels(text)}
+
+
+ELEMENTS = _comet_elements()
+COMETS_FIXTURE = {
+    "elements_epoch": "2026-11-23", "label": "osculating elements, approximate",
+    "comets": [
+        {"designation": "161P", "name": "161P/Hartley-IRAS", "mag": 12.1, "mag_source": "COBS",
+         "perihelion": "2026-11-27", "elements": ELEMENTS["161P"]},
+        {"designation": "C/2024 J3", "name": "C/2024 J3 (ATLAS)", "mag": 14.1,
+         "mag_source": "MPC H, n", "perihelion": "2026-11-25",
+         "elements": ELEMENTS["C/2024 J3"]},
+    ],
+}
+LOOKUP_FIXTURES = {
+    "ceres": {"status": 200, "body": {
+        "status": "ok", "name": "1 Ceres (A801 AA)", "designation": "1", "kind": "asteroid",
+        "orbit_class": "Main-belt Asteroid", "neo": False, "pha": False, "h": 3.34,
+        "diameter_km": 939.4, "elements": None,
+        "ephemeris": [
+            {"t": "2026-11-20T03:00:00Z", "ra_deg": 30.0, "dec_deg": 35.0, "mag": 7.8,
+             "delta_au": 1.95},
+            {"t": "2026-11-20T05:00:00Z", "ra_deg": 30.2, "dec_deg": 35.1, "mag": 7.8,
+             "delta_au": 1.95}]}},
+    "halley": {"status": 200, "body": {"status": "ambiguous", "matches": [
+        {"name": "2688 Halley (1982 HG1)", "designation": "2688"},
+        {"name": "1P/Halley", "designation": "1P"}]}},
+    "*": {"status": 404, "body": {"detail": "JPL's Small-Body Database has nothing called 'zz'."}},
+}
+# JPL Horizons 2026-11-24 00:00 TT: geocentric astrometric RA/Dec, and the Earth (AU)
+HORIZONS_REF = {"jd": 2461368.5,
+                "earth": [4.736286614273326e-01, 7.949254578135247e-01, 3.445778052505701e-01],
+                "2P": [342.81301, 8.93464], "161P": [289.99082, 18.68795],
+                "C/2024 J3": [283.52204, 41.13572]}
+
 PRELUDE = r"""
 function El(tag) {
   this.tagName = String(tag).toUpperCase();
@@ -230,7 +290,9 @@ var Astronomy = {
     return { ra: 3, dec: 10 };
   },
   Illumination: function () { return { mag: -2.135, phase_fraction: 0.7591 }; },
-  MoonPhase: function () { return 121.13; }
+  MoonPhase: function () { return 121.13; },
+  // the Earth's heliocentric J2000 position (AU) near 2026-11-20, for comets
+  HelioVector: function () { return { x: 0.535, y: 0.776, z: 0.336 }; }
 };
 // Only the identify scenario installs these two, so every other scenario also
 // proves a card survives an astronomy-engine call that is missing.
@@ -246,11 +308,27 @@ var SKY = { stars: [[101.287, -16.716, -1.46, 0.0], [279.2347, 38.7837, 0.03, 0.
             named: [[101.287, -16.716, -1.46, 'Sirius'], [279.2347, 38.7837, 0.03, 'Vega']],
             lines: [[10, 10, 20, 20, 30, 25]],
             constellations: [[279, 37, 'Lyra', 1], [90, 0, 'Faint', 3]] };
+var SKY8 = __SKY8__;
+var DSO = __DSO__;
+var COMETS = __COMETS__;
+var LOOKUPS = __LOOKUPS__;
+var DSO_REAL = __DSO_REAL__;
+var ELEMENTS = __ELEMENTS__;
+var REF = __REF__;
 var REQUESTS = [];
 function fetch(url) {
   REQUESTS.push(url);
-  return Promise.resolve({ ok: true, status: 200,
-    json: function () { return Promise.resolve(JSON.parse(JSON.stringify(SKY))); } });
+  var status = 200, body = SKY;
+  if (/sky8\.json$/.test(url)) body = SKY8;
+  else if (/dso\.json$/.test(url)) body = DSO;
+  else if (/smallbodies\/comets/.test(url)) body = COMETS;
+  else if (/smallbodies\/lookup/.test(url)) {
+    var name = decodeURIComponent(url.split('name=')[1] || '').toLowerCase();
+    var hit = LOOKUPS[name] || LOOKUPS['*'];
+    status = hit.status; body = hit.body;
+  }
+  return Promise.resolve({ ok: status === 200, status: status,
+    json: function () { return Promise.resolve(JSON.parse(JSON.stringify(body))); } });
 }
 function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
 async function settle() { for (var i = 0; i < 6; i++) await tick(); }
@@ -316,7 +394,14 @@ def ran(tmp_path_factory) -> Ran:
         pytest.skip("node is not installed")
     work = tmp_path_factory.mktemp("skyview")
     (work / "driver.js").write_text(DRIVER, encoding="utf-8")
-    prelude = PRELUDE.replace("__ROT__", json.dumps(ROT))
+    prelude = (PRELUDE.replace("__ROT__", json.dumps(ROT))
+               .replace("__SKY8__", json.dumps(SKY8_FIXTURE))
+               .replace("__DSO__", json.dumps(DSO_FIXTURE))
+               .replace("__COMETS__", json.dumps(COMETS_FIXTURE))
+               .replace("__LOOKUPS__", json.dumps(LOOKUP_FIXTURES))
+               .replace("__DSO_REAL__", DSO_JSON.read_text(encoding="utf-8"))
+               .replace("__ELEMENTS__", json.dumps(ELEMENTS))
+               .replace("__REF__", json.dumps(HORIZONS_REF)))
     (work / "prelude.js").write_text(prelude, encoding="utf-8")
     (work / "scenarios.json").write_text(json.dumps(SCENARIOS), encoding="utf-8")
     proc = subprocess.run(
@@ -448,7 +533,7 @@ scenario("panel", r"""
 def test_panel_mounts_and_refuses_bad_input(ran):
     r = ran["panel"]
     assert r["ok"] is True
-    assert r["labels"] == ["LOOK UP HERE", "PICK A SPOT", "MY LOCATION", "UNDER SAT"]
+    assert r["labels"] == ["LOOK UP HERE", "PICK A SPOT", "MY LOCATION", "UNDER SAT", "FIND"]
     assert r["noSat"] == "Select a satellite on the globe first."
     assert r["bad"] is False and r["status"] == "No position to stand on."
     assert r["hud"] == "" and r["requests"] == 0 and r["active"] is False
@@ -649,7 +734,9 @@ def test_enter_draws_the_sky_and_exit_restores_the_globe(ran):
     assert r["active"] is True
     assert r["during"] == {"inputs": False, "collision": False, "moon": True, "sun": True,
                            "tracked": None}
-    assert r["requests"] == ["static/data/sky.json"]
+    # the deep-sky catalogue comes with the stars, the comet list once standing; never sky8.json
+    assert r["requests"] == ["static/data/dso.json", "static/data/sky.json",
+                             "api/smallbodies/comets?max_mag=14"]
     # the ISS 420 km up and about 30 km away is labelled; the one over the Atlantic is not
     assert len(r["shownSats"]) == 1 and r["shownSats"][0].startswith("ISS (ZARYA)  42")
     assert "Sirius" in r["bodyLabels"] and "LYRA" in r["bodyLabels"]
@@ -1022,3 +1109,287 @@ def test_phone_layout_clears_the_sky_hud():
     assert hidden in text
     phone = text[text.index("@media (max-width: 700px)"):]
     assert ".sky-hud { flex-wrap: wrap;" in phone
+
+
+# --- B16: more stars, deep sky, comets and asteroids --------------------------------
+
+scenario("tiers", r"""
+  var S = window.SDASkyView;
+  return {
+    tier: [S.starTier(75), S.starTier(30), S.starTier(29.9), S.starTier(4)],
+    limits: [S.limitingMag(-30, false), S.limitingMag(-30, false, 75),
+             S.limitingMag(-30, false, 20), S.limitingMag(-14, false, 20),
+             S.limitingMag(-8, false, 20), S.limitingMag(10, false, 20),
+             S.limitingMag(10, true, 20)],
+    unpacked: S.unpackFaint(SKY8)
+  };
+""")
+
+
+def test_star_tiers_by_fov(ran):
+    r = ran["tiers"]
+    assert r["tier"] == [6, 6, 8, 8]  # sky8.json is wanted only under a 30 deg field
+    # night 5.5; zoomed in it counts as binoculars, 2.5 deeper, capped at sky8's 8.0;
+    # a day sky stays a day sky
+    assert r["limits"] == [5.5, 5.5, 8, 7, 5.5, -1.5, 8]
+    assert r["unpacked"][0] == [10, 10, 6, 0.5] and r["unpacked"][1] == [20, -5, 7.5, 1.2]
+
+
+scenario("zoom_tiers", r"""
+  var S = window.SDASkyView;
+  var k = makeCtx();
+  var v = k.ctx.viewer;
+  S.init(k.ctx);
+  window.Astronomy = Astronomy;
+  buttonNamed(k.ctx.mount, 'LOOK UP HERE').fire('click');
+  await settle();
+  function frame() { v._pre.forEach(function (fn) { fn(); }); }
+  frame();
+  var prims = v.scene.primitives.list;
+  var faint = prims[7], dsoLines = prims[8], dsoPoints = prims[9], dsoLabels = prims[10];
+  function shownDso() {
+    return dsoLabels.items.filter(function (l) { return l.show; })
+      .map(function (l) { return l.text; });
+  }
+  var wide = { requests: REQUESTS.slice(), faint: faint.items.length, faintShow: faint.show,
+    dso: shownDso(), lines: dsoLines.items.length, rings: dsoPoints.items.length };
+  for (var i = 0; i < 10; i++) v.canvas.fire('wheel', { deltaY: -1 });
+  frame();
+  await settle();
+  frame();
+  var hud = byClass(document.body, 'sky-hud')[0];
+  var zoomed = { requests: REQUESTS.slice(), faint: faint.items.length, faintShow: faint.show,
+    faintShown: faint.items.map(function (p) { return p.show; }), dso: shownDso(),
+    read: byClass(hud, 'sky-read')[0].textContent,
+    sunRead: byClass(hud, 'sky-dim')[0].textContent };
+  for (var j = 0; j < 10; j++) v.canvas.fire('wheel', { deltaY: 1 });
+  frame();
+  await settle();
+  var back = { requests: REQUESTS.length, faintShow: faint.show, dso: shownDso() };
+  return { wide: wide, zoomed: zoomed, back: back };
+""")
+
+
+def test_zooming_in_loads_fainter_stars_and_all_deep_sky(ran):
+    r = ran["zoom_tiers"]
+    wide, zoomed, back = r["wide"], r["zoomed"], r["back"]
+    assert not any("sky8" in u for u in wide["requests"])
+    assert wide["faint"] == 0 and wide["faintShow"] is False
+    assert wide["dso"] == ["M31"]  # wide: Messier objects only
+    assert wide["lines"] == 3 and wide["rings"] == 3  # every object with a size has an outline
+    assert "FOV 2" in zoomed["read"]
+    assert sum(1 for u in zoomed["requests"] if u.endswith("sky8.json")) == 1
+    assert zoomed["faint"] == 3 and zoomed["faintShow"] is True
+    assert zoomed["faintShown"] == [True, True, True]  # 6.0, 7.5 and 7.9 under an 8.0 limit
+    assert "stars to mag 8.0" in zoomed["sunRead"]
+    assert zoomed["dso"] == ["M31", "NGC 7000", "NGC 6543"]
+    assert back["faintShow"] is False and back["dso"] == ["M31"]
+    assert back["requests"] == len(zoomed["requests"])  # sky8.json is fetched once
+
+
+scenario("messier", r"""
+  var S = window.SDASkyView;
+  var list = S.parseDso(DSO_REAL);
+  var ms = {};
+  list.forEach(function (o) { if (o.messier) ms[o.messier] = (ms[o.messier] || 0) + 1; });
+  var m31 = list.filter(function (o) { return o.messier === 31; })[0];
+  function sep(a, b) {
+    var c = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+    return Math.acos(c) * 180 / Math.PI;
+  }
+  var c = S.eqjVector(10, 20);
+  var north = S.dsoEllipse(10, 20, 60, 30, 0, 4);
+  var east = S.dsoEllipse(10, 20, 60, 30, 90, 4);
+  return {
+    count: list.length, messier: Object.keys(ms).length,
+    once: Object.keys(ms).every(function (k) { return ms[k] === 1; }),
+    m31: S.dsoTitle(m31), m31type: S.dsoType(m31.type).label,
+    m102: S.dsoTitle(list.filter(function (o) { return o.messier === 102; })[0]),
+    ngc: S.dsoTitle({ id: 'NGC 6543', messier: 0, name: '' }),
+    semi: [sep(c, north[0]), sep(c, north[1])],
+    northDec: S.raDecOf(north[0]).dec, eastRa: S.raDecOf(east[0]).ra * 15,
+    closed: sep(north[0], north[4])
+  };
+""")
+
+
+def test_messier_count_110(ran):
+    r = ran["messier"]
+    assert r["messier"] == 110 and r["once"]  # every Messier number exactly once
+    assert 500 < r["count"] < 1000
+    assert r["m31"] == "M31 Andromeda Galaxy" and r["m31type"] == "Galaxy"
+    assert r["m102"] == "M102"  # NGC 5866, which has no common name
+    assert r["ngc"] == "NGC 6543"
+    # 60 x 30 arcmin outline: semi-axes 0.5 and 0.25 deg, major axis north at PA 0, east at 90
+    assert abs(r["semi"][0] - 0.5) < 1e-6 and abs(r["semi"][1] - 0.25) < 1e-6
+    assert r["northDec"] > 20.49 and r["eastRa"] > 10.5 and r["closed"] < 1e-5
+
+
+def test_deep_sky_and_fainter_star_data_is_complete_and_licensed():
+    dso = json.loads(DSO_JSON.read_text(encoding="utf-8"))
+    assert "CC BY-SA 4.0" in dso["license"] and "OpenNGC" in dso["source"]
+    messier = sorted(o[8] for o in dso["objects"] if o[8])
+    assert messier == list(range(1, 111))
+    faint = json.loads(SKY8_JSON.read_text(encoding="utf-8"))
+    assert "BSD-3-Clause" in faint["license"] and "stars.8.json" in faint["source"]
+    assert faint["count"] * 4 == len(faint["stars"]) and faint["count"] > 35000
+    mags = faint["stars"][2::4]
+    assert min(mags) >= 55 and max(mags) <= 80  # only what sky.json lacks (5.5 < mag), to 8
+    assert SKY8_JSON.stat().st_size < 700_000  # loaded only on zoom; about 620 KB
+    # sky.json keeps its schema for every other reader
+    sky = json.loads(SKY_JSON.read_text(encoding="utf-8"))
+    assert set(sky) == {"source", "license", "frame", "stars_fields", "stars", "named_fields",
+                        "named", "lines", "constellations_fields", "constellations"}
+
+
+scenario("kepler", r"""
+  var S = window.SDASkyView;
+  var out = {};
+  ['2P', '161P', 'C/2024 J3'].forEach(function (key) {
+    var p = S.smallBodyPlace(ELEMENTS[key], REF.jd, REF.earth);
+    var a = S.eqjVector(p.ra, p.dec), b = S.eqjVector(REF[key][0], REF[key][1]);
+    var c = Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+    out[key] = Math.acos(c) * 180 / Math.PI * 3600;
+  });
+  var q = 1.3, ecc = 1.0;
+  return { sep: out, peri: S.perifocal(q, ecc, 0), jd: S.jdTT(new Date('2000-01-01T12:00:00Z')),
+    ephem: S.ephemAt([{ t: '2026-01-01T00:00:00Z', ra_deg: 359.5, dec_deg: 1, mag: 7 },
+                      { t: '2026-01-01T01:00:00Z', ra_deg: 0.5, dec_deg: 2, mag: 8 }],
+                     Date.parse('2026-01-01T00:30:00Z')),
+    outside: S.ephemAt([{ t: '2026-01-01T00:00:00Z', ra_deg: 1, dec_deg: 1 },
+                        { t: '2026-01-01T01:00:00Z', ra_deg: 2, dec_deg: 2 }],
+                       Date.parse('2026-01-02T00:00:00Z')) };
+""")
+
+
+def test_comet_positions_match_horizons_in_the_browser(ran):
+    """The browser's two-body place, against JPL Horizons a day after the MPC epoch."""
+    r = ran["kepler"]
+    assert all(arcsec < 5 for arcsec in r["sep"].values()), r["sep"]
+    assert r["peri"] == [1.3, 0]
+    assert abs(r["jd"] - (2451545.0 + 69.184 / 86400)) < 1e-9
+    assert abs(r["ephem"]["ra"] - 0.0) < 1e-9 and r["ephem"]["dec"] == 1.5
+    assert r["ephem"]["mag"] == 7.5 and r["outside"] is None
+
+
+scenario("small_bodies", r"""
+  var S = window.SDASkyView;
+  var k = makeCtx();
+  var v = k.ctx.viewer;
+  var status = function () { return byClass(k.ctx.mount, 'sky-status')[0].textContent; };
+  S.init(k.ctx);
+  Object.keys(AstronomyExtras).forEach(function (n) { Astronomy[n] = AstronomyExtras[n]; });
+  window.Astronomy = Astronomy;
+  var input = byTag(k.ctx.mount, 'INPUT')[0];
+  // before standing anywhere a lookup still answers, and says how to see it
+  input.value = 'Ceres';
+  buttonNamed(k.ctx.mount, 'FIND').fire('click');
+  await settle();
+  var before = status();
+  buttonNamed(k.ctx.mount, 'LOOK UP HERE').fire('click');
+  await settle();
+  var hud = byClass(document.body, 'sky-hud')[0];
+  var card = byClass(document.body, 'sky-card')[0];
+  function frame() { v._pre.forEach(function (fn) { fn(); }); }
+  frame();
+  var prims = v.scene.primitives.list;
+  var small = prims[11], smallLabels = prims[12], tails = prims[13];
+  var labels = smallLabels.items.filter(function (l) { return l.show; })
+    .map(function (l) { return l.text; });
+  var tailCount = tails.items.length;
+  function aim() {
+    frame();
+    var t = byClass(hud, 'sky-read')[0].textContent;
+    var mm = /AZ ([0-9.]+).*EL (-?[0-9.]+)\s+FOV ([0-9.]+)/.exec(t);
+    return { az: +mm[1], el: +mm[2], fovy: +mm[3] };
+  }
+  function enuOf(ra, dec) {
+    var rows = S.eqjToEnuRows(ROT), e = S.eqjVector(ra, dec);
+    return rows.map(function (r) { return r[0] * e[0] + r[1] * e[1] + r[2] * e[2]; });
+  }
+  function turnTo(az, el) {
+    var a = aim(), kpx = a.fovy / 900;
+    var daz = ((az - a.az + 540) % 360) - 180;
+    v.canvas.fire('pointerdown', { clientX: 800, clientY: 450 });
+    (winListeners.pointermove || []).forEach(function (fn) {
+      fn({ clientX: 800 - daz / kpx, clientY: 450 + (el - a.el) / kpx }); });
+    (winListeners.pointerup || []).forEach(function (fn) { fn({}); });
+  }
+  function pixelOf(d) {
+    var a = aim();
+    var f = S.enuDirection(a.az, a.el), b = S.levelBasis(a.az, a.el);
+    function dot(x, y) { return x[0] * y[0] + x[1] * y[1] + x[2] * y[2]; }
+    var kk = Math.tan(a.fovy * Math.PI / 360) / 450, z = dot(d, f);
+    return { x: 800 + dot(d, b.right) / z / kk, y: 450 - dot(d, b.up) / z / kk };
+  }
+  function cardAt(d) {
+    var ae = S.azElOf(d);
+    turnTo(ae.az, ae.el);
+    var px = pixelOf(d);
+    v.canvas.fire('pointerdown', { clientX: px.x, clientY: px.y });
+    (winListeners.pointerup || []).forEach(function (fn) {
+      fn({ clientX: px.x, clientY: px.y }); });
+    return {
+      title: byClass(card, 'sky-card-title')[0].textContent,
+      kind: byClass(card, 'sky-card-kind')[0].textContent,
+      fact: (byClass(card, 'sky-card-fact')[0] || { textContent: '' }).textContent,
+      rows: byClass(card, 'sky-card-row').map(function (r) {
+        return [r.children[0].textContent, r.children[1].textContent]; })
+    };
+  }
+  var m31 = cardAt(enuOf(10.6848, 41.2691));
+  var date = new Date('2026-11-20T04:00:00Z');
+  var j3 = S.smallBodyPlace(COMETS.comets[1].elements, S.jdTT(date), [0.535, 0.776, 0.336]);
+  var comet = cardAt(enuOf(j3.ra, j3.dec));
+  // a lookup while standing centres the body (Horizons rows, interpolated)
+  input.value = 'Ceres';
+  buttonNamed(k.ctx.mount, 'FIND').fire('click');
+  await settle();
+  var centred = status();
+  var after = aim();
+  var ceres = cardAt(enuOf(30.1, 35.05));
+  // several matches: one button each; no match: the server's sentence
+  input.value = 'Halley';
+  buttonNamed(k.ctx.mount, 'FIND').fire('click');
+  await settle();
+  var matches = byClass(k.ctx.mount, 'sky-matches')[0];
+  var choices = byTag(matches, 'BUTTON').map(function (b) { return b.textContent; });
+  var ambiguous = status();
+  input.value = 'zz';
+  input.fire('keydown', { key: 'Enter' });
+  await settle();
+  var missing = status();
+  return { before: before, labels: labels, tailCount: tailCount, m31: m31, comet: comet,
+    centred: centred, after: after, ceres: ceres, choices: choices, ambiguous: ambiguous,
+    missing: missing, smallCount: small.items.length };
+""")
+
+
+def test_comets_asteroids_and_deep_sky_say_what_they_are(ran):
+    r = ran["small_bodies"]
+    assert r["before"].startswith("1 Ceres (A801 AA): RA 2.0")
+    assert "Enter the sky view" in r["before"]
+    # comets drawn with magnitude and a tail; the looked-up asteroid alongside
+    assert "161P 12.1" in r["labels"] and "C/2024 J3 14.1" in r["labels"]
+    assert "1 Ceres 7.8" in r["labels"] and r["tailCount"] == 2
+    m31 = dict(r["m31"]["rows"])
+    assert r["m31"]["title"] == "M31 Andromeda Galaxy" and r["m31"]["kind"] == "Galaxy"
+    assert m31["Size"] == "177.8 x 69.7 arcmin" and m31["Catalogue"] == "NGC 224, M31"
+    assert m31["Brightness"] == "magnitude 3.4" and m31["Source"] == "OpenNGC (CC BY-SA 4.0)"
+    comet = dict(r["comet"]["rows"])
+    assert r["comet"]["title"] == "C/2024 J3 (ATLAS)" and r["comet"]["kind"] == "Comet"
+    assert "osculating elements (epoch 2026-11-23): approximate" in r["comet"]["fact"]
+    assert comet["Brightness"].startswith("magnitude 14.1 (predicted from MPC H and n")
+    assert comet["Perihelion"] == "2026-11-25, 3.87 AU from the Sun"
+    assert comet["Source"].startswith("IAU Minor Planet Center")
+    assert float(comet["From Earth"].split()[0]) > 3.5
+    assert "Centred in the view" in r["centred"] and r["after"]["fovy"] <= 20
+    ceres = dict(r["ceres"]["rows"])
+    assert r["ceres"]["title"] == "1 Ceres (A801 AA)"
+    assert r["ceres"]["kind"] == "Asteroid, Main-belt Asteroid"
+    assert "JPL Horizons" in r["ceres"]["fact"] and ceres["Diameter"] == "939.4 km"
+    assert ceres["Brightness"] == "magnitude 7.8"
+    assert ceres["Source"] == "NASA/JPL SBDB and Horizons"
+    assert r["choices"] == ["2688 Halley (1982 HG1)", "1P/Halley"]
+    assert r["ambiguous"] == "Several bodies are called that. Pick one:"
+    assert r["missing"] == "JPL's Small-Body Database has nothing called 'zz'."
