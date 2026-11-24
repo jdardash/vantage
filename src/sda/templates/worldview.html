@@ -910,6 +910,8 @@
 
   <!-- Pass prediction (static/js/passpanel.js) -->
   <div id="ext-passes"></div>
+  <!-- Site watch: which imaging satellites see a place (static/js/sitewatch.js) -->
+  <div id="ext-sitewatch"></div>
   <!-- Summit conditions for any point or peak, PeakWatch rules (static/js/summit.js) -->
   <div id="ext-summit"></div>
   <!-- Every summit on Earth: 12 million peaks from the Kirmse and de Ferranti prominence list, named from GeoNames, with summit conditions on click -->
@@ -1237,6 +1239,7 @@
 <script src="static/js/presentation.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/sitewatch.js"></script>
 
 <script>
 // ============================================================
@@ -1611,7 +1614,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDASiteWatch', mount: 'ext-sitewatch' }
 ];
 
 function wirePanelCollapse(h3) {

@@ -1057,3 +1057,64 @@ def test_module_text_rules():
     assert all(ord(ch) < 127 for ch in text), "nasaimagery.js must stay ASCII"
     assert "window.SDANasaImagery" in text or "global.SDANasaImagery" in text
     assert "'noopener noreferrer'" in text
+
+
+# --- showDate: a chosen day held until the clock changes day (site watch) -----------------
+
+scenario("show_date", r"""
+  SIM.t = Date.now();
+  var k = makeCtx();
+  N().init(k.ctx);
+  var day = N().addDays(yesterday(), -3);
+  var shown = N().showDate(day, 'modis_aqua');
+  var first = { on: N().isImageryOn(), layer: N().layerId(), day: N().currentDay(),
+                date: one(k.ctx.mount, 'nasa-date').textContent, providers: PROVIDERS.length,
+                feed: k.feed.length, select: one(k.ctx.mount, 'nasa-layer-select').value };
+  // the live clock ticking on within the same day keeps the chosen day
+  var kept = N().sync();
+  var keptDay = N().currentDay();
+  // a second choice while the imagery is on, same layer, with a timestamp attached
+  var second = N().showDate(N().addDays(day, -1) + 'T10:31:00Z', 'modis_aqua');
+  var secondDay = N().currentDay();
+  // a future day is clamped to the newest GIBS day; junk is refused
+  var future = N().showDate('2999-01-01');
+  var junk = [N().showDate('soon'), N().showDate(null), N().showDate('2026-02-30')];
+  // the clock moved to another day: back to following the clock
+  N().showDate(day);
+  sim('2026-03-10T12:00:00Z');
+  N().sync();
+  var after = { day: N().currentDay(), date: one(k.ctx.mount, 'nasa-date').textContent };
+  // turning the imagery off drops the choice
+  N().showDate(day);
+  N().setImagery(false);
+  N().setImagery(true);
+  return { shown: shown, day: day, first: first, kept: kept, keptDay: keptDay,
+           second: second, secondDay: secondDay, future: future, yesterday: yesterday(),
+           junk: junk, after: after, offOn: N().currentDay() };
+""")
+
+
+def test_show_date_pins_a_day_until_the_clock_moves(ran):
+    s = ran["show_date"]
+    assert s["shown"] == s["day"]
+    first = s["first"]
+    assert first["on"] is True and first["layer"] == "modis_aqua"
+    assert first["select"] == "modis_aqua"
+    assert first["day"] == s["day"] and first["providers"] == 1
+    assert "chosen pass" in first["date"]
+    assert first["feed"] == 1
+    assert s["kept"] is False and s["keptDay"] == s["day"]
+    assert s["second"] == s["secondDay"] and s["second"] < s["day"]
+    assert s["future"] == s["yesterday"]
+    assert s["junk"] == [None, None, None]
+    assert s["after"]["day"] == "2026-03-10" and "the day on the clock" in s["after"]["date"]
+    assert s["offOn"] == "2026-03-10"
+
+
+def test_show_date_without_init_is_null(ran):
+    assert ran["show_date_no_init"] is None
+
+
+scenario("show_date_no_init", r"""
+  return N().showDate('2026-03-10');
+""")
