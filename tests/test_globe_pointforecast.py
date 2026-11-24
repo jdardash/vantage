@@ -16,13 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from sda import forecastgrid, pointforecast
+from sda import avwx, forecastgrid, pointforecast
 from tests.globe_vm import JS_DIR, NODE, run_scenarios, value
 from tests.test_pointforecast import FakeOpenMeteo, load
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "src" / "sda" / "templates" / "worldview.html"
 MODULE = JS_DIR / "pointforecast.js"
+DATA = Path(__file__).resolve().parent / "data"
 DEPART = 1795507200  # 2026-11-24 08:00 UTC, the route fixture's first hour
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -51,7 +52,11 @@ def _bodies() -> dict[str, str]:
     picked = pointforecast.pick_route_hours(load("open_meteo_route.json"), samples)
     assert picked is not None and len(picked) == 3
     route = {"samples": picked, "every_km": 25.0, "attribution": forecastgrid.ATTRIBUTION}
-    return {"__POINT__": json.dumps(point), "__SOUNDING__": json.dumps(sounding),
+    # B5's /api/avwx/metar answer: {items: [...]} from the captured AWC cache.
+    stations = avwx.parse_metar_cache(
+        (DATA / "avwx" / "metars_cache_sample.csv").read_text(encoding="utf-8"))
+    return {"__AVWX__": json.dumps({"items": stations, "count": len(stations)}),
+            "__POINT__": json.dumps(point), "__SOUNDING__": json.dumps(sounding),
             "__ROUTE__": json.dumps(route)}
 
 
@@ -62,6 +67,7 @@ Cesium.Color.WHITE = Cesium.Color.WHITE || Cesium.Color.fromCssColorString('#fff
 var POINT = __POINT__;
 var SOUNDING = __SOUNDING__;
 var ROUTE = __ROUTE__;
+var AVWX = __AVWX__;
 var POSTS = [];
 var baseFetch = fetch;
 this.fetch = function (url, opts) {
@@ -154,7 +160,9 @@ return {
   near: P.nearestMetar([snake, awc, feature], 47.37, 8.54).station,
   within: P.nearestMetar({ metars: [awc] }, 47.37, 8.54).distance_km,
   far: P.nearestMetar({ features: [feature] }, 47.37, 9.5),
-  wrapped: P.nearestMetar({ features: [feature] }, 47.3, 8.1).station
+  wrapped: P.nearestMetar({ features: [feature] }, 47.3, 8.1).station,
+  b5: P.nearestMetar(AVWX, 48.80, -97.60),
+  b5none: P.nearestMetar(AVWX, 0, 0)
 };
 """
 
@@ -189,10 +197,12 @@ return { point: asked('/api/forecast/point'), sounding: asked('/api/forecast/sou
 SCENARIOS["metar_route_fallback"] = """
 route('/api/forecast/point', POINT);
 route('/api/forecast/sounding', SOUNDING);
-route('/api/avwx/metar', [
-  { icaoId: 'LSZB', lat: 46.913, lon: 7.499, rawOb: 'LSZB 240000Z VRB02KT CAVOK 01/M01 Q1022' },
-  { icaoId: 'LSZH', lat: 47.458, lon: 8.548, rawOb: 'LSZH 240000Z 24008KT 9999 FEW030 04/01 Q1021',
-    temp: 4 }]);
+// The shape sda.avwx.metars answers (routes/avwx.py): {items: [...], count, ...}.
+route('/api/avwx/metar', { count: 2, source: 'aviationweather.gov METAR cache', items: [
+  { id: 'LSZB', lat: 46.913, lon: 7.499, raw: 'LSZB 240000Z VRB02KT CAVOK 01/M01 Q1022',
+    obs_time: '2026-11-24T00:00:00Z', temp_c: 1, dewp_c: -1, wdir: 'VRB', wspd_kt: 2 },
+  { id: 'LSZH', lat: 47.458, lon: 8.548, raw: 'LSZH 240000Z 24008KT 9999 FEW030 04/01 Q1021',
+    obs_time: '2026-11-24T00:00:00Z', temp_c: 4, dewp_c: 1, wdir: 240, wspd_kt: 8 }] });
 SDAPointForecast.init(ctx);
 await SDAPointForecast.open({ lat: 47.37, lon: 8.54 });
 await settle();
@@ -395,6 +405,11 @@ def test_metar_in_any_shape_and_the_nearest_within_30_km(ran):
     assert r["junk"] is None
     assert r["near"] == "LSZH" and 9 < r["within"] < 11
     assert r["far"] is None and r["wrapped"] == "LSZX"
+    b5 = r["b5"]
+    assert b5["station"] == "K2C8" and b5["raw"].startswith("METAR K2C8 240715Z")
+    assert (b5["temp_c"], b5["wind_dir"], b5["wind_kt"]) == (-14, 200, 5)
+    assert b5["obs_ms"] == 1795504500000 and b5["distance_km"] < 3
+    assert r["b5none"] is None
 
 
 def test_open_draws_models_sounding_and_metar_from_the_hook(ran):
@@ -424,6 +439,10 @@ def test_metar_route_fallback_and_silence_without_one(ran):
     url = r["withRoute"]["url"]
     assert url.startswith("/api/avwx/metar?south=47.100&west=8.") and "&north=47.640" in url
     assert r["withRoute"]["metar"]["station"] == "LSZH"
+    metar = r["withRoute"]["metar"]
+    assert (metar["temp_c"], metar["dewp_c"]) == (4, 1)
+    assert (metar["wind_dir"], metar["wind_kt"]) == (240, 8)
+    assert metar["obs_ms"] == 1795478400000 and metar["raw"].startswith("LSZH 240000Z")
     assert r["without"] is None and r["shown"] == "none"
     assert "METAR" not in r["status"]
 

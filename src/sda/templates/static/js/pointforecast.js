@@ -17,8 +17,8 @@
 // aviation weather module answers, the nearest METAR within 30 km beside the
 // forecast for its hour. The METAR comes from B5: window.SDAAvWx.nearestMetar
 // (lat, lon, km) returning a METAR object or a promise of one, else GET
-// /api/avwx/metar?south=&west=&north=&east= (a list, or {metars: [...]}, or
-// GeoJSON features); when neither answers the row is simply left out.
+// /api/avwx/metar?south=&west=&north=&east= (B5's {items: [{id, raw, obs_time,
+// lat, lon, temp_c, wdir, wspd_kt}]}, or a list, or GeoJSON features); when neither answers the row is simply left out.
 //
 // Everything drawn says what it is when clicked: the place marker and each
 // route sample are Entities with properties.type and detail_rows.
@@ -193,8 +193,8 @@
     var lon = Number(pick(props.lon, props.longitude, coords ? coords[0] : null));
     var raw = pick(props.rawOb, props.raw_text, props.raw, props.rawText);
     if (!isFinite(lat) || !isFinite(lon) || typeof raw !== 'string') return null;
-    var obs = pick(props.obsTime, props.observation_time, props.observed, props.reportTime,
-      props.time);
+    var obs = pick(props.obsTime, props.obs_time, props.observation_time, props.observed,
+      props.reportTime, props.time);
     var obsMs = typeof obs === 'number' ? (obs < 1e12 ? obs * 1000 : obs) : parseTime(obs);
     function num(v) {
       var n = Number(v);
@@ -203,9 +203,9 @@
     return { station: String(pick(props.icaoId, props.station_id, props.station, props.id,
       props.icao) || 'METAR'), name: pick(props.name, props.site) || '', raw: raw, lat: lat,
       lon: lon, obs_ms: obsMs, temp_c: num(pick(props.temp, props.temp_c)),
-      dewp_c: num(pick(props.dewp, props.dewpoint_c)),
+      dewp_c: num(pick(props.dewp, props.dewp_c, props.dewpoint_c)),
       wind_dir: num(pick(props.wdir, props.wind_dir_degrees, props.wind_dir)),
-      wind_kt: num(pick(props.wspd, props.wind_speed_kt, props.wind_kt)) };
+      wind_kt: num(pick(props.wspd, props.wspd_kt, props.wind_speed_kt, props.wind_kt)) };
   }
 
   function metarList(body) {
