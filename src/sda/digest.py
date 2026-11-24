@@ -5,8 +5,9 @@ An area of interest is a watch area rule (``sda.watch``, kind ``area``) saved wi
 
 * conflict events (GeoConfirmed, verified against photo or video), earthquakes
   (USGS), fires (NASA FIRMS hotspots when the free key is set, NIFC perimeters,
-  NASA EONET wildfires), internet outages (IODA, by country) and weather warnings
-  (NWS, United States only);
+  NASA EONET wildfires), internet outages (IODA, by country) and official weather
+  warnings (NWS in the US, MeteoAlarm in Europe, ECCC in Canada, JMA in Japan, all
+  through ``/api/weather-alerts``);
 * aircraft and ships that entered the area, as the watch loop recorded them:
   military, emergency squawk, sanctioned, and the rest by kind;
 * the change in this application's instability score (``sda.intel``, a heuristic)
@@ -91,7 +92,8 @@ NO_AREAS = ("No areas of interest yet. Tick IN DIGEST on a watch area in the dig
 CREDITS = (
     "Conflict: GeoConfirmed (geoconfirmed.org). Earthquakes: USGS. Fires: NASA FIRMS, NIFC, "
     "NASA EONET. Outages: IODA (Georgia Tech). Weather warnings: NOAA National Weather "
-    "Service (United States only). Instability: this application's heuristic from GDELT, "
+    "Service, MeteoAlarm (EUMETNET), Environment and Climate Change Canada and the Japan "
+    "Meteorological Agency. Instability: this application's heuristic from GDELT, "
     "IODA, USGS, FIRMS, NWS and WHO, not a published index. Aircraft: adsb.lol (ODbL 1.0), "
     "OpenSky Network. Ships: AISStream."
 )
