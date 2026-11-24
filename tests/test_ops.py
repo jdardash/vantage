@@ -649,6 +649,7 @@ def _stub_fast_checks(monkeypatch):
     """Replace every check except python so only the one under test can be slow."""
     monkeypatch.setattr(doctor, "check_packages", lambda: [])
     monkeypatch.setattr(doctor, "check_environment", lambda: [])
+    monkeypatch.setattr(doctor, "check_track_archive", lambda: [])
     monkeypatch.setattr(
         doctor,
         "check_catalog",

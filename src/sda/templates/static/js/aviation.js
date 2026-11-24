@@ -864,6 +864,8 @@
         flyTo(p, 120000);
       });
       m.card.appendChild(fly);
+      // Track (last 24 h) from the local archive (playback.js).
+      if (global.SDAPlayback && !card.private) global.SDAPlayback.attachTrack(m.card, 'ac', card.hex);
       if (card.sources && card.sources.length) {
         m.card.appendChild(el('div', 'avi-method', 'Sources: ' + card.sources.join('; ')));
       }

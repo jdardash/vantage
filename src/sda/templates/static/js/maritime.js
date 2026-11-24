@@ -545,6 +545,8 @@
       showCard(vesselCard(v), flag ? flag.url : '');
       // Particulars, destination, ETA and port calls (vesselcard.js).
       if (global.SDAVesselCard) global.SDAVesselCard.attach(m.card, v.mmsi);
+      // Track (last 24 h) from the local archive or memory (playback.js).
+      if (global.SDAPlayback) global.SDAPlayback.attachTrack(m.card, 'ship', v.mmsi);
       note('Vessel: ' + vesselName(v) + (v.sanction ? ' (sanctioned)' :
         (v.estimate ? ' (dark, estimated)' : '')));
       if (m.enabled) drawVessels();

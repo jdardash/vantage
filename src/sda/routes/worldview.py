@@ -770,6 +770,32 @@ def _flights_response(payload: dict[str, Any], request: Request | None) -> Respo
                     headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
 
 
+#: The last archive write started by archive_flights (a concurrent future), so
+#: tests can wait for it. The flights answer never waits on the disk.
+_ARCHIVE_JOB: Any = None
+
+
+def archive_flights(states: list[Any], fallback_t: Any) -> None:
+    """Hand the OpenSky states to the track archive (sda.trackstore) off the event loop.
+
+    Only when SDA_TRACK_DIR is set. PIA and LADD aircraft are dropped inside
+    trackstore.record_aircraft; an archive fault never touches the flights answer.
+    """
+    global _ARCHIVE_JOB
+    from sda import trackstore
+
+    if not trackstore.enabled() or not states:
+        return
+
+    def job() -> None:
+        with contextlib.suppress(Exception):
+            t = float(fallback_t) if isinstance(fallback_t, (int, float)) else None
+            trackstore.record_aircraft(trackstore.from_opensky(states, t))
+
+    with contextlib.suppress(RuntimeError):
+        _ARCHIVE_JOB = asyncio.get_running_loop().run_in_executor(None, job)
+
+
 @router.get("/api/flights", tags=["WorldView"], summary="Live flight data from OpenSky Network")
 async def proxy_flights(request: Request) -> Response:
     """Every live aircraft from OpenSky Network, as packed rows for the globe.
@@ -816,6 +842,7 @@ async def flights_payload() -> dict[str, Any]:
     # Off the event loop: the first registry read after a cold start can take
     # seconds on a cold disk cache, and nothing else should wait on it.
     rows = await asyncio.to_thread(pack_states, data.get("states") or [])
+    archive_flights(data.get("states") or [], data.get("time"))
     result = {
         "time": data.get("time"),
         "fields": list(FLIGHT_FIELDS),
@@ -2667,6 +2694,7 @@ def ais_ingest(payload: object) -> bool:
     }
     vesselinfo.record_position(str(mmsi), vessels[str(mmsi)]["received"], lat_f, lon_f,
                                report.get("Sog"))
+    archive_ship(vessels[str(mmsi)])
     _AIS_STATE["messages"] = _as_int(_AIS_STATE.get("messages")) + 1
 
     # Oldest-first eviction keeps the cache bounded without a sweep on every
@@ -2674,6 +2702,24 @@ def ais_ingest(payload: object) -> bool:
     while len(vessels) > AIS_CACHE_LIMIT:
         vessels.pop(next(iter(vessels)), None)
     return True
+
+
+def archive_ship(row: dict[str, Any]) -> None:
+    """One AIS position to the track archive when SDA_TRACK_DIR is set.
+
+    record_ships only buffers (the archive's own thread writes), so this is cheap
+    on the event loop; a fault is swallowed so the subscription never drops.
+    """
+    from sda import trackstore
+
+    if not trackstore.enabled():
+        return
+    with contextlib.suppress(Exception):
+        trackstore.record_ships([{
+            "mmsi": row["mmsi"], "t": row["received"], "lat": row["lat"], "lon": row["lon"],
+            "sog_kn": row.get("sog_kn"), "hdg": row.get("heading_deg"),
+            "cog": row.get("cog_deg"), "nav_status": row.get("nav_status"),
+        }])
 
 
 async def _open_ais_socket(url: str) -> Any:

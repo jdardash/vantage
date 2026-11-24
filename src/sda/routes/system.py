@@ -16,6 +16,7 @@ router = APIRouter()
 @router.get("/health", tags=["System"], summary="Health check and system status")
 def health():
     """Returns system status, satellite count, TLE freshness summary, and uptime."""
+    from sda import trackstore
     from sda.api import (
         CELESTRAK_GROUPS,
         TLE_REFRESH_INTERVAL_S,
@@ -27,6 +28,10 @@ def health():
     )
 
     stale = store.get_stale_satellites()
+    try:
+        archive = trackstore.summary()
+    except Exception as exc:  # noqa: BLE001 - health must answer
+        archive = {"enabled": True, "error": f"track archive unreadable: {exc}"}
     return {
         "status": "ok",
         "satellites_tracked": store.count(),
@@ -40,6 +45,8 @@ def health():
             # the bundled demo set, with a count of held sets per source.
             "catalog_source": catalog_source(),
         },
+        # Opt-in track archive (SDA_TRACK_DIR): size, cap, span and retention.
+        "track_archive": archive,
         "version": __version__,
         "timestamp": datetime.now(UTC).isoformat(),
         "startup_time": _metrics["startup_time"],
