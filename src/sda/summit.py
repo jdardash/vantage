@@ -33,6 +33,12 @@ What changed to make it work anywhere:
 * Local time comes from the point's own time zone (Open-Meteo's timezone=auto).
 * US-only extras (NWS alerts and thunder, avalanche.org, NIFC wildfires) run only where the
   NWS covers the point. Smoke uses the US AQI in the US and the European AQI elsewhere.
+* Sixteen days at three elevations (Mountain-Forecast's paid range and its free
+  several-heights table, not in PeakWatch). Days 1 to 7 are scored; days 8 to 16 are a
+  trend with no verdict, because forecast skill is low that far out. Base, mid and summit
+  are read from the same pressure levels: base is the summit minus its prominence, floored
+  at the terrain under the start point (when none is given, the lowest ground within 15 km,
+  where a climb would start), mid is halfway.
 * Left out: OpenSnow (account-based), CDEC snow depth, the Inyo road sheet and Caltrans
   (California-only), and the change log and notifications (PeakWatch's batch-run features).
 
@@ -87,6 +93,11 @@ SHORT = {
     "gem_seamless": "GEM",
 }
 FORECAST_DAYS = 8  # one more than the 7 scored, as PeakWatch pulls
+VERDICT_DAYS = 7  # days scored GO / MARG / NO; later days are a trend with no verdict
+MAX_DAYS = 16  # Open-Meteo's forecast reach (GFS; ECMWF 15, GEM 10, ICON 7.5 days)
+DEFAULT_RELIEF_M = 1000.0  # base under the summit when the prominence is not known
+CLOUD_BASE_PCT = 50.0  # a pressure level at or over this cover counts as in cloud
+TREND_NOTE = "trend only, no verdict: forecast skill is low past day 7"
 PAST_DAYS = 3  # the pull reaches 3 days back, so storm snow before day 0 counts
 AIR_DAYS = 5  # CAMS reaches about 4.5 days
 BATCH = 20  # points per Open-Meteo request
@@ -757,6 +768,25 @@ def _clean(
     return out
 
 
+Columns = dict[int, list[float | None]]
+
+
+def _level_columns(
+    h: dict[str, Any], units: dict[str, Any], m: str, levels: Sequence[int], n: int,
+    rejects: Counter[str] | None,
+) -> tuple[Columns, Columns, Columns, Columns]:
+    """One model's height, wind, temperature and cloud columns per pressure level."""
+    zs = {lv: _clean(_level_heights(h, units, m, lv, n), n, HEIGHT_FT[lv],
+                     f"{lv} hPa height", rejects) for lv in levels}
+    ws = {lv: _clean(h.get(f"wind_speed_{lv}hPa_{m}") or [], n, SANE["wind"], "wind",
+                     rejects) for lv in levels}
+    ts = {lv: _clean(h.get(f"temperature_{lv}hPa_{m}") or [], n, SANE["temp"], "temp",
+                     rejects) for lv in levels}
+    cs = {lv: _clean(h.get(f"cloud_cover_{lv}hPa_{m}") or [], n, SANE["cloud"], "cloud",
+                     rejects) for lv in levels}
+    return zs, ws, ts, cs
+
+
 def summit_series(
     block: Any,
     elev_ft: float,
@@ -786,14 +816,7 @@ def summit_series(
     reach_ft = EXPOSED_REACH_M * FT_PER_M
     out: dict[str, Any] = {}
     for m in MODELS:
-        zs = {lv: _clean(_level_heights(h, units, m, lv, n), n, HEIGHT_FT[lv],
-                         f"{lv} hPa height", rejects) for lv in levels}
-        ws = {lv: _clean(h.get(f"wind_speed_{lv}hPa_{m}") or [], n, SANE["wind"], "wind",
-                         rejects) for lv in levels}
-        ts = {lv: _clean(h.get(f"temperature_{lv}hPa_{m}") or [], n, SANE["temp"], "temp",
-                         rejects) for lv in levels}
-        cs = {lv: _clean(h.get(f"cloud_cover_{lv}hPa_{m}") or [], n, SANE["cloud"], "cloud",
-                         rejects) for lv in levels}
+        zs, ws, ts, cs = _level_columns(h, units, m, levels, n, rejects)
         wind: list[float | None] = []
         temp: list[float | None] = []
         cloud: list[float | None] = []
@@ -836,6 +859,158 @@ def summit_series(
             "gust": col("wind_gusts_10m", "gust"),
         }
     return {"times": times, "models": out}
+
+
+# --------------------------------------------------------------------------
+# Three elevations (B18: Mountain-Forecast's several heights per summit)
+# --------------------------------------------------------------------------
+
+
+def summit_levels(
+    elev_m: float,
+    prom_m: float | None = None,
+    floor_m: float | None = None,
+    floor_note: str = "the start point's terrain",
+) -> list[dict[str, Any]]:
+    """Base, mid and summit heights for one summit, lowest first.
+
+    Base is the summit minus its prominence, floored at the terrain under the start point
+    (floor_m, described by floor_note; sea level when none is given) and never above the
+    summit. Without a usable prominence the base sits DEFAULT_RELIEF_M under the summit,
+    and says so.
+    """
+    floor = 0.0 if floor_m is None or not math.isfinite(floor_m) else float(floor_m)
+    known = prom_m is not None and math.isfinite(prom_m) and prom_m > 0
+    relief = float(prom_m) if known and prom_m is not None else DEFAULT_RELIEF_M
+    base = min(elev_m, max(floor, elev_m - relief))
+    if base > elev_m - relief:
+        basis = (f"floored at {floor_note}, {floor:,.0f} m" if floor_m is not None
+                 else "floored at sea level")
+    elif known:
+        basis = f"summit minus its prominence, {relief:,.0f} m"
+    else:
+        basis = f"prominence unknown: {DEFAULT_RELIEF_M:,.0f} m under the summit"
+    mid = (base + elev_m) / 2
+    rows = [("base", "Base", base, basis), ("mid", "Mid", mid, "halfway"),
+            ("summit", "Summit", float(elev_m), "the summit")]
+    return [{"id": i, "name": nm, "elev_m": round(z), "elev_ft": round(z * FT_PER_M),
+             "basis": b} for i, nm, z, b in rows]
+
+
+def span_levels(base_m: float, band: Sequence[int]) -> tuple[int, ...]:
+    """The pressure levels to pull so base to summit lies inside them: the summit band plus
+    every level down to the first one whose standard height is at or under the base."""
+    top_m = max(STD_HEIGHT_M[p] for p in band)
+    low = [p for p in PRESSURES if STD_HEIGHT_M[p] <= base_m]
+    bottom_m = STD_HEIGHT_M[low[-1]] if low else STD_HEIGHT_M[PRESSURES[0]]
+    return tuple(p for p in PRESSURES if bottom_m <= STD_HEIGHT_M[p] <= top_m or p in band)
+
+
+def cloud_base_ft(pts: Iterable[tuple[float | None, float | None]]) -> float | None:
+    """Lowest height (ft) where the level cloud cover reaches CLOUD_BASE_PCT, linear in
+    height between levels; the lowest level's height when it is already in cloud (so a
+    base under the pulled levels reads as "at or under"); None when no level gets there."""
+    zc = sorted((z, c) for z, c in pts if z is not None and c is not None)
+    if not zc:
+        return None
+    if zc[0][1] >= CLOUD_BASE_PCT:
+        return max(0.0, zc[0][0])
+    for (za, ca), (zb, cb) in zip(zc, zc[1:], strict=False):
+        if ca < CLOUD_BASE_PCT <= cb:
+            return za + (CLOUD_BASE_PCT - ca) * (zb - za) / (cb - ca)
+    return None
+
+
+def level_series(
+    block: Any, heights_ft: Sequence[float], levels: Sequence[int], until: datetime | None = None
+) -> dict[str, Any]:
+    """Every model's hourly temperature and wind at each height, with the freezing level and
+    the cloud base, from the same pressure levels the summit is read from. Temperature
+    outside the pulled levels moves along the standard lapse; wind holds the nearest level.
+    Rejected values are counted once, by summit_series, not again here."""
+    if not isinstance(block, dict) or not isinstance(block.get("hourly"), dict):
+        return {"times": [], "models": {}}
+    h = block["hourly"]
+    units = block.get("hourly_units") or {}
+    times = times_of(h)
+    if until is not None:
+        times = [t for t in times if t < until]
+    n = len(times)
+    out: dict[str, Any] = {}
+    for m in MODELS:
+        zs, ws, ts, cs = _level_columns(h, units, m, levels, n, None)
+        temp: list[list[float | None]] = [[] for _ in heights_ft]
+        wind: list[list[float | None]] = [[] for _ in heights_ft]
+        fz: list[float | None] = []
+        cb: list[float | None] = []
+        for i in range(n):
+            lw = [(zs[lv][i], ws[lv][i]) for lv in levels]
+            lt = [(zs[lv][i], ts[lv][i]) for lv in levels]
+            for k, z in enumerate(heights_ft):
+                wind[k].append(at_height(z, lw))
+                temp[k].append(at_height(z, lt, LAPSE_F_PER_FT))
+            fz.append(freezing_level_ft(lt))
+            cb.append(cloud_base_ft((zs[lv][i], cs[lv][i]) for lv in levels))
+        out[m] = {"temp": temp, "wind": wind, "fz": fz, "cloud_base": cb,
+                  "has_cloud": [any(cs[lv][i] is not None for lv in levels) for i in range(n)]}
+    return {"times": times, "models": out}
+
+
+def level_day(
+    series: dict[str, Any], n_levels: int, day: date, tz: tzinfo,
+    hours: tuple[int, int] = WIDE_HOURS,
+) -> dict[str, Any]:
+    """One day at each height over the day hours (06:00 to 18:00 local), medians across
+    the models that cover at least half of those hours: per level the lowest and highest
+    temperature and the strongest wind; the freezing level (each model's median hour);
+    and the cloud base (each model's median over its cloudy hours, when at least a quarter
+    of the hours are cloudy). clear is True when most models see no cloud base all day."""
+    start, end = local_window(day, hours, tz)
+    idx = [i for i, t in enumerate(series["times"]) if start <= t < end]
+    need = max(1, (hours[1] - hours[0]) // 2)
+    lo: list[list[float]] = [[] for _ in range(n_levels)]
+    hi: list[list[float]] = [[] for _ in range(n_levels)]
+    wmax: list[list[float]] = [[] for _ in range(n_levels)]
+    fzs: list[float] = []
+    bases: list[float] = []
+    clear = 0
+    seen = 0
+    for s in series["models"].values():
+        for k in range(n_levels):
+            ts = [s["temp"][k][i] for i in idx if s["temp"][k][i] is not None]
+            ws = [s["wind"][k][i] for i in idx if s["wind"][k][i] is not None]
+            if len(ts) >= need:
+                lo[k].append(min(ts))
+                hi[k].append(max(ts))
+            if len(ws) >= need:
+                wmax[k].append(max(ws))
+        fz = [s["fz"][i] for i in idx if s["fz"][i] is not None]
+        if len(fz) >= need:
+            fzs.append(float(statistics.median(fz)))
+        covered = [i for i in idx if s["has_cloud"][i]]
+        if len(covered) < need:
+            continue
+        seen += 1
+        cloudy = [s["cloud_base"][i] for i in covered if s["cloud_base"][i] is not None]
+        if len(cloudy) * 4 >= len(covered):
+            bases.append(float(statistics.median(cloudy)))
+        else:
+            clear += 1
+    fz_ft = _med(fzs)
+    cb_ft = _med(bases) if seen and clear * 2 <= seen else None
+    return {
+        "levels": [
+            {"temp_min_f": _r(_med(lo[k])), "temp_max_f": _r(_med(hi[k])),
+             "wind_mph": _r(_med(wmax[k]))}
+            for k in range(n_levels)
+        ],
+        "freezing_level_ft": _r(fz_ft, 0),
+        "freezing_level_m": _r(None if fz_ft is None else fz_ft * 0.3048, 0),
+        "cloud_base_ft": _r(cb_ft, 0),
+        "cloud_base_m": _r(None if cb_ft is None else cb_ft * 0.3048, 0),
+        "clear": (clear * 2 > seen) if seen else None,
+        "models_read": len(fzs),
+    }
 
 
 def model_day(
@@ -1391,6 +1566,10 @@ class Point:
     in_region: bool = False
     calibrated: bool = False
     maybe_us: bool = False
+    fc_days: int = FORECAST_DAYS  # MAX_DAYS when the drawer asks past the verdict days
+    prom_m: float | None = None
+    floor_m: float | None = None
+    floor_note: str = "the start point's terrain"
 
     def __post_init__(self) -> None:
         self.cell = round_point(self.lat, self.lon)
@@ -1405,6 +1584,18 @@ class Point:
             self.band = level_band(elev_m)
             self.calibrated = self.in_region and 600 in self.band
             self.ens_level = ensemble_level(elev_m, self.calibrated)
+
+    def levels(self) -> list[dict[str, Any]]:
+        """Base, mid and summit for this point (summit_levels)."""
+        return summit_levels(float(self.elev_m or 0.0), self.prom_m, self.floor_m,
+                             self.floor_note)
+
+    def pull(self) -> tuple[int, ...]:
+        """The pressure levels asked for. The short pull is the summit band, shared by the
+        drawer and the verdicts; the 16-day pull reaches down to the base as well."""
+        if self.fc_days <= FORECAST_DAYS or self.elev_m is None:
+            return tuple(self.band)
+        return span_levels(self.levels()[0]["elev_m"], self.band)
 
 
 @dataclass
@@ -1438,8 +1629,10 @@ def _om_common(cells: Sequence[tuple[float, float]]) -> dict[str, Any]:
     }
 
 
-def forecast_params(band: tuple[int, ...]) -> dict[str, Any]:
-    """The deterministic pull: the same for the drawer and the verdicts, so they share it."""
+def forecast_params(group: tuple[tuple[int, ...], int]) -> dict[str, Any]:
+    """The deterministic pull for (levels, forecast days). The 8-day summit-band pull is the
+    same for the drawer and the verdicts, so they share it."""
+    band, days = group
     hourly = [
         f"{v}_{lv}hPa"
         for lv in band
@@ -1452,7 +1645,7 @@ def forecast_params(band: tuple[int, ...]) -> dict[str, Any]:
         "wind_speed_unit": "mph",
         "temperature_unit": "fahrenheit",
         "precipitation_unit": "inch",
-        "forecast_days": FORECAST_DAYS,
+        "forecast_days": days,
         "past_days": PAST_DAYS,
     }
 
@@ -1559,6 +1752,52 @@ def resolve_elevations(points: Sequence[Point]) -> None:
             pt.set_elev(float(entry.data), ELEV_SOURCE)
 
 
+FLOOR_RADII_KM = (5.0, 10.0, 15.0)
+FLOOR_BEARINGS = 8
+FLOOR_NOTE = "the lowest ground within 15 km (Open-Meteo 90 m DEM)"
+
+
+def floor_ring(lat: float, lon: float) -> list[tuple[float, float]]:
+    """Points on three rings round a summit, where a climb would start from."""
+    out = []
+    k = max(0.05, math.cos(math.radians(lat)))
+    for r in FLOOR_RADII_KM:
+        for i in range(FLOOR_BEARINGS):
+            b = 2 * math.pi * i / FLOOR_BEARINGS
+            la = max(-90.0, min(90.0, lat + r / 111.32 * math.cos(b)))
+            lo = (lon + r / (111.32 * k) * math.sin(b) + 540.0) % 360.0 - 180.0
+            out.append((round(la, 3), round(lo, 3)))
+    return out
+
+
+def start_floor(pt: Point) -> float | None:
+    """The lowest ground within 15 km of the point: the base's floor when the caller names
+    no start point. One Open-Meteo elevation call, cached per cell; None when it fails."""
+    key = ("om-floor", *pt.cell)
+    entry = CACHE.get(key)
+    if entry is not None:
+        return float(entry.data)
+    ring = floor_ring(pt.lat, pt.lon)
+    COUNTS["om-elev"] += 1
+    params = {
+        "latitude": ",".join(f"{c[0]:.3f}" for c in ring),
+        "longitude": ",".join(f"{c[1]:.3f}" for c in ring),
+    }
+    try:
+        got = _get_json(OM_ELEVATION_URL, params, TIMEOUT_S["om"])
+    except UpstreamError:
+        return None
+    vals = got.get("elevation") if isinstance(got, dict) else None
+    if not isinstance(vals, list) or len(vals) != len(ring):
+        return None
+    ok = [float(v) for v in vals if isinstance(v, int | float) and math.isfinite(v)]
+    if not ok:
+        return None
+    low = min(ok)
+    CACHE.put(key, low, _now().timestamp(), None)
+    return low
+
+
 def zone_states(props: dict[str, Any]) -> set[str]:
     """Two-letter areas of the point's NWS zones (.../CAZ519 -> CA), for the alert feeds."""
     out = set()
@@ -1594,7 +1833,7 @@ def _gather(points: Sequence[Point]) -> dict[tuple[float, float, float], Gathere
     by_band: dict[Any, list[tuple[float, float]]] = {}
     by_lvl: dict[Any, list[tuple[float, float]]] = {}
     for pt in pts:
-        by_band.setdefault(pt.band, []).append(pt.cell)
+        by_band.setdefault((pt.pull(), pt.fc_days), []).append(pt.cell)
         by_lvl.setdefault(pt.ens_level, []).append(pt.cell)
     det = _om_batch("om-fc", OM_FORECAST_URL, by_band, forecast_params, fc_run)
     ens = _om_batch("om-ens", OM_ENSEMBLE_URL, by_lvl, ensemble_params, ens_run)
@@ -1603,7 +1842,7 @@ def _gather(points: Sequence[Point]) -> dict[tuple[float, float, float], Gathere
     for pt in pts:
         g = Gathered()
         lat, lon = pt.cell
-        g.det, g.det_read = det.get(("om-fc", lat, lon, pt.band), none)
+        g.det, g.det_read = det.get(("om-fc", lat, lon, (pt.pull(), pt.fc_days)), none)
         g.ens, g.ens_read = ens.get(("om-ens", lat, lon, pt.ens_level), none)
         g.aq, g.aq_read = aq.get(("om-aq", lat, lon, "aqi"), none)
         out[_gkey(pt)] = g
@@ -1771,6 +2010,14 @@ def score_point(pt: Point, g: Gathered, days: int = 7, with_hourly: bool = True)
     day_list = [today + timedelta(days=i) for i in range(days)]
     until = datetime.combine(day_list[-1] + timedelta(days=1), time(0), tz).astimezone(UTC)
     series = summit_series(det, elev_ft, pt.band, mode, rejects, until)
+    pulled = pt.pull()
+    levels = pt.levels()
+    lowest_m = min(STD_HEIGHT_M[p] for p in pulled)
+    for lv in levels:
+        lv["estimate"] = lv["elev_m"] < lowest_m - 150
+    # the verdicts batch never shows the table, so only the drawer pays for it
+    lseries = (level_series(det, [lv["elev_ft"] for lv in levels], pulled, until)
+               if with_hourly else {"times": [], "models": {}})
     us = bool(pt.maybe_us and g.in_us is not False)
     aqi_var, aqi_scale = ("us_aqi", "US AQI") if us else ("european_aqi", "European AQI")
     required = {"models", "om-ens"} | ({"nws-alerts", "avy"} if us else set())
@@ -1790,6 +2037,10 @@ def score_point(pt: Point, g: Gathered, days: int = 7, with_hourly: bool = True)
     for i, day in enumerate(day_list):
         start, end = local_window(day, SUMMIT_HOURS, tz)
         mods = model_day(series, day, tz)
+        elevations = level_day(lseries, len(levels), day, tz) if with_hourly else None
+        if i >= VERDICT_DAYS:
+            out_days.append(_trend_day(day, mods, elevations, (start, end), now, pt, tz))
+            continue
         pr, n_mem = ens_p(ens, day, tz, pt.ens_level, pt.calibrated)
         aqi = aqi_day(aq, day, tz, aqi_var)
         al = (
@@ -1925,10 +2176,12 @@ def score_point(pt: Point, g: Gathered, days: int = 7, with_hourly: bool = True)
                 "sunrise": _hhmm(rise, tz),
                 "sunset": _hhmm(set_, tz),
                 "polar": polar or None,
+                "trend": False,
+                "elevations": elevations,
             }
         )
 
-    band = "/".join(str(x) for x in pt.band)
+    band = "/".join(str(x) for x in pulled)
     sources = [
         _source("models", f"Open-Meteo ECMWF, GFS, ICON, GEM at {band} hPa", g.det_read,
                 True, nowts),
@@ -1991,6 +2244,9 @@ def score_point(pt: Point, g: Gathered, days: int = 7, with_hourly: bool = True)
             "note": None if pt.calibrated else "wind odds not calibrated here",
         },
         "levels_hpa": list(pt.band),
+        "levels_m": levels,
+        "verdict_days": VERDICT_DAYS,
+        "trend_note": TREND_NOTE,
         "ens_level_hpa": pt.ens_level,
         "exposed_rule": (
             "a summit below the 600 hPa height takes at least the 600 hPa wind (PeakWatch)"
@@ -2008,6 +2264,61 @@ def score_point(pt: Point, g: Gathered, days: int = 7, with_hourly: bool = True)
     if with_hourly:
         result["hourly"] = hourly_series(series, day_list, tz)
     return result
+
+
+def _trend_day(
+    day: date, mods: dict[str, dict[str, Any]], elevations: dict[str, Any] | None,
+    window: tuple[datetime, datetime], now: datetime, pt: Point, tz: tzinfo,
+) -> dict[str, Any]:
+    """A day past VERDICT_DAYS: the models' summit numbers with no verdict and no scoring
+    (no ensemble, air, alert or avalanche read reaches that far, and skill is low)."""
+    start, end = window
+    winds = [m["wind"] for m in mods.values()]
+    fzs = _med(m.get("fz") for m in mods.values())
+    numbers: dict[str, Any] = {
+        "wind_mph": _r(_med(winds)),
+        "wind_by_model": {SHORT[m]: _r(x["wind"]) for m, x in mods.items()},
+        "wind_spread_mph": _r(max(winds) - min(winds)) if winds else None,
+        "chill_f": _r(_med(m["chill"] for m in mods.values())),
+        "temp_f": _r(_med(m["temp"] for m in mods.values())),
+        "snow_in": _r(max((m["snow"] for m in mods.values()), default=None), 2),
+        "precip_in": _r(max((m["precip"] for m in mods.values()), default=None), 2),
+        "cloud_h": _r(_med(m.get("cloud_h") for m in mods.values())),
+        "freezing_level_ft": _r(fzs, 0),
+        "freezing_level_m": _r(None if fzs is None else fzs * 0.3048, 0),
+        "models_read": len(mods),
+    }
+    reasons = [{"level": "info", "text": TREND_NOTE}]
+    if mods:
+        names = ", ".join(SHORT[m] for m in mods)
+        reasons.append({"level": "info", "text": f"{len(mods)} of {len(MODELS)} models reach "
+                                                 f"this day ({names})"})
+        top = (f"trend: wind {numbers['wind_mph']:.0f} mph, temp {numbers['temp_f']:.0f} F "
+               "(models), no verdict")
+    else:
+        reasons.append({"level": "info", "text": "no model reaches this day's summit hours"})
+        top = "trend: no model reaches this day"
+    rise, set_, polar = sun_times(day, pt.lat, pt.lon)
+    return {
+        "date": day.isoformat(),
+        "label": f"{day:%a} {day.day}",
+        "verdict": None,
+        "trend": True,
+        "top_reason": top,
+        "reasons": reasons,
+        "unread": [],
+        "numbers": numbers,
+        "read": {"models": bool(mods)},
+        "summit_hours": {
+            "start": _iso(start.timestamp()),
+            "end": _iso(end.timestamp()),
+            "passed": now >= end,
+        },
+        "sunrise": _hhmm(rise, tz),
+        "sunset": _hhmm(set_, tz),
+        "polar": polar or None,
+        "elevations": elevations,
+    }
 
 
 def hourly_series(series: dict[str, Any], day_list: Sequence[date], tz: tzinfo) -> dict[str, Any]:
@@ -2054,15 +2365,30 @@ def _label(lat: float, lon: float) -> str:
 
 
 def conditions(
-    lat: float, lon: float, elev_m: float | None = None, name: str = "", days: int = 7
+    lat: float,
+    lon: float,
+    elev_m: float | None = None,
+    name: str = "",
+    days: int = 7,
+    prom_m: float | None = None,
+    floor_m: float | None = None,
 ) -> dict[str, Any]:
-    """Everything the drawer shows for one point. Raises UpstreamError when there is no
-    summit height and the elevation lookup failed."""
-    pt = Point(lat, lon, elev_m, name or _label(lat, lon), "given" if elev_m is not None else "")
+    """Everything the drawer shows for one point, up to MAX_DAYS days: the first
+    VERDICT_DAYS scored, the rest a trend; base, mid and summit from prom_m and floor_m.
+    Past VERDICT_DAYS one 16-day pull reaches down to the base. Raises UpstreamError when
+    there is no summit height and the elevation lookup failed."""
+    n = max(1, min(MAX_DAYS, days))
+    pt = Point(lat, lon, elev_m, name or _label(lat, lon), "given" if elev_m is not None else "",
+               fc_days=MAX_DAYS if n > VERDICT_DAYS else FORECAST_DAYS, prom_m=prom_m,
+               floor_m=floor_m)
+    resolve_elevations([pt])  # the base, and so the levels pulled, need the height first
+    if pt.elev_m is not None and floor_m is None:
+        pt.floor_m = start_floor(pt)
+        pt.floor_note = FLOOR_NOTE
     got = gather([pt])
     if pt.elev_m is None:
         raise UpstreamError("no summit height given and the elevation lookup failed")
-    return score_point(pt, got[_gkey(pt)], days=max(1, min(7, days)))
+    return score_point(pt, got[_gkey(pt)], days=n)
 
 
 def verdicts(items: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
