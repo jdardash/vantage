@@ -258,3 +258,11 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Roof yield in `src/sda/solar.py` (`GET /api/solar`): monthly and yearly energy of a fixed crystalline-silicon array | PVGIS 5.3 `PVcalc` (`re.jrc.ec.europa.eu/api/v5_3/PVcalc`), European Commission Joint Research Centre, keyless, asked server-side at 1 kWp and scaled; radiation from PVGIS-SARAH3, NSRDB or ERA5 as PVGIS chooses | Free reuse with acknowledgement of the source; credited on the card as "Solar estimate: PVGIS 5.3, (c) European Union, Joint Research Centre" |
 | `tests/data/pvgis_pvcalc_kano.json`, `tests/data/pvgis_pvcalc_sea.json` | Two live PVGIS 5.3 answers captured 2026-11-24 (Kano at 12.0 N 8.52 E with its `meta` block removed; a Pacific point PVGIS calls sea) | As above |
 | Donor search | pvlib-python (BSD-3) wraps PVGIS `seriescalc`, `tmy` and `printhorizon` but not `PVcalc`; nothing was copied. Its `get_pvgis_horizon` is the donor to read for task P5b's horizon profile | BSD-3-Clause |
+
+## 16-day weather overlay (task P6)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Temperature and rain forecast grid (`src/sda/forecastgrid.py`, `GET /api/weather/forecast`, `static/js/forecast.js`) | Open-Meteo forecast API (`api.open-meteo.com/v1/forecast`), keyless, one request per grid of at most 96 points, cached an hour, one call a second through `hostthrottle`, at most 30 uncached grids a UTC day; the test fixture `tests/data/open_meteo_forecast_grid.json` is one live answer for three points captured 2026-11-23 | CC BY 4.0, free for non-commercial use; credited on screen ("Weather data by Open-Meteo.com") |
+| Temperature colour scale in `static/js/forecast.js` | Turbo colormap, Anton Mikhailov (Google LLC), the published polynomial approximation sampled at eleven stops between 0.1 and 0.95 | Apache-2.0; credited in the panel |
+| Donor search | gods-eye-view `server/providers/regional/weather.js` at fca2c81 reads Open-Meteo current conditions for one point; no reference project draws a forecast grid with a time slider, so the grid, steps and drawing are ours, following this repo's `routes/weather.py` wind grid (multi-point Open-Meteo request) | Ours |

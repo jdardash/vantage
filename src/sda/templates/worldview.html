@@ -912,6 +912,8 @@
   <div id="ext-spaceweather"></div>
   <!-- Weather: RainViewer radar, Open-Meteo wind particles, NHC and GDACS cyclones (static/js/weather.js) -->
   <div id="ext-weather"></div>
+  <!-- 16-day Open-Meteo temperature and rain forecast grid with a day slider (static/js/forecast.js) -->
+  <div id="ext-forecast"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
   <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
@@ -1263,6 +1265,7 @@
 <script src="static/js/dossier.js"></script>
 <script src="static/js/spaceweather.js"></script>
 <script src="static/js/weather.js"></script>
+<script src="static/js/forecast.js"></script>
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
 <script src="static/js/peaks.js"></script>
@@ -1652,6 +1655,7 @@ var EXTENSIONS = [
   { global: 'SDADossier', mount: 'ext-dossier' },
   { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },
   { global: 'SDAWeather', mount: 'ext-weather' },
+  { global: 'SDAForecast', mount: 'ext-forecast' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
