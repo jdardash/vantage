@@ -20,7 +20,9 @@
 // detail_rows). No text is ever set as HTML. Frames: geodetic degrees, metres.
 //
 // Page wiring: EXTENSIONS entry { global: 'SDAPlayback', mount: 'ext-playback' };
-// aviation.js and maritime.js call SDAPlayback.attachTrack(card, kind, id).
+// aviation.js and maritime.js call SDAPlayback.attachTrack(card, kind, id); when
+// exporter.js is loaded that box also gets its Export track row (SDAExport.attach),
+// and the panel gets EXPORT HOUR for the archived tracks around the played moment.
 
 (function (global) {
   'use strict';
@@ -306,8 +308,16 @@
       'purple above 12 km. Ships by speed: grey under 0.5 kn.');
     m.trackEl = el('div', 'pb-dim', '');
     m.sourceEl = el('div', 'pb-dim', SOURCE + '.');
+    var row5 = el('div', 'pb-row');
+    m.exportBtn = button('EXPORT HOUR', 'Save the archived tracks in view for the hour up to ' +
+      'this moment (the ticked kinds) as KML, GeoJSON, CSV or GPX');
+    m.exportBtn.disabled = true;
+    m.exportEl = el('div', 'pb-dim', '');
+    row5.appendChild(m.exportBtn);
     [m.statusEl, m.clockEl, row1, row2, row3, row4, m.countEl, legend, m.legendNote,
-      m.trackEl, m.limitEl, m.sourceEl].forEach(function (n) { body.appendChild(n); });
+      m.trackEl, row5, m.exportEl, m.limitEl, m.sourceEl].forEach(function (n) {
+      body.appendChild(n);
+    });
     m.root.appendChild(head);
     m.root.appendChild(body);
 
@@ -315,7 +325,31 @@
       [m.dateIn, goBtn, m.slider, m.playBtn, m.speedBtn, m.liveBtn].forEach(function (n) {
         n.disabled = !on;
       });
+      m.exportBtn.disabled = !on || !global.SDAExport;
     }
+
+    m.exportBtn.addEventListener('click', function () {
+      if (!global.SDAExport) return null;
+      if (m.simT == null) {
+        m.exportEl.textContent = 'Start playback first: the hour up to the played moment is saved.';
+        return null;
+      }
+      var end = Math.floor(m.simT);
+      var kinds = [];
+      if (m.acBox.box.checked) kinds.push('ac');
+      if (m.shipBox.box.checked) kinds.push('ship');
+      if (!kinds.length) { m.exportEl.textContent = 'Tick Aircraft or Ships first.'; return null; }
+      var said = [];
+      // One file per kind, one after the other; the note keeps both answers.
+      return kinds.reduce(function (p, k) {
+        return p.then(function () {
+          return global.SDAExport.exportArchive(k, end - 3600, end, null).then(function (r) {
+            said.push((k === 'ac' ? 'Aircraft: ' : 'Ships: ') + ((r && r.text) || ''));
+            m.exportEl.textContent = said.join(' ');
+          });
+        });
+      }, Promise.resolve());
+    });
 
     function loadSpan() {
       if (ctx.isStatic) {
@@ -707,6 +741,7 @@
         var now = Date.now() / 1000;
         drawTrack(kind, String(id), now - 86400, now, note, sel.value);
       });
+      if (global.SDAExport) global.SDAExport.attach(box, kind, String(id));
       target.appendChild(box);
       return box;
     }

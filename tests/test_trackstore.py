@@ -151,9 +151,11 @@ def test_private_from_adsblol_feed_with_archive_on(tmp_path, monkeypatch):
     assert trackstore.track("ac", "b00001", 0, T0 + 1) == []
     rows = trackstore.track("ac", "b00002", 0, T0 + 1)
     assert len(rows) == 1 and rows[0]["spd"] == 420.0 and rows[0]["alt_m"] == 9449
-    # No callsign or name column exists at all.
+    # No callsign or name column exists at all; src is the feed's name (B13).
     cols = [c[1] for c in s._db.execute("PRAGMA table_info(pos)")]
-    assert cols == ["kind", "id", "t", "lat_e5", "lon_e5", "alt_m", "spd", "hdg", "ground"]
+    assert cols == ["kind", "id", "t", "lat_e5", "lon_e5", "alt_m", "spd", "hdg", "ground",
+                    "src"]
+    assert trackstore.track("ac", "b00002", 0, T0 + 1, sources=True)[0]["src"] == "adsb.lol"
 
 
 def test_snapshot_window(store):
