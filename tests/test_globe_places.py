@@ -1,0 +1,386 @@
+"""Tests for Explore nearby (static/js/places.js).
+
+The JavaScript runs under Node's `vm` with the DOM stub and vector fake Cesium from
+tests/globe_vm.py; nothing touches the network. /api/places, Open-Meteo (the
+local time zone) and Wikidata answer from the fake fetch table.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from sda.places import CATEGORIES
+from tests.globe_vm import JS_DIR, NODE, run_scenarios, value
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = ROOT / "src" / "sda" / "templates" / "worldview.html"
+MODULE = JS_DIR / "places.js"
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+PRELUDE = r"""
+Cesium.HeightReference = { NONE: 0, CLAMP_TO_GROUND: 1, RELATIVE_TO_GROUND: 2 };
+Cesium.DistanceDisplayCondition = function (a, b) { this.near = a; this.far = b; };
+var INTEL = [];
+var v = makeViewer();
+var mount = new El('div');
+document.body.appendChild(mount);
+var ctx = { viewer: v, mount: mount, api: '', isStatic: false,
+  addIntelItem: function (t) { INTEL.push(t); },
+  getVisibleLayers: function () { return []; } };
+var KANO = { category: 'food', name: 'Restaurants and cafes', count: 3, truncated: false,
+  hours_zone: 'UTC+01:00', attribution: 'Places: OpenStreetMap contributors (ODbL), via Overpass',
+  places: [
+    { id: 'node/2882629539', name: "Mr. Bigg's", category: 'food', kind: 'fast_food',
+      lon: 8.5394529, lat: 12.0075651, hours: 'Mo-Sa 08:00-22:00; Su 09:00-22:00', phone: '',
+      website: '', cuisine: '', wheelchair: '', address: '', wikidata: '', open_now: true },
+    { id: 'node/5779265353', name: 'Halal Meat Restaurant', category: 'food', kind: 'restaurant',
+      lon: 8.5354044, lat: 12.0002659, hours: '', phone: '+234 803 000 0000',
+      website: 'www.example.ng', cuisine: 'barbecue, african, lebanese', wheelchair: 'limited',
+      address: '4 Bello Road, Kano', wikidata: 'Q42', open_now: null },
+    { id: 'way/77', name: 'Gidan Makama Museum', category: 'food', kind: 'cafe',
+      lon: 8.519, lat: 11.997, hours: 'Mo-Fr 08:00-09:00', phone: '', website: '',
+      cuisine: '', wheelchair: '', address: '', wikidata: '', open_now: false }
+  ] };
+var WIKI = { entities: { Q42: { id: 'Q42',
+  descriptions: { en: { language: 'en', value: 'restaurant in Kano, Nigeria' } },
+  claims: { P18: [ { mainsnak: { datavalue: { value: 'Kano Restaurant 2019.jpg' } } } ] } } } };
+route('https://api.open-meteo.com/', { utc_offset_seconds: 3600, timezone: 'Africa/Lagos' });
+route('/api/places', KANO);
+route('https://www.wikidata.org/w/api.php', WIKI);
+function placeReqs() {
+  return REQUESTS.filter(function (u) { return u.indexOf('/api/places') === 0; });
+}
+function card() { return byClass(document.body, 'pl-card')[0] || null; }
+function cardRowsText() {
+  return byClass(card(), 'pl-card-row').map(function (r) {
+    return [r.children[0].textContent, r.children[1].textContent]; });
+}
+function points() { var ds = v.dataSources.list[0]; return ds ? ds.entities.values : []; }
+"""
+
+SCENARIOS: dict[str, str] = {}
+
+
+def scenario(name: str, body: str) -> None:
+    assert name not in SCENARIOS
+    SCENARIOS[name] = body
+
+
+@pytest.fixture(scope="module")
+def ran(tmp_path_factory) -> dict:
+    return run_scenarios(tmp_path_factory.mktemp("places"), ["places.js"], SCENARIOS,
+                         extra_prelude=PRELUDE)
+
+
+scenario("rows", r"""
+  return SDAPlaces.cardRows({ hours: 'sunrise-sunset', phone: '+234 803 000 0000', website: '',
+    cuisine: '', address: '', wheelchair: '' }, null);
+""")
+
+
+def test_card_rows(ran):
+    assert value(ran, "rows") == [["Hours", "sunrise-sunset"], ["Phone", "+234 803 000 0000"]]
+
+
+scenario("helpers", r"""
+  var P = SDAPlaces;
+  var place = { hours: 'Mo-Fr 08:00-18:00', website: 'https://example.org', cuisine: 'pizza',
+    address: '1 High St', wheelchair: 'yes' };
+  return {
+    icons: P.CATEGORIES.map(function (c) { return [c.key, P.icon(c.key)]; }),
+    unknown: P.icon('casinos'),
+    open: P.cardRows(place, true), closed: P.cardRows(place, false)[0],
+    empty: P.cardRows({}, true),
+    visible: [P.visibleAt(19999, 'food'), P.visibleAt(20000, 'food'), P.visibleAt(NaN, 'food'),
+      P.visibleAt(100, 'casinos')],
+    box: P.boxAround(12.0076, 8.5395), fiji: P.boxAround(-17.78, 179.99),
+    url: P.placesUrl('', 'food', P.boxAround(12.0076, 8.5395), 60),
+    urlNoZone: P.placesUrl('', 'food', P.boxAround(12.0076, 8.5395), null),
+    zone: P.zoneUrl(12.0076, 8.5395),
+    wiki: P.wikidataUrl('Q42'),
+    img: P.commonsImageUrl('Kano Restaurant 2019.jpg', 320),
+    read: P.readWikidata(WIKI, 'Q42'),
+    missing: P.readWikidata({ entities: { Q1: { missing: '' } } }, 'Q1'),
+    kinds: ['fast_food', 'restaurant', 'guest_house', '', 'atm'].map(P.kindName),
+    osm: [P.osmUrl('way/77'), P.osmUrl('nonsense')],
+    links: ['www.example.ng', 'http://a.b/c', 'javascript:alert(1)', 'ftp://x', ''].map(P.safeLink)
+  };
+""")
+
+
+def test_helpers(ran):
+    r = value(ran, "helpers")
+    icons = dict(r["icons"])
+    assert icons["food"] == "EAT" and r["unknown"] == "POI"
+    for label in icons.values():
+        assert re.fullmatch(r"[A-Z]{2,5}", label), label  # short text, never an emoji
+    assert r["open"] == [["Hours", "Open now (Mo-Fr 08:00-18:00)"],
+                         ["Website", "https://example.org"], ["Cuisine", "pizza"],
+                         ["Address", "1 High St"], ["Wheelchair", "Accessible"]]
+    assert r["closed"] == ["Hours", "Closed now (Mo-Fr 08:00-18:00)"]
+    assert r["empty"] == []
+    assert r["visible"] == [True, False, False, False]
+    box = r["box"]
+    assert box["key"] == "12,8.55"
+    assert box["north"] - box["south"] <= 0.1 and box["east"] - box["west"] <= 0.1
+    assert box["south"] < 12.0076 < box["north"] and box["west"] < 8.5395 < box["east"]
+    assert r["fiji"]["east"] < r["fiji"]["west"]  # crosses the antimeridian: the server splits it
+    assert r["url"] == ("/api/places?category=food&south=11.955&west=8.505&north=12.045"
+                        "&east=8.595&utc_offset_min=60")
+    assert "utc_offset_min" not in r["urlNoZone"]
+    assert r["zone"].startswith("https://api.open-meteo.com/v1/forecast?latitude=12.01")
+    assert "timezone=auto" in r["zone"]
+    assert r["wiki"].startswith("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q42")
+    assert "origin=*" in r["wiki"]
+    assert r["img"] == ("https://commons.wikimedia.org/wiki/Special:FilePath/"
+                        "Kano_Restaurant_2019.jpg?width=320")
+    assert r["read"] == {"description": "restaurant in Kano, Nigeria",
+                         "image": "Kano Restaurant 2019.jpg"}
+    assert r["missing"] is None
+    assert r["kinds"] == ["Fast food", "Restaurant", "Guest house", "Place", "ATM"]
+    assert r["osm"] == ["https://www.openstreetmap.org/way/77", ""]
+    assert r["links"] == ["https://www.example.ng", "http://a.b/c", "", "", ""]
+
+
+scenario("categories", r"""
+  return SDAPlaces.CATEGORIES.map(function (c) {
+    return { key: c.key, row: c.row, belowM: c.belowM, color: c.color, label: c.label }; });
+""")
+
+
+def test_categories_match_the_server(ran):
+    cats = value(ran, "categories")
+    assert [c["key"] for c in cats] == list(CATEGORIES)
+    assert all(c["row"] == "Explore nearby" and c["belowM"] == 20000 for c in cats)
+    assert all(re.fullmatch(r"#[0-9a-f]{6}", c["color"]) and c["label"] for c in cats)
+
+
+scenario("explore", r"""
+  SDAPlaces.init(ctx);
+  var buttons = byClass(mount, 'pl-cat');
+  var before = SDAPlaces.state();
+  // High above the town: nothing is fetched and the panel says to zoom in.
+  setCamera(v, 8.53, 12.0, 60000);
+  buttons[0].fire('click');
+  await settle();
+  var high = { state: SDAPlaces.state(), reqs: placeReqs().length };
+  setCamera(v, 8.5395, 12.0076, 3000);
+  v.camera.moveEnd.raiseEvent();
+  await settle();
+  var low = SDAPlaces.state();
+  var pts = points();
+  var first = pts[0];
+  var list = byClass(mount, 'pl-item').map(function (b) { return b.textContent; });
+  // The same box again: no second request.
+  v.camera.moveEnd.raiseEvent();
+  await settle();
+  return {
+    buttons: buttons.map(function (b) { return b.textContent; }),
+    title: byTag(mount, 'H3')[0].textContent,
+    credit: byClass(mount, 'pl-credit')[0].textContent,
+    before: before, high: high, low: low,
+    active: buttons.filter(function (b) { return b.has('active'); }).map(function (b) {
+      return b.getAttribute('data-category'); }),
+    reqs: placeReqs(),
+    meteo: REQUESTS.filter(function (u) { return u.indexOf('open-meteo') >= 0; }).length,
+    count: pts.length, firstId: first.id, firstName: first.name, firstType: first.properties.type,
+    firstRows: first.properties.detail_rows, clamp: first.point.heightReference,
+    labelFar: first.label.distanceDisplayCondition.far, pick: typeof first.sdaPick,
+    list: list
+  };
+""")
+
+
+def test_explore_draws_places_below_20_km(ran):
+    r = value(ran, "explore")
+    assert r["title"] == "Explore nearby"
+    assert len(r["buttons"]) == len(CATEGORIES) and r["buttons"][0] == "EATFood"
+    for name in ("OpenStreetMap", "Wikidata", "Wikimedia Commons", "Open-Meteo"):
+        assert name in r["credit"]
+    assert r["before"]["category"] is None
+    assert r["high"]["reqs"] == 0 and r["high"]["state"]["shown"] is False
+    assert r["high"]["state"]["status"].startswith("Restaurants and cafes appear below 20 km")
+    assert r["low"]["places"] == 3 and r["low"]["shown"] is True
+    assert r["low"]["status"].startswith("3 restaurants and cafes near the view")
+    assert r["active"] == ["food"]
+    (req,) = r["reqs"]
+    assert req.startswith("/api/places?category=food&") and req.endswith("&utc_offset_min=60")
+    assert r["meteo"] == 1
+    assert r["count"] == 3 and r["firstId"] == "place-node/2882629539"
+    assert r["firstName"] == "Mr. Bigg's" and r["firstType"] == "Place: Fast food"
+    assert r["firstRows"][0] == ["Hours", "Open now (Mo-Sa 08:00-22:00; Su 09:00-22:00)"]
+    assert ["Source", "OpenStreetMap contributors (ODbL)"] in r["firstRows"]
+    assert r["clamp"] == 1 and r["labelFar"] == 2000 and r["pick"] == "function"
+    # Nearest first: Mr. Bigg's sits under the camera.
+    assert r["list"][0].startswith("EATMr. Bigg'sFast food, ")
+    assert r["list"][0].endswith("Open")
+    assert any(x.endswith("Closed") for x in r["list"])
+
+
+scenario("card", r"""
+  SDAPlaces.init(ctx);
+  setCamera(v, 8.5395, 12.0076, 3000);
+  await SDAPlaces.choose('food');
+  await settle();
+  var pts = points();
+  var halal = pts.filter(function (e) { return e.id === 'place-node/5779265353'; })[0];
+  halal.sdaPick();
+  await settle();
+  var c = card();
+  var imgs = byTag(c, 'IMG');
+  var links = byTag(c, 'A').map(function (a) { return [a.textContent, a.getAttribute('href')]; });
+  var out = {
+    name: byClass(c, 'pl-card-name')[0].textContent,
+    kind: byClass(c, 'pl-card-kind')[0].textContent,
+    state: byClass(c, 'pl-card-state').length,
+    rows: cardRowsText(),
+    desc: byClass(c, 'pl-card-desc')[0].textContent,
+    img: imgs.length ? imgs[0].getAttribute('src') : null,
+    links: links,
+    foot: byClass(c, 'pl-card-foot').map(function (f) { return f.textContent; }),
+    state2: SDAPlaces.state().card,
+    wikiReqs: REQUESTS.filter(function (u) { return u.indexOf('wikidata') >= 0; }).length
+  };
+  // An open place says so above its rows; the close button removes the card.
+  pts.filter(function (e) { return e.id === 'place-node/2882629539'; })[0].sdaPick();
+  await settle();
+  out.openState = byClass(card(), 'pl-card-state')[0].textContent;
+  out.openFoot = byClass(card(), 'pl-card-foot').map(function (f) { return f.textContent; });
+  out.openWiki = REQUESTS.filter(function (u) { return u.indexOf('wikidata') >= 0; }).length;
+  byClass(card(), 'pl-card-close')[0].fire('click');
+  out.closed = card() === null && SDAPlaces.state().card === null;
+  return out;
+""")
+
+
+def test_place_card(ran):
+    r = value(ran, "card")
+    assert r["name"] == "Halal Meat Restaurant"
+    assert r["kind"] == "Restaurant, restaurants and cafes"
+    assert r["state"] == 0  # no hours: no open or closed claim
+    assert r["rows"] == [["Phone", "+234 803 000 0000"], ["Website", "www.example.ng"],
+                         ["Cuisine", "barbecue, african, lebanese"],
+                         ["Address", "4 Bello Road, Kano"], ["Wheelchair", "Partly accessible"]]
+    assert r["desc"] == "Restaurant in Kano, Nigeria"
+    assert r["img"] == ("https://commons.wikimedia.org/wiki/Special:FilePath/"
+                        "Kano_Restaurant_2019.jpg?width=480")
+    links = dict((t, h) for t, h in r["links"])
+    assert links["www.example.ng"] == "https://www.example.ng"
+    assert links["On OpenStreetMap"] == "https://www.openstreetmap.org/node/5779265353"
+    assert links["Wikidata"] == "https://www.wikidata.org/wiki/Q42"
+    assert links["Photo author and licence"] == (
+        "https://commons.wikimedia.org/wiki/File:Kano_Restaurant_2019.jpg")
+    assert any("Wikidata (CC0)" in f and "Wikimedia Commons" in f for f in r["foot"])
+    assert any("OpenStreetMap contributors (ODbL)" in f for f in r["foot"])
+    assert r["state2"] == "node/5779265353" and r["wikiReqs"] == 1
+    assert r["openState"] == "Open now"
+    assert any("Hours read in local time, UTC+01:00." in f for f in r["openFoot"])
+    assert r["openWiki"] == 1  # no Wikidata id: no lookup
+    assert r["closed"] is True
+
+
+scenario("unparsed_hours_card", r"""
+  SDAPlaces.init(ctx);
+  SDAPlaces.openCard({ id: 'node/1', name: 'Dawn Market', category: 'food', kind: 'cafe',
+    lon: 8.5, lat: 12.0, hours: 'sunrise-sunset', open_now: null });
+  return { state: byClass(card(), 'pl-card-state').length, rows: cardRowsText(),
+    foot: byClass(card(), 'pl-card-foot')[0].textContent };
+""")
+
+
+def test_unparsed_hours_card_makes_no_claim(ran):
+    r = value(ran, "unparsed_hours_card")
+    assert r["state"] == 0 and r["rows"] == [["Hours", "sunrise-sunset"]]
+    assert "Open now is not shown: these hours are not in a form this card reads." in r["foot"]
+
+
+scenario("no_zone", r"""
+  route('https://api.open-meteo.com/', {}, 503);
+  SDAPlaces.init(ctx);
+  setCamera(v, 8.5395, 12.0076, 3000);
+  await SDAPlaces.choose('food');
+  await settle();
+  SDAPlaces.openCard({ id: 'node/2', name: 'Kiosk', category: 'food', kind: 'cafe', lon: 8.5,
+    lat: 12.0, hours: 'Mo-Fr 08:00-18:00', open_now: null });
+  return { req: placeReqs()[0], foot: byClass(card(), 'pl-card-foot')[0].textContent };
+""")
+
+
+def test_no_time_zone_means_no_offset_and_a_sentence(ran):
+    r = value(ran, "no_zone")
+    assert "utc_offset_min" not in r["req"]
+    assert "the local time zone did not load" in r["foot"]
+
+
+scenario("failures", r"""
+  SDAPlaces.init(ctx);
+  setCamera(v, 8.5395, 12.0076, 3000);
+  route('/api/places', { category: 'food', places: [], count: 0,
+    error: 'The free Overpass server asked us to slow down (429); places will load again.' });
+  await SDAPlaces.choose('food');
+  await settle();
+  var busy = SDAPlaces.state();
+  route('/api/places', { detail: 'Zoom in to explore' }, 400);
+  await SDAPlaces.choose('health');
+  await settle();
+  var refused = SDAPlaces.state();
+  var realFetch = window.fetch;
+  window.fetch = function (u) {
+    return String(u).indexOf('/api/places') === 0 ? Promise.reject(new Error('offline'))
+      : realFetch(u);
+  };
+  await SDAPlaces.choose('parks');
+  await settle();
+  var offline = SDAPlaces.state();
+  window.fetch = realFetch;
+  route('/api/places', { category: 'parks', places: [], count: 0 });
+  await SDAPlaces.choose('lodging');
+  await settle();
+  var none = SDAPlaces.state();
+  await SDAPlaces.choose(null);
+  return { busy: busy, refused: refused, offline: offline, none: none, off: SDAPlaces.state(),
+    intel: INTEL };
+""")
+
+
+def test_failures_are_sentences(ran):
+    r = value(ran, "failures")
+    assert "429" in r["busy"]["status"] and r["busy"]["places"] == 0
+    assert r["refused"]["status"] == "Zoom in to explore"
+    assert r["offline"]["status"] == "Places did not load (no answer from this server)."
+    assert r["none"]["status"] == "No hotels mapped in OpenStreetMap near the view."
+    assert r["off"]["category"] is None and r["off"]["shown"] is False
+    assert any("429" in t for t in r["intel"])
+
+
+scenario("static", r"""
+  ctx.isStatic = true;
+  SDAPlaces.init(ctx);
+  setCamera(v, 8.5395, 12.0076, 3000);
+  await SDAPlaces.choose('food');
+  return { status: SDAPlaces.state().status, reqs: placeReqs().length };
+""")
+
+
+def test_static_demo_says_it_needs_the_server(ran):
+    r = value(ran, "static")
+    assert r == {"status": "Explore nearby needs the live server.", "reqs": 0}
+
+
+def test_page_registers_the_module():
+    page = PAGE.read_text(encoding="utf-8")
+    assert "{ global: 'SDAPlaces', mount: 'ext-places' }" in page
+    assert '<div id="ext-places"></div>' in page
+    assert '<script src="static/js/places.js"></script>' in page
+
+
+def test_module_is_plain_es5_without_emojis():
+    src = MODULE.read_text(encoding="utf-8")
+    assert not re.search(r"(^|[^.\w])(let|const|class)\s", src)
+    assert "=>" not in src and "`" not in src
+    assert "innerHTML" not in src
+    assert all(ord(ch) < 128 for ch in src)

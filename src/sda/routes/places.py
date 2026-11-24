@@ -1,0 +1,55 @@
+"""Explore nearby: places of one category in a small box, from OpenStreetMap.
+
+* GET /api/places?category=&south=&west=&north=&east=[&utc_offset_min=]
+
+Each side of the box may span at most 0.1 degrees (about 11 km); a larger box
+answers 400 "Zoom in to explore". A box whose east edge is west of its west
+edge crosses the antimeridian and is asked for in two halves. When Overpass
+fails the answer is still 200, with no places and ``error`` set to a sentence
+for the user, as the other globe proxies do.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+
+from sda import places
+
+router = APIRouter(tags=["Places"])
+
+_SLACK = 1e-9
+
+
+@router.get(
+    "/api/places",
+    summary="Places of one category near the view (OpenStreetMap), with hours and contacts",
+)
+async def get_places(
+    category: str = Query(..., max_length=40),
+    south: float = Query(..., ge=-90.0, le=90.0),
+    west: float = Query(..., ge=-180.0, le=180.0),
+    north: float = Query(..., ge=-90.0, le=90.0),
+    east: float = Query(..., ge=-180.0, le=180.0),
+    utc_offset_min: int | None = Query(None, ge=-720, le=840),
+) -> dict[str, Any]:
+    """Restaurants, fuel, health, hotels and more around the view.
+
+    Each place carries its OSM id, name, kind, position, opening hours,
+    phone, website, cuisine, wheelchair access, address and Wikidata id.
+    ``utc_offset_min`` is the view's local offset from UTC in minutes; with it
+    each place says ``open_now`` (true, false, or null for hours the parser
+    does not read). Answers are cached for an hour per category and box
+    rounded outward to 0.01 degrees.
+    """
+    if category not in places.CATEGORIES:
+        names = ", ".join(places.CATEGORIES)
+        raise HTTPException(status_code=400, detail=f"Unknown category; choose one of {names}")
+    span_lon = places.lon_span(west, east)
+    if north <= south or span_lon <= 0:
+        raise HTTPException(status_code=400, detail="Empty bounding box")
+    limit = places.MAX_SPAN_DEG + _SLACK
+    if north - south > limit or span_lon > limit:
+        raise HTTPException(status_code=400, detail="Zoom in to explore")
+    return await places.lookup(category, south, west, north, east, utc_offset_min)
