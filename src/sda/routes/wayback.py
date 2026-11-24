@@ -2,6 +2,7 @@
 
 * GET /api/wayback/releases            every Wayback release, newest first
 * GET /api/wayback/changes?lat=&lon=   the releases in which the imagery at a point changed
+* GET /api/imagery/date?lat=&lon=      when the imagery at a point was captured (P7)
 
 The browser loads the tiles itself (Esri's tile CDN is keyless and CORS open);
 these routes only hold the release list and walk the tilemap pointers, which
@@ -44,3 +45,23 @@ async def get_wayback_changes(
     release back, at most 40 requests; equal-size repeats count once.
     """
     return await wayback.changes_payload(lat, lon, zoom)
+
+
+@router.get(
+    "/api/imagery/date",
+    summary="Capture date, resolution and provider of the satellite imagery at a point",
+)
+async def get_imagery_date(
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lon: float = Query(..., ge=-180.0, le=180.0),
+    zoom: int | None = Query(None, ge=0, le=wayback.META_MAX_ZOOM),
+    release: int | None = Query(None, ge=1),
+) -> dict[str, Any]:
+    """``{"date", "resolution_m", "source", "name", ...}`` from Esri's keyless metadata.
+
+    Today's World Imagery by default (the polygon drawn at ``zoom``, else the
+    sharpest); with ``release`` the metadata of that Wayback release. Cached for
+    7 days per 0.01 degree cell. When Esri does not answer the reply is 200 with
+    ``error`` set to a sentence.
+    """
+    return await wayback.imagery_date_payload(lat, lon, zoom, release)

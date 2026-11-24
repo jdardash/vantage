@@ -18,6 +18,12 @@
 // pixel whose brightness differs by more than the threshold is painted red, as
 // one rectangle entity that says what it is when clicked.
 //
+// The status bar's #imagery-date readout says when the imagery under the view
+// centre was captured, as Google Earth's does: "Imagery 2026-01-12, 0.34 m,
+// Vantor", from GET /api/imagery/date (Esri's World Imagery metadata, or the
+// shown Wayback release's own metadata), from zoom 10 down; a click opens the
+// full record. A Sentinel-2 frame names its year without asking the server.
+//
 // Sources: the Wayback tilemap walk follows Esri's wayback-core change detector
 // (Esri/wayback-core, Apache 2.0, ideas and endpoints; the Python side holds
 // it); the EOX layer names are from tiles.maps.eox.at WMTSCapabilities.xml
@@ -53,6 +59,14 @@
   var SPLIT_STEP = 0.02;
   var EARTH_CIRCUMFERENCE_M = 40075016.686;
   var MAX_MERC_LAT = 85.05112878;
+  // The imagery date readout in the status bar (#imagery-date): shown from zoom 10,
+  // where Esri's metadata starts naming single captures.
+  var READOUT_ID = 'imagery-date';
+  var DATE_MIN_ZOOM = 10;
+  var DATE_MAX_ZOOM = 23;
+  var DATE_CELL = 0.01;
+  var DATE_CACHE_MAX = 200;
+  var ESRI_IMAGERY_RE = /services\.arcgisonline\.com\/arcgis\/rest\/services\/World_Imagery\//;
 
   var KINDS = [
     { id: 'wayback', label: 'Esri Wayback: each change at the view centre' },
@@ -179,6 +193,65 @@
     return (p >= 10 ? p.toFixed(0) : p.toFixed(1)) + '%';
   }
 
+  // -- imagery date readout (P7) -------------------------------------------
+
+  // The web-map zoom whose pixels match the view: about 1.15 camera heights
+  // across the canvas width, at the latitude's metres per pixel.
+  function zoomForView(heightM, latDeg, widthPx) {
+    var h = finite(heightM) && heightM > 0 ? heightM : 1e7;
+    var w = finite(widthPx) && widthPx > 0 ? widthPx : 1400;
+    var cosLat = Math.max(0.01, Math.cos((finite(latDeg) ? latDeg : 0) * Math.PI / 180));
+    var mpp = 1.15 * h / w;
+    var z = Math.floor(Math.log(EARTH_CIRCUMFERENCE_M / 256 * cosLat / mpp) / Math.LN2);
+    return Math.max(0, Math.min(DATE_MAX_ZOOM, z));
+  }
+
+  function formatRes(r) {
+    if (!finite(r) || r <= 0) return '';
+    var v = r < 1 ? Math.round(r * 100) / 100 : r < 10 ? Math.round(r * 10) / 10 : Math.round(r);
+    return v + ' m';
+  }
+
+  // "Imagery 2023-04-12, 0.3 m, Maxar"; a Wayback frame adds its release date,
+  // a Sentinel-2 frame needs no server. '' when there is nothing to say.
+  function formatImageryDate(body, frame) {
+    if (frame && frame.kind === 's2') {
+      return 'Imagery Sentinel-2 cloudless ' + frame.label + ', 10 m, EOX';
+    }
+    if (!body) return '';
+    if (body.error) return 'Imagery date unknown';
+    var parts = [];
+    if (validDay(body.date)) parts.push(body.date);
+    else if (body.resolution_m || body.source) parts.push('undated');
+    var res = formatRes(body.resolution_m);
+    if (res) parts.push(res);
+    if (body.source) parts.push(String(body.source));
+    // Esri keeps no record for some places and older releases: say so, never go blank.
+    if (!parts.length && !body.message && !validDay(body.release_date)) return '';
+    var text = parts.length ? 'Imagery ' + parts.join(', ') : 'Imagery date not recorded';
+    if (validDay(body.release_date)) text += ' (Wayback ' + body.release_date + ')';
+    return text;
+  }
+
+  function imageryDateRows(body, frame) {
+    if (frame && frame.kind === 's2') {
+      return [['YEAR', frame.label], ['RESOLUTION', '10 m'], ['SOURCE', frame.credit]];
+    }
+    var b = body || {};
+    var rows = [
+      ['CAPTURED', validDay(b.date) ? b.date : 'no date recorded'],
+      ['RESOLUTION', formatRes(b.resolution_m) || 'unknown'],
+      ['ACCURACY', b.accuracy_m ? formatRes(b.accuracy_m) : 'unknown'],
+      ['PROVIDER', b.source || 'unknown'],
+      ['PRODUCT', b.name || 'unknown']
+    ];
+    if (b.release) rows.push(['WAYBACK RELEASE', String(b.release_date || b.release)]);
+    if (b.cell) rows.push(['CELL', b.cell.lat + ', ' + b.cell.lon + ' (0.01 degree)']);
+    if (b.error) rows.push(['STATUS', String(b.error)]);
+    rows.push(['SOURCE', b.attribution || 'Esri World Imagery metadata']);
+    return rows;
+  }
+
   function el(tag, cls, text) {
     var e = global.document.createElement(tag);
     if (cls) e.className = cls;
@@ -239,6 +312,122 @@
       if (!pc) return null;
       return { lon: pc.longitude * 180 / Math.PI, lat: pc.latitude * 180 / Math.PI,
         height: pc.height };
+    }
+
+    // -- imagery date readout ----------------------------------------------
+
+    var rd = { el: null, seq: 0, cache: {}, keys: [], body: null, frame: null, timer: null,
+      onClick: null, unhook: [] };
+
+    // What is drawn at the view: the shown history frame, else Esri World Imagery
+    // when a visible basemap layer is it, else nothing this readout can date.
+    function imageryShown() {
+      if (scene.globe && scene.globe.show === false) return null;  // Google 3D tiles
+      var f = m.on ? current() : null;
+      if (f) return f.kind === 's2' ? { kind: 's2', frame: f }
+        : { kind: 'wayback', release: f.num, frame: f };
+      var L = layers();
+      var n = L && finite(L.length) ? L.length : 0;
+      for (var i = 0; i < n; i++) {
+        var layer = typeof L.get === 'function' ? L.get(i) : null;
+        var p = layer && layer.show !== false ? layer.imageryProvider : null;
+        if (p && ESRI_IMAGERY_RE.test(String(p.url || ''))) return { kind: 'esri' };
+      }
+      return null;
+    }
+
+    function setReadout(text, body, frame) {
+      if (!rd.el) return;
+      rd.body = body || null;
+      rd.frame = frame || null;
+      rd.el.textContent = text || '';
+      rd.el.style.display = text ? '' : 'none';
+    }
+
+    function readoutUrl(c, z, release) {
+      return api + '/api/imagery/date?lat=' + c.lat.toFixed(5) + '&lon=' + c.lon.toFixed(5) +
+        '&zoom=' + z + (release ? '&release=' + release : '');
+    }
+
+    function updateReadout() {
+      if (!rd.el) return Promise.resolve(null);
+      var seq = ++rd.seq;
+      var shown = imageryShown();
+      var c = centre();
+      var cv = scene.canvas || viewer.canvas;
+      var z = c ? zoomForView(c.height, c.lat, cv && (cv.clientWidth || cv.width)) : 0;
+      if (!shown || !c || z < DATE_MIN_ZOOM) { setReadout(''); return Promise.resolve(null); }
+      if (shown.kind === 's2') {
+        setReadout(formatImageryDate(null, shown.frame), null, shown.frame);
+        return Promise.resolve(null);
+      }
+      if (ctx.isStatic) { setReadout(''); return Promise.resolve(null); }
+      var key = [shown.release || 0, z, Math.floor(c.lat / DATE_CELL),
+        Math.floor(c.lon / DATE_CELL)].join('/');
+      if (Object.prototype.hasOwnProperty.call(rd.cache, key)) {
+        setReadout(formatImageryDate(rd.cache[key]), rd.cache[key]);
+        return Promise.resolve(rd.cache[key]);
+      }
+      return global.fetch(readoutUrl(c, z, shown.release)).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (body) {
+        if (seq !== rd.seq) return null;
+        body = body || {};
+        if (!body.error) {
+          rd.cache[key] = body;
+          rd.keys.push(key);
+          if (rd.keys.length > DATE_CACHE_MAX) delete rd.cache[rd.keys.shift()];
+        }
+        setReadout(formatImageryDate(body), body);
+        return body;
+      }).catch(function () {
+        if (seq !== rd.seq) return null;
+        var body = { error: 'The imagery date service did not answer.' };
+        setReadout(formatImageryDate(body), body);
+        return body;
+      });
+    }
+
+    function scheduleReadout() {
+      if (!rd.el) return;
+      if (rd.timer) global.clearTimeout(rd.timer);
+      rd.timer = global.setTimeout(function () { rd.timer = null; updateReadout(); }, 60);
+    }
+
+    function startReadout() {
+      var d = global.document;
+      rd.el = d && typeof d.getElementById === 'function' ? d.getElementById(READOUT_ID) : null;
+      if (!rd.el) return;
+      rd.onClick = function () {
+        if (!rd.el.textContent || typeof ctx.showInfoCard !== 'function') return;
+        try {
+          ctx.showInfoCard({ name: rd.frame ? 'Sentinel-2 cloudless ' + rd.frame.label
+            : 'Imagery capture', type: 'imagery-date', rows: imageryDateRows(rd.body, rd.frame) });
+        } catch (e) { /* the info card is optional */ }
+      };
+      if (typeof rd.el.addEventListener === 'function') rd.el.addEventListener('click', rd.onClick);
+      var L = layers();
+      ['layerAdded', 'layerRemoved', 'layerShownOrHidden'].forEach(function (name) {
+        var ev = L && L[name];
+        if (!ev || typeof ev.addEventListener !== 'function') return;
+        var off = ev.addEventListener(scheduleReadout);
+        rd.unhook.push(typeof off === 'function' ? off : function () {
+          ev.removeEventListener(scheduleReadout);
+        });
+      });
+    }
+
+    function stopReadout() {
+      rd.seq++;
+      if (rd.timer) { global.clearTimeout(rd.timer); rd.timer = null; }
+      rd.unhook.forEach(function (fn) { try { fn(); } catch (e) { /* gone */ } });
+      rd.unhook = [];
+      if (rd.el && rd.onClick && typeof rd.el.removeEventListener === 'function') {
+        rd.el.removeEventListener('click', rd.onClick);
+      }
+      setReadout('');
+      rd.el = null;
     }
 
     // -- frames and layers ------------------------------------------------
@@ -335,6 +524,7 @@
       }
       applySplit();
       showDate();
+      scheduleReadout();
       if (typeof scene.requestRender === 'function') scene.requestRender();
       return true;
     }
@@ -411,6 +601,7 @@
     }
 
     function onMoveEnd() {
+      scheduleReadout();
       if (!m.on || m.kind !== 'wayback' || m.playing || ctx.isStatic) return;
       var c = centre();
       if (!c || c.height > REFRESH_MAX_HEIGHT_M) return;
@@ -466,6 +657,7 @@
         m.index = -1;
         if (m.tag && m.tag.parentNode) m.tag.parentNode.removeChild(m.tag);
         showDate();
+        scheduleReadout();
         say('Off. Turn on to step back through dated imagery of the view.');
       }
     }
@@ -899,6 +1091,7 @@
 
     function destroy() {
       setEnabled(false);
+      stopReadout();
       hideDivider();
       if (m.untrack) { m.untrack(); m.untrack = null; }
       m.listeners.forEach(function (l) {
@@ -910,11 +1103,13 @@
 
     buildPanel();
     watchCamera();
+    startReadout();
+    scheduleReadout();
     m.api = {
       setEnabled: setEnabled, setKind: setKind, showFrame: showFrame, play: play, pause: pause,
       setCompare: setCompare, setCompareFrame: setCompareFrame, setSplit: setSplit,
       detectChange: detectChange, clearMask: clearMask, refreshChanges: refreshChanges,
-      destroy: destroy
+      updateReadout: updateReadout, destroy: destroy
     };
     return m;
   }
@@ -976,6 +1171,12 @@
       return f ? f.label : null;
     },
     maskInfo: function () { return current ? current.maskInfo : null; },
+    updateReadout: function () {
+      return current ? current.api.updateReadout() : Promise.resolve(null);
+    },
+    zoomForView: zoomForView,
+    formatImageryDate: formatImageryDate,
+    imageryDateRows: imageryDateRows,
     timelapseFrames: timelapseFrames,
     changeMask: changeMask,
     changedFraction: changedFraction,

@@ -240,3 +240,141 @@ def test_bad_point_is_refused(client):
     assert client.get("/api/wayback/changes", params={"lat": 91, "lon": 0}).status_code == 422
     assert client.get("/api/wayback/changes",
                       params={"lat": 0, "lon": 0, "zoom": 25}).status_code == 422
+
+
+# ---------------------------------------------------------------- imagery dates (P7)
+#
+# esri_imagery_citations.json: World_Imagery MapServer layer 4 (Citations) asked at
+# the Kano cell centre (12.005, 8.585) on 2026-11-23; two polygons, the 0.34 m Vantor
+# metro mosaic for zooms 12 to 19 and undated 15 m TerraColor for zooms 0 to 11.
+# wayback_metadata_2017.json: the 2017-05-31 release's metadata sublayer 5 (zoom 18)
+# at the same point: a 2013 Pleiades scene.
+
+CITATIONS = json.loads((DATA / "esri_imagery_citations.json").read_text(encoding="utf-8"))
+META_2017 = json.loads((DATA / "wayback_metadata_2017.json").read_text(encoding="utf-8"))
+META_URL_2017 = (
+    "https://metadata.maptiles.arcgis.com/arcgis/rest/services/"
+    "World_Imagery_Metadata_2017_r10/MapServer"
+)
+CONFIG_2017 = {
+    "10": {"itemTitle": "World Imagery (Wayback 2017-05-31)", "metadataLayerUrl": META_URL_2017},
+    "20": {"itemTitle": "World Imagery (Wayback 2026-11-18)", "metadataLayerUrl": "ftp://x"},
+}
+
+
+class FakeMetadata:
+    """fetch(url) answering the config, the Citations query and the 2017 release query."""
+
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+        self.down = False
+
+    def __call__(self, url: str) -> Any:
+        self.urls.append(url)
+        if self.down:
+            return None
+        if url == CONFIG_URL:
+            return CONFIG_2017
+        if url.startswith(wayback.CITATIONS_URL):
+            return CITATIONS
+        if url.startswith(META_URL_2017 + "/5/query"):
+            return META_2017
+        return {"error": {"code": 400, "message": "Invalid layer"}}
+
+
+def test_imagery_date_fixture():
+    fake = FakeMetadata()
+    rec = wayback.imagery_date(12.0095, 8.5872, zoom=18, fetch=fake)
+    assert rec is not None
+    assert rec.as_dict() == {"date": "2026-01-12", "resolution_m": 0.34, "source": "Vantor",
+                             "name": "Vivid Mosaic Metro", "accuracy_m": 8.47}
+    assert "geometry=8.58500%2C12.00500" in fake.urls[0]  # asked at the cell centre
+    low = wayback.imagery_date(12.0095, 8.5872, zoom=8, fetch=fake)
+    assert low is not None and low.date is None and low.resolution_m == 15.0
+    assert low.source == "Earthstar Geographics"
+
+
+def test_imagery_date_without_zoom_is_the_sharpest():
+    rec = wayback.imagery_date(12.0095, 8.5872, fetch=FakeMetadata())
+    assert rec is not None and rec.date == date(2026, 1, 12)
+
+
+def test_imagery_date_of_a_wayback_release():
+    rel = parse_releases(CONFIG_2017)
+    assert [r.metadata_url for r in rel] == ["", META_URL_2017]
+    fake = FakeMetadata()
+    rec = wayback.imagery_date(12.0095, 8.5872, zoom=18, fetch=fake, release=rel[1])
+    assert rec is not None
+    assert (rec.date, rec.resolution_m, rec.source) == (date(2013, 2, 4), 0.5, "CNES/Airbus DS")
+    assert rec.name == "Pleiades"  # NICE_NAME is empty, SRC_DESC names the product
+
+
+@pytest.mark.parametrize(("zoom", "layer"), [(23, 0), (18, 5), (10, 13), (4, 13), (30, 0)])
+def test_metadata_layer_per_zoom(zoom, layer):
+    assert wayback.metadata_layer(zoom) == layer
+
+
+def test_capture_date_falls_back_to_ms_and_refuses_nonsense():
+    parse = wayback.parse_imagery_metadata
+    got = parse({"features": [
+        {"attributes": {"SRC_DATE": None, "SRC_DATE2": 1359936000000, "SRC_RES": "0.5"}},
+        {"attributes": {"SRC_DATE": 20131399, "SRC_RES": -1, "NICE_DESC": "Null"}},
+        {"attributes": "not a mapping"},
+    ]})
+    assert [g.date for g in got] == [date(2013, 2, 4), None]
+    assert got[0].resolution_m == 0.5 and got[1].resolution_m is None and got[1].source == ""
+
+
+def test_date_cell():
+    assert wayback.date_cell(12.0095, 8.5872) == (1200, 858, 12.005, 8.585)
+    assert wayback.date_cell(-0.001, -179.999)[2:] == (-0.005, -179.995)
+
+
+def test_imagery_date_route_and_week_cache(client, monkeypatch):
+    fake = FakeMetadata()
+    monkeypatch.setattr(wayback, "get_json", FakeAsync(fake))
+    body = client.get("/api/imagery/date", params={"lat": 12.0095, "lon": 8.5872,
+                                                   "zoom": 17}).json()
+    assert (body["date"], body["resolution_m"], body["source"]) == ("2026-01-12", 0.34, "Vantor")
+    assert body["cell"] == {"lat": 12.005, "lon": 8.585, "deg": 0.01} and "error" not in body
+    assert "Esri" in body["attribution"]
+    n = len(fake.urls)
+    again = client.get("/api/imagery/date", params={"lat": 12.001, "lon": 8.589,
+                                                    "zoom": 9}).json()
+    assert len(fake.urls) == n  # same cell, any zoom: answered from the cache
+    assert again["date"] is None and again["resolution_m"] == 15.0
+
+
+def test_imagery_date_route_for_a_release(client, monkeypatch):
+    monkeypatch.setattr(wayback, "get_json", FakeAsync(FakeMetadata()))
+    body = client.get("/api/imagery/date", params={"lat": 12.0095, "lon": 8.5872,
+                                                   "zoom": 18, "release": 10}).json()
+    assert body["release"] == 10 and body["release_date"] == "2017-05-31"
+    assert body["date"] == "2013-02-04" and body["source"] == "CNES/Airbus DS"
+    missing = client.get("/api/imagery/date", params={"lat": 1, "lon": 1, "release": 20}).json()
+    assert missing["error"] == "Wayback release 20 has no metadata layer."
+
+
+def test_imagery_date_down_is_a_sentence_and_not_cached(client, monkeypatch):
+    fake = FakeMetadata()
+    fake.down = True
+    monkeypatch.setattr(wayback, "get_json", FakeAsync(fake))
+    r = client.get("/api/imagery/date", params={"lat": 12.0095, "lon": 8.5872})
+    assert r.status_code == 200 and r.json()["error"] == wayback.DATE_DOWN
+    assert r.json()["date"] is None
+    fake.down = False
+    assert client.get("/api/imagery/date",
+                      params={"lat": 12.0095, "lon": 8.5872}).json()["date"] == "2026-01-12"
+
+
+def test_imagery_date_arcgis_error_is_a_sentence():
+    fake = FakeMetadata()
+    rel = Release(num=5, date=date(2020, 1, 1), title="x", metadata_url="https://example.org/M")
+    with pytest.raises(LookupError, match="did not answer"):
+        wayback.imagery_date(1.0, 1.0, zoom=18, fetch=fake, release=rel)
+
+
+def test_imagery_date_bad_point_is_refused(client):
+    assert client.get("/api/imagery/date", params={"lat": 91, "lon": 0}).status_code == 422
+    assert client.get("/api/imagery/date",
+                      params={"lat": 0, "lon": 0, "zoom": 24}).status_code == 422
