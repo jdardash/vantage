@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sda import mcp_server
+from sda import assistant_tools, mcp_server
 from sda.claudecode import OVERAGE_MESSAGE, PlanLimitError, Turn, TurnFailed, TurnTimeout
 from sda.demo_tles import DEMO_TLE_TEXT
 from sda.owner_gate import REFUSAL, require_owner
@@ -97,7 +97,8 @@ def test_mcp_tools_list(owner: TestClient) -> None:
     assert response.headers["content-type"].startswith("application/json")
     names = {tool["name"] for tool in response.json()["result"]["tools"]}
     published = {tool["name"] for tool in owner.get("/agent/tools").json()["tools"]}
-    assert names == published
+    # The agent's tools plus the assistant-only ones (Task A4, sda.assistant_tools).
+    assert names == published | set(assistant_tools.TOOL_NAMES)
     assert "fly_to" in names
 
 
