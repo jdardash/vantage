@@ -707,7 +707,7 @@
       </label>
       <label class="layer-toggle">
         <input type="checkbox" id="layer-traffic">
-        <span>Traffic [T]</span>
+        <span>Traffic (simulated) [T]</span>
         <span class="count" id="count-trf">0</span>
       </label>
       <label class="layer-toggle">
@@ -896,6 +896,8 @@
   <div id="ext-weather"></div>
   <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
   <div id="ext-nasaimagery"></div>
+  <!-- Live traffic (TomTom), transit lines (OpenRailwayMap), air quality (Open-Meteo CAMS) (static/js/mapsoverlays.js) -->
+  <div id="ext-mapsoverlays"></div>
 
   <!-- Contacts Roster -->
   <div class="panel" id="roster-panel">
@@ -1109,7 +1111,7 @@
     <div class="key-row"><kbd>F</kbd> <span>Toggle aircraft</span></div>
     <div class="key-row"><kbd>M</kbd> <span>Toggle military flights</span></div>
     <div class="key-row"><kbd>Q</kbd> <span>Toggle earthquakes</span></div>
-    <div class="key-row"><kbd>T</kbd> <span>Toggle traffic</span></div>
+    <div class="key-row"><kbd>T</kbd> <span>Toggle simulated traffic</span></div>
     <div class="key-row"><kbd>J</kbd> <span>Toggle conjunctions</span></div>
     <div class="key-row"><kbd>V</kbd> <span>Toggle covariance ellipsoids (TLE-age estimate)</span></div>
     <div class="key-row"><kbd>C</kbd> <span>Toggle CCTV</span></div>
@@ -1237,6 +1239,7 @@
 <script src="static/js/presentation.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/mapsoverlays.js"></script>
 
 <script>
 // ============================================================
@@ -1611,7 +1614,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAMapsOverlays', mount: 'ext-mapsoverlays' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -3053,10 +3057,11 @@ function spawnTrafficParticles() {
 
       var pos = interpolateRoad(coords, progress);
       var entity = viewer.entities.add({
-        name: 'Traffic flow on a ' + road.type + ' road',
-        properties: { type: 'traffic', detail_rows: [
+        name: 'Simulated traffic on a ' + road.type + ' road',
+        properties: { type: 'simulated traffic', detail_rows: [
           ['ROAD', road.type], ['SOURCE', 'OpenStreetMap roads (Overpass)'],
-          ['MEANING', 'Animated flow along the road, not a tracked vehicle']] },
+          ['MEANING', 'An animation of cars on major roads, not measurements'],
+          ['LIVE', 'Live road speeds: Traffic, transit and air panel (free TomTom key)']] },
         position: Cesium.Cartesian3.fromDegrees(pos.lon, pos.lat, 20),
         point: { pixelSize: detectionMode ? 5 : 3, color: ptColor.withAlpha(0.8), outlineWidth: 0 },
       });
