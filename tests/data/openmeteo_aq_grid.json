@@ -1,0 +1,170 @@
+[
+ {
+  "latitude": 28.5,
+  "longitude": 77.0,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 157,
+   "pm2_5": 59.6,
+   "pm10": 61.0,
+   "ozone": 34.0
+  }
+ },
+ {
+  "latitude": 28.5,
+  "longitude": 77.100006,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 165,
+   "pm2_5": 67.3,
+   "pm10": 68.5,
+   "ozone": 28.0
+  }
+ },
+ {
+  "latitude": 28.5,
+  "longitude": 77.30002,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 165,
+   "pm2_5": 67.3,
+   "pm10": 68.5,
+   "ozone": 28.0
+  }
+ },
+ {
+  "latitude": 28.5,
+  "longitude": 77.399994,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 169,
+   "pm2_5": 67.8,
+   "pm10": 68.7,
+   "ozone": 34.0
+  }
+ },
+ {
+  "latitude": 28.599998,
+  "longitude": 77.0,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 157,
+   "pm2_5": 63.6,
+   "pm10": 64.7,
+   "ozone": 36.0
+  }
+ },
+ {
+  "latitude": 28.599998,
+  "longitude": 77.100006,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 162,
+   "pm2_5": 71.2,
+   "pm10": 71.9,
+   "ozone": 32.0
+  }
+ },
+ {
+  "latitude": 28.599998,
+  "longitude": 77.30002,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 162,
+   "pm2_5": 71.2,
+   "pm10": 71.9,
+   "ozone": 32.0
+  }
+ },
+ {
+  "latitude": 28.599998,
+  "longitude": 77.399994,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 164,
+   "pm2_5": 69.2,
+   "pm10": 69.8,
+   "ozone": 42.0
+  }
+ },
+ {
+  "latitude": 28.800003,
+  "longitude": 77.0,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 157,
+   "pm2_5": 63.6,
+   "pm10": 64.7,
+   "ozone": 36.0
+  }
+ },
+ {
+  "latitude": 28.800003,
+  "longitude": 77.100006,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 162,
+   "pm2_5": 71.2,
+   "pm10": 71.9,
+   "ozone": 32.0
+  }
+ },
+ {
+  "latitude": 28.800003,
+  "longitude": 77.30002,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 162,
+   "pm2_5": 71.2,
+   "pm10": 71.9,
+   "ozone": 32.0
+  }
+ },
+ {
+  "latitude": 28.800003,
+  "longitude": 77.399994,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "current": {
+   "time": "2026-11-24T02:00",
+   "interval": 3600,
+   "us_aqi": 164,
+   "pm2_5": 69.2,
+   "pm10": 69.8,
+   "ozone": 42.0
+  }
+ }
+]
