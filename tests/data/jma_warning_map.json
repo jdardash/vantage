@@ -1,0 +1,133 @@
+[
+ {
+  "controlDatetime": "2026-11-24T01:07:13Z",
+  "reportDatetime": "2026-11-24T10:07:00+09:00",
+  "infoType": "発表",
+  "publishingOffice": "山形地方気象台",
+  "headlineText": "山形県では、竜巻などの激しい突風や急な強い雨、落雷に注意してください。",
+  "warning": {
+   "class10Items": [
+    {
+     "areaCode": "060010",
+     "kinds": [
+      {
+       "code": "14",
+       "status": "継続",
+       "additions": [
+        "竜巻",
+        "ひょう"
+       ]
+      },
+      {
+       "code": "20",
+       "status": "解除"
+      }
+     ]
+    },
+    {
+     "areaCode": "060020",
+     "kinds": [
+      {
+       "code": "14",
+       "status": "継続",
+       "additions": [
+        "竜巻",
+        "ひょう"
+       ]
+      },
+      {
+       "code": "20",
+       "status": "解除"
+      }
+     ]
+    },
+    {
+     "areaCode": "060030",
+     "kinds": [
+      {
+       "code": "14",
+       "status": "継続",
+       "additions": [
+        "竜巻",
+        "ひょう"
+       ]
+      }
+     ]
+    },
+    {
+     "areaCode": "060040",
+     "kinds": [
+      {
+       "code": "14",
+       "status": "継続",
+       "additions": [
+        "竜巻",
+        "ひょう"
+       ]
+      },
+      {
+       "code": "20",
+       "status": "解除"
+      }
+     ]
+    }
+   ]
+  },
+  "dataTypeCode": "VPWW61"
+ },
+ {
+  "controlDatetime": "2026-11-24T07:16:24Z",
+  "reportDatetime": "2026-11-24T16:16:00+09:00",
+  "infoType": "発表",
+  "publishingOffice": "山形地方気象台",
+  "headlineText": "庄内では、土砂災害に注意してください。",
+  "warning": {
+   "class10Items": [
+    {
+     "areaCode": "060010",
+     "kinds": [
+      {
+       "status": "発表警報・注意報はなし"
+      }
+     ]
+    },
+    {
+     "areaCode": "060020",
+     "kinds": [
+      {
+       "status": "発表警報・注意報はなし"
+      }
+     ]
+    },
+    {
+     "areaCode": "060030",
+     "kinds": [
+      {
+       "code": "29",
+       "status": "発表"
+      }
+     ]
+    },
+    {
+     "areaCode": "060040",
+     "kinds": [
+      {
+       "status": "発表警報・注意報はなし"
+      }
+     ]
+    }
+   ]
+  },
+  "offices": [
+   {
+    "type": "補足情報担当",
+    "name": "山形県県土整備部砂防・災害対策課"
+   },
+   {
+    "type": "気象関係",
+    "name": "山形地方気象台"
+   }
+  ],
+  "dataTypeCode": "VPWW56"
+ }
+]

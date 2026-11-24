@@ -180,7 +180,7 @@
     if (!ev) return '';
     return [
       'quakes ' + (ev.quakes || 0), 'fires ' + (ev.fires || 0),
-      'NWS alerts ' + (ev.weather_alerts || 0), 'EONET ' + (ev.eonet || 0),
+      'weather warnings ' + (ev.weather_alerts || 0), 'EONET ' + (ev.eonet || 0),
       'GDELT events ' + (ev.gdelt_events || 0) + ' (unrest ' + (ev.gdelt_unrest || 0) + ')',
       'outage sources ' + (ev.outage_sources || 0),
       'WHO outbreaks 30 d ' + (ev.outbreaks_30d || 0)

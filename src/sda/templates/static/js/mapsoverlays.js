@@ -13,7 +13,11 @@
 //   Air quality    /api/airquality: Open-Meteo's CAMS model on a 12 by 8 grid
 //                  over the view, each cell tinted in the US EPA AQI colours and
 //                  labelled with its AQI. Reloaded when the camera stops on a new
-//                  box and every 30 minutes.
+//                  box and every 30 minutes. A "Colour by" choice swaps the AQI
+//                  for one pollen species (alder, birch, grass, mugwort, olive,
+//                  ragweed) from CAMS's European pollen forecast, in grains per
+//                  cubic metre; it covers Europe only, so elsewhere the cells
+//                  say no data. Every cell's card lists all six species.
 //
 // Movement group (where trips are not free to measure):
 //   GPS traces     OpenStreetMap's public GPS traces tiles, keyless and straight
@@ -43,6 +47,13 @@
   var AQI_NAMES = ['Good', 'Moderate', 'Unhealthy for sensitive groups', 'Unhealthy',
     'Very unhealthy', 'Hazardous'];
   var NO_DATA_COLOUR = '#808080';
+
+  var POLLEN_SPECIES = ['alder', 'birch', 'grass', 'mugwort', 'olive', 'ragweed'];
+  // Lower edge of each band in grains per cubic metre; one general scale for all six.
+  var POLLEN_LOWS = [1, 10, 50, 200];
+  var POLLEN_NAMES = ['None', 'Low', 'Moderate', 'High', 'Very high'];
+  var POLLEN_COLOURS = ['#c6dbef', '#a1d99b', '#fed976', '#fd8d3c', '#e31a1c'];
+  var POLLEN_NOTE = 'CAMS European pollen forecast: Europe only, and each species only in its season';
 
   var ORM_URL = 'https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png';
   var ORM_CREDIT = 'Transit lines: OpenRailwayMap (CC BY-SA 2.0), data OpenStreetMap contributors (ODbL)';
@@ -78,6 +89,21 @@
   }
 
   function aqiColour(v) { var i = aqiIndex(v); return i < 0 ? NO_DATA_COLOUR : AQI_COLOURS[i]; }
+
+  function pollenIndex(v) {
+    if (v === null || v === undefined || typeof v !== 'number' || !isFinite(v) || v < 0) return -1;
+    var i = 0;
+    while (i < POLLEN_LOWS.length && v >= POLLEN_LOWS[i]) i++;
+    return i;
+  }
+
+  function pollenColour(v) { var i = pollenIndex(v); return i < 0 ? NO_DATA_COLOUR : POLLEN_COLOURS[i]; }
+  function pollenBand(v) { var i = pollenIndex(v); return i < 0 ? 'No data' : POLLEN_NAMES[i]; }
+  function pollenOf(p, species) {
+    var v = p && p.pollen ? p.pollen[species] : null;
+    return typeof v === 'number' && isFinite(v) ? v : null;
+  }
+  function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function aqiBand(v) { var i = aqiIndex(v); return i < 0 ? 'No data' : AQI_NAMES[i]; }
 
   function utcClock(ms) {
@@ -196,6 +222,7 @@
       trafficLayers: [], transitLayer: null, trafficSlot: null, trafficErrors: 0,
       trafficLive: null, trafficNote: '', simTurnedOn: false,
       airSource: null, airKey: null, airAt: 0, airNote: '', airSeq: 0, airPoints: [],
+      airMetric: 'aqi', airData: null, metricSel: null, legendEl: null,
       timers: {}, boxes: {}, statusEls: {}
     };
 
@@ -349,7 +376,7 @@
 
     function airStatus() {
       if (!m.on.air) {
-        setStatus('air', 'Off. US AQI from the CAMS model over the view.');
+        setStatus('air', 'Off. US AQI and European pollen from the CAMS model over the view.');
         return;
       }
       setStatus('air', m.airNote);
@@ -367,33 +394,52 @@
         ['PM2.5', fmt(p.pm2_5, 'ug/m3')],
         ['PM10', fmt(p.pm10, 'ug/m3')],
         ['OZONE', fmt(p.ozone, 'ug/m3')],
-        ['HOUR', hourOf(p.time)],
+        ['HOUR', hourOf(p.time)]
+      ].concat(POLLEN_SPECIES.map(function (sp) {
+        var v = pollenOf(p, sp);
+        return [sp.toUpperCase() + ' POLLEN', v === null ? 'no data (CAMS pollen covers Europe only)'
+          : (Math.round(v * 10) / 10) + ' grains/m3 (' + pollenBand(v) + ')'];
+      })).concat([
         ['CELL', p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) + ' (' + data.cell_deg[0].toFixed(3) +
           ' x ' + data.cell_deg[1].toFixed(3) + ' deg)'],
         ['MEANING', 'Model value for this cell (CAMS), not a ground station reading'],
+        ['POLLEN BANDS', 'None under 1, low 1-9, moderate 10-49, high 50-199, very high 200+ ' +
+          'grains/m3; one general scale, and sensitivity differs by species and person'],
         ['SOURCE', AQ_SOURCE]
-      ];
+      ]);
     }
 
     function drawAir(data) {
       clearAir();
       if (!m.airSource) return;
+      m.airData = data;
       var dl = data.cell_deg[0] / 2, dn = data.cell_deg[1] / 2;
       var labels = data.cell_deg[1] < 5;
+      var sp = m.airMetric === 'aqi' ? null : m.airMetric;
       (data.points || []).forEach(function (p) {
-        var col = C.Color.fromCssColorString(aqiColour(p.us_aqi));
+        var pv = sp ? pollenOf(p, sp) : null;
+        var col = C.Color.fromCssColorString(sp ? pollenColour(pv) : aqiColour(p.us_aqi));
         var s = Math.max(-90, p.lat - dl), n = Math.min(90, p.lat + dl);
         var w = wrapLon(p.lon - dn), e = wrapLon(p.lon + dn);
         var opts = {
-          name: 'Air quality: ' + aqiBand(p.us_aqi) +
+          name: sp ? cap1(sp) + ' pollen: ' + pollenBand(pv) +
+            (pv === null ? '' : ' (' + (Math.round(pv * 10) / 10) + ' grains/m3)')
+            : 'Air quality: ' + aqiBand(p.us_aqi) +
             (p.us_aqi === null || p.us_aqi === undefined ? '' : ' (US AQI ' + p.us_aqi + ')'),
           position: C.Cartesian3.fromDegrees(p.lon, p.lat, 0),
           rectangle: { coordinates: C.Rectangle.fromDegrees(w, s, e, n),
             material: col.withAlpha(0.33) },
-          properties: { type: 'air quality', detail_rows: airRows(p, data) }
+          properties: { type: sp ? 'pollen' : 'air quality', detail_rows: airRows(p, data) }
         };
         if (C.ClassificationType) opts.rectangle.classificationType = C.ClassificationType.BOTH;
-        if (labels && p.us_aqi !== null && p.us_aqi !== undefined) {
+        if (sp) {
+          if (labels && pv !== null) {
+            opts.label = { text: String(Math.round(pv)), font: 'bold 13px sans-serif',
+              fillColor: pollenIndex(pv) <= 2 ? C.Color.BLACK : C.Color.WHITE,
+              showBackground: true, backgroundColor: col.withAlpha(0.85),
+              disableDepthTestDistance: Number.POSITIVE_INFINITY };
+          }
+        } else if (labels && p.us_aqi !== null && p.us_aqi !== undefined) {
           // A chip in the band colour; dark text on the three light bands.
           opts.label = { text: String(p.us_aqi), font: 'bold 13px sans-serif',
             fillColor: aqiIndex(p.us_aqi) <= 2 ? C.Color.BLACK : C.Color.WHITE,
@@ -406,7 +452,20 @@
       if (viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender();
     }
 
+    function pollenSummary(data, sp) {
+      var vals = (data.points || []).map(function (p) { return pollenOf(p, sp); })
+        .filter(function (v) { return v !== null; });
+      if (!vals.length) {
+        return 'No ' + sp + ' pollen values for this view: the CAMS pollen forecast covers Europe only.';
+      }
+      var worst = Math.max.apply(null, vals), mid = median(vals);
+      return 'In view: ' + sp + ' pollen median ' + (Math.round(mid * 10) / 10) + ' grains/m3 (' +
+        pollenBand(mid) + '), worst ' + (Math.round(worst * 10) / 10) + ' (' + pollenBand(worst) +
+        '). CAMS model hour ' + hourOf(data.time) + '; ' + POLLEN_NOTE + '.';
+    }
+
     function summary(data) {
+      if (m.airMetric !== 'aqi') return pollenSummary(data, m.airMetric);
       var vals = (data.points || []).map(function (p) { return p.us_aqi; })
         .filter(function (v) { return typeof v === 'number'; });
       if (!vals.length) return 'No air-quality values for this view.';
@@ -475,6 +534,7 @@
         m.airSeq++;
         clearAir();
         m.airKey = null;
+        m.airData = null;
         if (m.airSource) m.airSource.show = false;
         if (m.timers.air) { global.clearInterval(m.timers.air); m.timers.air = null; }
       }
@@ -656,6 +716,44 @@
       countsStatus();
     }
 
+    function fillLegend() {
+      var legend = m.legendEl;
+      if (!legend) return;
+      legend.textContent = '';
+      if (m.airMetric === 'aqi') {
+        AQI_COLOURS.forEach(function (c, i) {
+          var chip = el(doc, 'span', 'sdamo-chip',
+            (i === 0 ? '0' : String(AQI_TOPS[i - 1] + 1)) + (i < AQI_TOPS.length ? '-' + AQI_TOPS[i] : '+'));
+          chip.style.background = c;
+          if (i >= 4) chip.style.color = '#fff';
+          chip.title = AQI_NAMES[i];
+          legend.appendChild(chip);
+        });
+        return;
+      }
+      POLLEN_COLOURS.forEach(function (c, i) {
+        var lo = i === 0 ? 0 : POLLEN_LOWS[i - 1];
+        var chip = el(doc, 'span', 'sdamo-chip', i < POLLEN_LOWS.length
+          ? (i === 0 ? '<1' : lo + '-' + (POLLEN_LOWS[i] - 1)) : lo + '+');
+        chip.style.background = c;
+        if (i >= 4) chip.style.color = '#fff';
+        chip.title = POLLEN_NAMES[i] + ' (grains/m3)';
+        legend.appendChild(chip);
+      });
+    }
+
+    // AQI or one pollen species; redraws the cells already loaded, no new request.
+    function setAirMetric(metric) {
+      m.airMetric = POLLEN_SPECIES.indexOf(metric) >= 0 ? metric : 'aqi';
+      if (m.metricSel && m.metricSel.value !== m.airMetric) m.metricSel.value = m.airMetric;
+      fillLegend();
+      if (m.on.air && m.airData) {
+        drawAir(m.airData);
+        m.airNote = summary(m.airData);
+      }
+      airStatus();
+    }
+
     function onMoveEnd() {
       if (m.timers.move) global.clearTimeout(m.timers.move);
       m.timers.move = global.setTimeout(function () {
@@ -740,16 +838,24 @@
       root.appendChild(body);
       body.appendChild(addToggle(body, 'traffic', 'Live traffic (TomTom)', setTraffic));
       body.appendChild(addToggle(body, 'transit', 'Transit lines (OpenRailwayMap)', setTransit));
-      body.appendChild(addToggle(body, 'air', 'Air quality (US AQI)', setAir));
-      var legend = el(doc, 'div', 'sdamo-legend');
-      AQI_COLOURS.forEach(function (c, i) {
-        var chip = el(doc, 'span', 'sdamo-chip',
-          (i === 0 ? '0' : String(AQI_TOPS[i - 1] + 1)) + (i < AQI_TOPS.length ? '-' + AQI_TOPS[i] : '+'));
-        chip.style.background = c;
-        if (i >= 4) chip.style.color = '#fff';
-        chip.title = AQI_NAMES[i];
-        legend.appendChild(chip);
+      body.appendChild(addToggle(body, 'air', 'Air quality (US AQI) and pollen', setAir));
+      var metricRow = el(doc, 'div', 'sdamo-row sdamo-metric');
+      metricRow.appendChild(el(doc, 'span', '', 'Colour by'));
+      var sel = el(doc, 'select', 'sdamo-metric-select');
+      [['aqi', 'US AQI']].concat(POLLEN_SPECIES.map(function (sp) {
+        return [sp, cap1(sp) + ' pollen (Europe)'];
+      })).forEach(function (o) {
+        var opt = el(doc, 'option', '', o[1]);
+        opt.value = o[0];
+        sel.appendChild(opt);
       });
+      sel.addEventListener('change', function () { setAirMetric(sel.value); });
+      metricRow.appendChild(sel);
+      body.appendChild(metricRow);
+      m.metricSel = sel;
+      var legend = el(doc, 'div', 'sdamo-legend');
+      m.legendEl = legend;
+      fillLegend();
       body.appendChild(legend);
       body.appendChild(el(doc, 'div', 'sdamo-credit',
         'Traffic: TomTom. Transit: OpenRailwayMap, OpenStreetMap contributors. Air: ' + AQ_SOURCE + '.'));
@@ -803,6 +909,7 @@
       else if (name === 'counts') setCounts(on);
     };
     m.loadAir = loadAir;
+    m.setAirMetric = setAirMetric;
     m.loadCounts = loadCounts;
     m.describeAt = describeAt;
     m.tick = function () { addTrafficLayer(); transitStatus(); trafficStatus(); gpsStatus(); };
@@ -811,7 +918,7 @@
         counts: m.on.counts },
         trafficLive: m.trafficLive, trafficLayers: m.trafficLayers.length,
         trafficSlot: m.trafficSlot, transit: !!m.transitLayer, airPoints: m.airPoints.length,
-        airKey: m.airKey, simTurnedOn: m.simTurnedOn, gps: !!m.gpsLayer, gpsOn: m.on.gps,
+        airKey: m.airKey, airMetric: m.airMetric, simTurnedOn: m.simTurnedOn, gps: !!m.gpsLayer, gpsOn: m.on.gps,
         countsOn: m.on.counts, counts: m.countsShown, countsKey: m.countsKey };
     };
     intel('Traffic, transit and air overlays ready');
@@ -844,6 +951,7 @@
     },
     setLayer: function (name, on) { if (current) current.setLayer(name, on); },
     loadAir: function (force) { return current ? current.loadAir(force) : Promise.resolve(); },
+    setAirMetric: function (metric) { if (current) current.setAirMetric(metric); },
     loadCounts: function (force) { return current ? current.loadCounts(force) : Promise.resolve(); },
     describeAt: function (lon, lat) { return current ? current.describeAt(lon, lat) : null; },
     state: function () { return current ? current.state() : null; },
@@ -854,6 +962,10 @@
     },
     aqiColour: aqiColour,
     aqiBand: aqiBand,
+    pollenColour: pollenColour,
+    pollenBand: pollenBand,
+    POLLEN_SPECIES: POLLEN_SPECIES,
+    POLLEN_COLOURS: POLLEN_COLOURS,
     boxQuery: boxQuery,
     wrapLon: wrapLon,
     AQI_COLOURS: AQI_COLOURS,

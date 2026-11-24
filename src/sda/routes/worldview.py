@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, HTMLResponse
 
 from sda import spaceweather
+from sda import warnings as weather_warnings
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
 from sda.models import ConjunctionEvent, ConjunctionRequest, TLERecord
@@ -1915,9 +1916,43 @@ def _alert_rings(geometry: object) -> list[list[float]]:
 @router.get(
     "/api/weather-alerts",
     tags=["WorldView"],
-    summary="Active National Weather Service alerts (United States)",
+    summary="Active official weather warnings: US, Europe, Canada and Japan",
 )
 async def proxy_weather_alerts() -> dict:
+    """Active warning areas from four official sources, each row tagged with its source.
+
+    NOAA's National Weather Service (US), MeteoAlarm (38 European countries and Israel),
+    Environment and Climate Change Canada and the Japan Meteorological Agency,
+    all keyless (sda.warnings). ``sources`` gives each one's count, credit and
+    error; ``error`` is set only when every source failed.
+    """
+    nws = await _nws_alerts()
+    world = await weather_warnings.world_alerts()
+    nws_rows = nws.get("alerts") or []
+    nws_status: dict[str, Any] = {"name": _NWS_SOURCE, "count": len(nws_rows),
+                                  "credit": "NOAA National Weather Service (public domain)"}
+    if nws.get("error"):
+        nws_status["error"] = nws["error"]
+    rows = weather_warnings.merge_alerts([(_NWS_SOURCE, nws_rows)]) + world["alerts"]
+    rows.sort(key=lambda r: -weather_warnings.severity_rank(str(r.get("severity") or "")))
+    sources = [nws_status, *world["sources"]]
+    out: dict[str, Any] = {
+        "alerts": rows,
+        "count": len(rows),
+        "source": "; ".join(s["name"] for s in sources),
+        "sources": sources,
+        "notes": [*world["notes"], *(s["error"] for s in sources if s.get("error"))],
+    }
+    failed = [s["error"] for s in sources if s.get("error") and not s.get("count")]
+    if not rows and len(failed) == len(sources):
+        out["error"] = "No warning source answered: " + "; ".join(failed)
+    return out
+
+
+_NWS_SOURCE = "NOAA National Weather Service"
+
+
+async def _nws_alerts() -> dict:
     """Active NWS alert polygons.
 
     Source: api.weather.gov, keyless, US coverage only. Alerts without a
@@ -1949,6 +1984,10 @@ async def proxy_weather_alerts() -> dict:
             "expires": props.get("expires") or "",
             "color": _NWS_SEVERITY_COLORS.get(severity, "#8899aa"),
             "rings": rings,
+            "onset": props.get("onset") or props.get("effective") or "",
+            "sender": props.get("senderName") or "",
+            "country": "US",
+            "source": _NWS_SOURCE,
         })
 
     return _cache_put("weather-alerts", {
