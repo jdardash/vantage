@@ -513,3 +513,12 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Two-body motion (Python and `skyview.js`) | The universal-variable Kepler equation and Lagrange f and g coefficients as given in Vallado, "Fundamentals of Astrodynamics and Applications", and Curtis, "Orbital Mechanics for Engineering Students"; the Earth from E. M. Standish, "Keplerian Elements for Approximate Positions of the Major Planets" (JPL), table 1. Written from the published formulas, nothing copied | Public formulas |
 | Test fixtures `tests/data/smallbodies/` | Live answers captured 2026-11-24 from the MPC, COBS, SBDB and Horizons, trimmed; Horizons reference positions are in the test files | As the services above |
 | Donor search | `reference/` holds no comet, asteroid or deep-sky code (satvis, keeptrack.space and the others track Earth satellites only). d3-celestial also ships deep-sky files, but OpenNGC is the maintained, sourced catalogue the plan names | As above |
+
+## Hiking routes on trails (task B11)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Hiking routes (`src/sda/directions.py` mode `hike`, `POST /api/directions`) | The public BRouter server `brouter.de/brouter` (abrensch/brouter, pushed 2026-11-23), profiles `hiking-mountain` and `trekking`, GeoJSON with heights; keyless, called two seconds apart per process through `hostthrottle` and cached for an hour. No BRouter client existed in `reference/`; the request and the parser are ours | BRouter is MIT; routes run on OpenStreetMap data (ODbL) with BRouter's SRTM-based heights; credited on screen |
+| Test fixture `tests/data/brouter_hike_bernese.json` | One live BRouter answer captured 2026-11-23 (8.0,46.5 to 8.05,46.55, hiking-mountain), untrimmed | As above |
+| Walking time | Naismith's rule (1892) and Tranter's corrections table as given on Wikipedia's "Naismith's rule" article (read 2026-11-23); the panel names both | Published rules, no code taken |
+| GPX writer (`trackToGPX` in `static/js/maptools.js`) | Written for this project against the GPX 1.1 schema (topografix.com) | Ours |
