@@ -829,7 +829,30 @@ def ingest(data: Mapping[str, Any], now_s: float | None = None) -> list[dict[str
                 st.observations.append((rec["seen_at"], glat, glon, rec["hex"], True))
     if len(st.store) > MAX_STORE:
         _prune_store(now)
+    _archive(out)
     return out
+
+
+def _archive(records: list[dict[str, Any]]) -> None:
+    """Hand live fixes to the track archive (sda.trackstore) when SDA_TRACK_DIR is set.
+
+    A private aircraft (PIA, LADD) is never archived: its address is marked
+    private there, which also deletes anything already held for it. Positions
+    carried over from ``lastPosition`` are not fixes and are left out.
+    """
+    from sda import trackstore
+
+    if not trackstore.enabled() or not records:
+        return
+    try:
+        for rec in records:
+            if rec.get("private"):
+                trackstore.note_private(rec["hex"])
+        trackstore.record_aircraft(
+            [r for r in records if not r.get("private") and r.get("lat") is not None
+             and r.get("position_source") != "last"])
+    except Exception:  # noqa: BLE001 - the archive never breaks a feed
+        return
 
 
 def _prune_store(now_s: float) -> None:
@@ -1096,6 +1119,7 @@ async def gps_interference(
     obs = [o for o in st.observations if now - o[0] <= GPS_WINDOW_S]
     hexes = interference_hexes(obs, now, GPS_WINDOW_S, size_deg)
     counted = len({o[3] for o in obs})
+    _archive_gps(now, hexes)
     areas = [a for a in st.sample_areas if now - a["at"] <= GPS_WINDOW_S]
     return {
         "hexes": hexes,
@@ -1120,6 +1144,47 @@ async def gps_interference(
         ),
         "server_now": now,
         "source": ADSBLOL_SOURCE,
+    }
+
+
+def _archive_gps(now: float, hexes: list[dict[str, Any]]) -> None:
+    """One interference snapshot per hour into the track archive (when it is on)."""
+    from sda import trackstore
+
+    if not trackstore.enabled():
+        return
+    try:
+        trackstore.record_gps(now, hexes)
+    except Exception:  # noqa: BLE001 - the archive never breaks the layer
+        return
+
+
+def archived_interference(at: float) -> dict[str, Any]:
+    """The interference hexes archived for the hour holding ``at`` (unix seconds).
+
+    Same shape as ``gps_interference`` plus ``archived`` and ``hour_start``; an
+    hour with nothing kept, or the archive off, answers no hexes and a sentence.
+    """
+    from sda import trackstore
+
+    base: dict[str, Any] = {
+        "hexes": [], "count": 0, "aircraft_counted": None, "window_s": GPS_WINDOW_S,
+        "archived": True, "at": at, "hour_start": int(at // 3600) * 3600,
+        "source": ADSBLOL_SOURCE,
+    }
+    if not trackstore.enabled():
+        return {**base, "error": trackstore.OFF_NOTE}
+    snap = trackstore.gps_at(at)
+    if snap is None:
+        return {**base, "error": (
+            "No interference snapshot was archived for that hour: the GPS interference "
+            "layer was not on then, or the archive had not started.")}
+    hexes = snap["hexes"] if isinstance(snap.get("hexes"), list) else []
+    return {
+        **base, "hexes": hexes, "count": len(hexes), "recorded_at": snap["t"],
+        "method": ("Archived snapshot of the inferred interference map, as computed at "
+                   "the recorded time over the hour before it. Inferred from aircraft "
+                   "reports, not measured."),
     }
 
 

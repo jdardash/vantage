@@ -87,6 +87,7 @@ from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
+from sda.routes.tracks import router as tracks_router
 from sda.routes.trafficcounts import router as trafficcounts_router
 from sda.routes.vessels import router as vessels_router
 from sda.routes.watch import router as watch_router
@@ -1120,6 +1121,7 @@ app.include_router(vessels_router)
 app.include_router(avwx_router)
 app.include_router(backcountry_router)
 app.include_router(aircraftdb_router)
+app.include_router(tracks_router)
 app.include_router(observing_router)
 app.include_router(smallbodies_router)
 app.include_router(transits_router)

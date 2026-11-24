@@ -6,7 +6,8 @@ request budget):
 * GET /api/aviation/status            budget, refresh intervals, key state
 * GET /api/aviation/military          military aircraft (adsb.lol /v2/mil)
 * GET /api/aviation/emergencies       squawk 7500, 7600 and 7700
-* GET /api/aviation/gps-interference  inferred GPS interference hexes, last hour
+* GET /api/aviation/gps-interference  inferred GPS interference hexes, last hour, or
+                                      with ``at`` an hour kept in the track archive
 * GET /api/aviation/aircraft/{hex}    the aircraft card: identity, route, LiveATC
 * GET /api/aviation/nearest-site      nearest mapped military site to a point
 
@@ -61,12 +62,19 @@ async def aviation_gps_interference(
         aviation.HEX_SIZE_DEG, ge=0.5, le=4.0,
         description="Hex circumradius in Mercator degrees",
     ),
+    at: float | None = Query(
+        None, ge=0.0, description="A past moment (unix s): serve that hour from the archive",
+    ),
 ) -> dict[str, Any]:
     """Hexes coloured by the share of aircraft reporting low navigation integrity.
 
     With lat and lon, the area around that point is sampled from adsb.lol when it
-    has not been in the last half hour and the budget allows.
+    has not been in the last half hour and the budget allows. With ``at``, the
+    snapshot the track archive kept for that hour is served and adsb.lol is not
+    asked (SDA_TRACK_DIR must be set).
     """
+    if at is not None:
+        return aviation.archived_interference(at)
     return await aviation.gps_interference(lat, lon, size)
 
 

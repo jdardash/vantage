@@ -1018,6 +1018,8 @@
   <div id="ext-avwx"></div>
   <!-- Aircraft filter and every aircraft on the globe, with the card's air data, serial, age, country and photo (aircraftcard.js) -->
   <div id="ext-aircraftcard"></div>
+  <!-- Playback: any archived minute for aircraft and ships at 1x to 600x, GPS interference hours, Track (last 24 h) on cards (playback.js) -->
+  <div id="ext-playback"></div>
   <!-- Airport board: estimated arrivals and departures, runway in use, movements per hour, METAR and TAF (airportboard.js) -->
   <div id="ext-airportboard"></div>
   <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
@@ -1329,6 +1331,7 @@
 <script src="static/js/intel.js"></script>
 <script src="static/js/aviation.js"></script>
 <script src="static/js/aircraftcard.js"></script>
+<script src="static/js/playback.js"></script>
 <script src="static/js/airportboard.js"></script>
 <script src="static/js/infra.js"></script>
 <script src="static/js/orbitviz.js"></script>
@@ -1778,6 +1781,7 @@ var EXTENSIONS = [
   { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
   { global: 'SDAAvWx', mount: 'ext-avwx' },
   { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' },
+  { global: 'SDAPlayback', mount: 'ext-playback' }
   { global: 'SDAObserving', mount: 'ext-observing' },
   { global: 'SDASkyEvents', mount: 'ext-skyevents' },
   { global: 'SDAAirportBoard', mount: 'ext-airportboard' },

@@ -15,7 +15,7 @@ themselves report, and every part of it is an estimate:
   here.
 * Last 24 h: landings and departures, each a change between ground and air
   within 5 km of the field. They come from the B2 track archive when it exists
-  (``SDA_TRACK_DIR/tracks.sqlite``) and from what this board itself saw while
+  (``sda.trackstore``, on when SDA_TRACK_DIR is set) and from what this board itself saw while
   it was open.
 * Runway in use: the runway end whose heading is within 20 deg of the landing
   tracks of the last 30 minutes (landings seen plus aircraft on short final).
@@ -37,7 +37,6 @@ import asyncio
 import math
 import os
 import re
-import sqlite3
 import time
 from collections import deque
 from collections.abc import Iterable, Mapping
@@ -45,7 +44,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sda import aviation
+from sda import aviation, trackstore
 
 HEADLINE = "Estimated from live positions; no airline schedules"
 METHOD = (
@@ -479,42 +478,37 @@ def runway_in_use(tracks: Iterable[float], ends: list[dict[str, Any]],
 
 
 def archive_path() -> Path | None:
-    d = (os.environ.get("SDA_TRACK_DIR") or "").strip()
-    if not d:
+    """The B2 track archive file when SDA_TRACK_DIR is set and it exists."""
+    if not trackstore.enabled():
         return None
-    p = Path(d) / "tracks.sqlite"
+    d = (os.environ.get(trackstore.DIR_ENV) or "").strip()
+    p = Path(d) / trackstore.DB_NAME
     return p if p.exists() else None
 
 
-def archive_rows(lat: float, lon: float, start: float, end: float,
-                 path: Path | None = None) -> list[dict[str, Any]]:
-    """Aircraft rows near the airport from the B2 archive, or [] without one.
+def archive_rows(lat: float, lon: float, start: float, end: float) -> list[dict[str, Any]]:
+    """Aircraft rows near the airport from the B2 track archive, or [] without one.
 
-    Reads ``pos(kind, id, t, lat_e5, lon_e5, alt_m, spd, hdg, ground)`` within
-    ARCHIVE_BOX_KM, read-only. Any error (no table yet, a locked file) gives [].
+    Read through ``sda.trackstore`` (its lock, its unflushed buffer and its PIA and
+    LADD exclusions), within ARCHIVE_BOX_KM of the field. Any error gives [].
     """
-    path = path or archive_path()
-    if path is None:
+    if not trackstore.enabled():
         return []
     dlat = ARCHIVE_BOX_KM / 111.2
-    dlon = dlat / max(0.05, math.cos(math.radians(lat)))
+    dlon = min(179.0, dlat / max(0.05, math.cos(math.radians(lat))))
+    west, east = lon - dlon, lon + dlon
+    if west < -180.0:
+        west += 360.0
+    if east > 180.0:
+        east -= 360.0
     try:
-        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=2.0)
-        try:
-            rows = conn.execute(
-                "SELECT id, t, lat_e5, lon_e5, alt_m, spd, hdg, ground FROM pos"
-                " WHERE kind = 'ac' AND t BETWEEN ? AND ? AND lat_e5 BETWEEN ? AND ?"
-                " AND lon_e5 BETWEEN ? AND ? LIMIT ?",
-                (int(start), int(end), int((lat - dlat) * 1e5), int((lat + dlat) * 1e5),
-                 int((lon - dlon) * 1e5), int((lon + dlon) * 1e5), ARCHIVE_MAX_ROWS),
-            ).fetchall()
-        finally:
-            conn.close()
-    except sqlite3.Error:
+        rows = trackstore.rows_in_box("ac", start, end, max(-90.0, lat - dlat), west,
+                                      min(90.0, lat + dlat), east, ARCHIVE_MAX_ROWS)
+    except Exception:  # noqa: BLE001 - a broken archive must not take the board down
         return []
-    return [{"hex": r[0], "t": float(r[1]), "lat": r[2] / 1e5, "lon": r[3] / 1e5,
-             "alt_m": r[4], "gs_kt": r[5], "track": r[6], "on_ground": bool(r[7]),
-             "source": "archive"} for r in rows]
+    return [{"hex": r["id"], "t": float(r["t"]), "lat": r["lat"], "lon": r["lon"],
+             "alt_m": r["alt_m"], "gs_kt": r["spd"], "track": r["hdg"],
+             "on_ground": bool(r["ground"]), "source": "archive"} for r in rows]
 
 
 # ---------------------------------------------------------------------------

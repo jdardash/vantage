@@ -8,7 +8,6 @@ nothing touches the network.
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 import time
 from pathlib import Path
 from typing import Any
@@ -289,27 +288,41 @@ def test_opensky_rows_parsed():
     assert r["source"] == "opensky"
 
 
-def test_archive_rows_read(tmp_path: Path):
-    db = tmp_path / "tracks.sqlite"
-    conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE pos(kind TEXT, id TEXT, t INTEGER, lat_e5 INTEGER, "
-                 "lon_e5 INTEGER, alt_m INTEGER, spd REAL, hdg REAL, ground INTEGER, "
-                 "PRIMARY KEY(kind, id, t))")
-    air = offset(KSFO["lat"], KSFO["lon"], 110.0, 4.0)
-    gnd = offset(KSFO["lat"], KSFO["lon"], 110.0, 1.0)
-    conn.executemany("INSERT INTO pos VALUES (?,?,?,?,?,?,?,?,?)", [
-        ("ac", "aaaaaa", int(NOW - 120), int(air[0] * 1e5), int(air[1] * 1e5), 300, 140, 297, 0),
-        ("ac", "aaaaaa", int(NOW - 60), int(gnd[0] * 1e5), int(gnd[1] * 1e5), 0, 60, 297, 1),
-        ("ship", "123456789", int(NOW - 60), int(gnd[0] * 1e5), int(gnd[1] * 1e5), 0, 1, 0, 0),
-    ])
-    conn.commit()
-    conn.close()
-    rows = ab.archive_rows(KSFO["lat"], KSFO["lon"], NOW - 3600, NOW, path=db)
-    assert len(rows) == 2
-    moves = ab.detect_movements(rows, KSFO["lat"], KSFO["lon"])
-    assert [m["kind"] for m in moves] == ["landing"]
-    assert ab.archive_rows(KSFO["lat"], KSFO["lon"], NOW - 3600, NOW,
-                           path=tmp_path / "none.sqlite") == []
+def test_board_sees_movements_written_through_trackstore(tmp_path: Path, monkeypatch):
+    from sda import trackstore
+
+    monkeypatch.delenv(trackstore.DIR_ENV, raising=False)
+    trackstore.reset()
+    assert ab.archive_rows(KSFO["lat"], KSFO["lon"], NOW - 3600, NOW) == []
+    assert ab.archive_path() is None
+    monkeypatch.setenv(trackstore.DIR_ENV, str(tmp_path))
+    trackstore.reset()
+    try:
+        air = offset(KSFO["lat"], KSFO["lon"], 110.0, 4.0)
+        gnd = offset(KSFO["lat"], KSFO["lon"], 110.0, 1.0)
+        far = offset(KSFO["lat"], KSFO["lon"], 110.0, 60.0)
+        trackstore.record_aircraft([
+            {"hex": "aaaaaa", "t": NOW - 120, "lat": air[0], "lon": air[1], "alt_m": 300.0,
+             "spd": 140.0, "hdg": 297.0, "ground": False},
+            {"hex": "aaaaaa", "t": NOW - 60, "lat": gnd[0], "lon": gnd[1], "alt_m": 0.0,
+             "spd": 60.0, "hdg": 297.0, "ground": True},
+            {"hex": "bbbbbb", "t": NOW - 60, "lat": far[0], "lon": far[1], "alt_m": 9000.0,
+             "spd": 400.0, "hdg": 90.0, "ground": False},
+            {"hex": "a00001", "t": NOW - 120, "lat": air[0], "lon": air[1], "alt_m": 300.0,
+             "spd": 140.0, "hdg": 297.0, "ground": False, "private": True},
+        ])
+        trackstore.record_ships([{"mmsi": "123456789", "t": NOW - 60, "lat": gnd[0],
+                                  "lon": gnd[1], "sog_kn": 1.0}])
+        assert ab.archive_path() == tmp_path / trackstore.DB_NAME
+        rows = ab.archive_rows(KSFO["lat"], KSFO["lon"], NOW - 3600, NOW)
+        assert [(r["hex"], r["on_ground"]) for r in rows] == [("aaaaaa", False),
+                                                              ("aaaaaa", True)]
+        assert rows[0]["gs_kt"] == 140.0 and rows[0]["track"] == 297.0
+        moves = ab.detect_movements(rows, KSFO["lat"], KSFO["lon"])
+        assert [(m["hex"], m["kind"]) for m in moves] == [("aaaaaa", "landing")]
+        assert moves[0]["track"] == 297.0
+    finally:
+        trackstore.reset()
 
 
 def test_adsblol_sampled_once_per_gap(monkeypatch):

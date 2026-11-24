@@ -476,6 +476,15 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Aircraft photos and their credits | planespotters.net public photo API, `api.planespotters.net/pub/photos/hex/{hex}`, only when `SDA_CONTACT_URL` is set (its terms ask servers to name a contact in the User-Agent); answers cached 24 hours | Shown as the thumbnail with the photographer's name and a link back to the photo page, as the API terms require; images are never stored |
 | Air data on the card (vertical speed, IAS, TAS, Mach, OAT, wind, selected altitude, QNH, autopilot modes) and the PIA and LADD privacy flags | adsb.lol `/v2` through `src/sda/aviation.py`, under the same shared daily budget; one live `/v2/hex` answer in `tests/data/aviation/adsblol_hex_airdata.json` | ODbL |
 | Every aircraft position, category and position source | OpenSky Network `/api/states/all?extended=1`, through `GET /api/flights` | OpenSky terms of use for non-commercial use, credited on the layer |
+
+## Track archive and playback (beat-paid-products task B2)
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Recorded aircraft and ship positions | Whatever the running app already receives: OpenSky `/api/states/all` through `GET /api/flights`, adsb.lol `/v2` through `src/sda/aviation.py` (no extra requests, the shared daily budget is untouched), AISStream through the AIS socket. Kept only when `SDA_TRACK_DIR` is set, in a local SQLite file (`src/sda/trackstore.py`) | As for each feed above; credited on the playback panel and every archived card |
+| Past days of aircraft traces | adsb.lol daily dumps, GitHub releases `adsblol/globe_history_<year>` tag `v<YYYY.MM.DD>-planes-readsb-prod-0`, streamed by `scripts/fetch_adsb_day.py`, which stops reading at the asked aircraft and refuses PIA and LADD aircraft | ODbL 1.0 |
+| PIA and LADD addresses that are never archived | tar1090-db `aircraft.csv.gz` (csv branch of `wiedehopf/tar1090-db`), flags column only, loaded by `python -m sda.trackstore import-private`; only the hex addresses are kept, to exclude them | The repository states no licence (checked 2026-11-24), so nothing from it is shown or redistributed; it is used only to leave aircraft out |
+| Donor search | `reference/` holds no on-disk track store or playback; the nearest is the in-memory trail and coasting in `reference/gev-worldcams/src/data/flights.js`, from which nothing was copied. The store, the playback clock and the colour ramp are ours | Ours |
 ## Radio satellites: frequencies and Doppler (beat-paid-products task B14)
 
 | Our file | Donor | Donor path | Commit read | License | What was taken |

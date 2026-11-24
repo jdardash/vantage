@@ -15,7 +15,8 @@ so the card merges them whichever came first. A destination older than
 
 The position history is in memory: one point per ``HISTORY_STEP_S`` per vessel
 for ``HISTORY_S``, only while the AIS layer is on. When the track archive
-(``sda.trackstore``) is present, ``positions`` reads it first.
+(``sda.trackstore``, on when SDA_TRACK_DIR is set) holds rows for the vessel,
+``positions`` reads them instead; otherwise it uses the memory copy.
 
 Nothing here touches the network. Pure functions take ``now`` so tests can pin
 the clock.
@@ -373,16 +374,17 @@ def _local_history(mmsi: str, start: float, end: float) -> list[dict[str, Any]]:
 
 
 def _archive_history(mmsi: str, start: float, end: float) -> list[dict[str, Any]] | None:
-    """Rows from the track archive (sda.trackstore) when it exists, else None."""
-    try:
-        from sda import trackstore  # type: ignore[attr-defined]
-    except ImportError:
+    """Rows from the track archive (sda.trackstore); None when it is off or holds none.
+
+    The archive is opt-in (SDA_TRACK_DIR). Without it, or on any archive fault,
+    ``positions`` falls back to the 12 hours held in memory here.
+    """
+    from sda import trackstore
+
+    if not trackstore.enabled():
         return None
-    reader = getattr(trackstore, "track", None)
-    if not callable(reader):
-        return None
     try:
-        rows = reader("ship", mmsi, start, end)
+        rows = trackstore.track("ship", mmsi, start, end)
     except Exception:  # noqa: BLE001 - an archive fault falls back to memory
         return None
     out = []
@@ -392,7 +394,8 @@ def _archive_history(mmsi: str, start: float, end: float) -> list[dict[str, Any]
         t, lat, lon = _float(r.get("t")), _float(r.get("lat")), _float(r.get("lon"))
         if t is None or lat is None or lon is None:
             continue
-        out.append({"t": t, "lat": lat, "lon": lon, "sog_kn": clean_sog(r.get("spd"))})
+        out.append({"t": t, "lat": lat, "lon": lon, "sog_kn": clean_sog(r.get("spd")),
+                    "hdg": _float(r.get("hdg")), "ground": bool(r.get("ground"))})
     return out or None
 
 
