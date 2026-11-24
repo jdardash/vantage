@@ -86,6 +86,7 @@ from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.trafficcounts import router as trafficcounts_router
 from sda.routes.vessels import router as vessels_router
+from sda.routes.watch import router as watch_router
 from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
@@ -979,6 +980,10 @@ async def lifespan(app: FastAPI):
     from sda import satcat
 
     background.append(asyncio.create_task(satcat.refresh_forever(allow_network=not _offline())))
+    # Watch rules (sda.watch): evaluated every 60 s, idle with no rules.
+    from sda import watch as _watch
+
+    background.append(_watch.start_loop())
     yield
     for task in background:
         task.cancel()
@@ -1114,6 +1119,7 @@ app.include_router(aircraftdb_router)
 app.include_router(observing_router)
 app.include_router(smallbodies_router)
 app.include_router(transits_router)
+app.include_router(watch_router)
 
 
 def run() -> None:
