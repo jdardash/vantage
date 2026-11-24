@@ -57,6 +57,7 @@ var SHELL = [
   './static/js/tour.js',
   './static/js/presentation.js',
   './static/js/conflict.js',
+  './static/js/conjlive.js',
   './static/data/sky.json',
   './static/manifest.webmanifest',
   './static/icon.svg',
