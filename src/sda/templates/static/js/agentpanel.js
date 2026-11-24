@@ -264,6 +264,151 @@
     return isKnownAction(action) ? ACTION_TYPES[action.type].describe(action) : '';
   }
 
+  // ---------------------------------------------------------------------
+  // More hands (Task A4): layers, basemap, time, look and routes
+  // ---------------------------------------------------------------------
+  //
+  // The owner's assistant (sda/assistant_tools.py) can also return
+  //   set_layer   {id, on, kind: 'data'|'page', name}  a P1 data layer through
+  //               SDADataLayers.setLayer, or a page layer through its
+  //               layer-<id> checkbox and the page's toggleLayer
+  //   set_basemap {name, label}                         the page's setBasemap
+  //   set_time    {live: true} or {live: false, iso}    the simulation clock
+  //   look        {}                                    a picture of the globe
+  //                                                     goes back as the next turn
+  //   show_route  {mode, from: {name, lat, lon}, to}    the directions panel
+  //                                                     (SDADirections) draws it
+  // The server has already checked each one; the page checks again here.
+
+  var LOOK_REPLY = 'Here is the picture of the globe you asked for with look(), taken ' +
+    'after your changes. Use it to answer my question.';
+  var LOOK_MIN_WAIT_MS = 3500;   // a fly_to takes FLY_DURATION_S, then tiles load
+  var LOOK_MAX_WAIT_MS = 12000;
+
+  function textOf(v, fallback) {
+    return (typeof v === 'string' && v) ? v : fallback;
+  }
+
+  function placeWords(p) {
+    var q = isObject(p) ? p : {};
+    var name = textOf(q.name, '');
+    if (name) return name.split(',')[0].trim() || name;
+    return isNum(q.lat) && isNum(q.lon) ? trimNumber(q.lat) + ', ' + trimNumber(q.lon) : '?';
+  }
+
+  function describeSetLayer(a) {
+    return 'Layer ' + (a.on === false ? 'off' : 'on') + ': ' + textOf(a.name, textOf(a.id, '?'));
+  }
+
+  function describeSetBasemap(a) {
+    var label = textOf(a.label, textOf(a.name, '?'));
+    return 'Basemap: ' + label.split(' (')[0];
+  }
+
+  function describeSetTime(a) {
+    if (a.live === true) return 'Time: live';
+    return 'Time: ' + textOf(a.iso, '?').replace('T', ' ').replace(/Z$/, '') + ' UTC';
+  }
+
+  function describeLook() {
+    return 'Look at the view';
+  }
+
+  function describeShowRoute(a) {
+    return 'Route by ' + textOf(a.mode, 'road') + ': ' + placeWords(a.from) + ' to ' + placeWords(a.to);
+  }
+
+  ACTION_TYPES.set_layer = { describe: describeSetLayer };
+  ACTION_TYPES.set_basemap = { describe: describeSetBasemap };
+  ACTION_TYPES.set_time = { describe: describeSetTime };
+  ACTION_TYPES.look = { describe: describeLook };
+  ACTION_TYPES.show_route = { describe: describeShowRoute };
+
+  function readPoint(p) {
+    if (!isObject(p) || !isNum(p.lat) || !isNum(p.lon)) return null;
+    if (p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) return null;
+    return { lat: p.lat, lon: p.lon, name: textOf(p.name, '') };
+  }
+
+  // Carry out a set_layer, set_basemap, set_time or show_route action through
+  // the page's own functions, passed in as `page` so Node tests can stand in:
+  //   {dataLayers, layerBox(id), toggleLayer(id, on), setBasemap(name), goLive(),
+  //    setClockDate(date), timeState, updateTimeDisplay(), directions}
+  // Returns {ok, text} or {ok: false, verb, reason}; never throws.
+  function applyPageAction(action, page) {
+    var a = isObject(action) ? action : {};
+    var pg = isObject(page) ? page : {};
+    var type = a.type;
+    var text = isKnownAction(a) ? describeAnyAction(a) : '';
+    function fail(verb, reason) { return { ok: false, verb: verb, reason: reason }; }
+    try {
+      if (type === 'set_layer') {
+        var id = textOf(a.id, '');
+        var on = a.on !== false;
+        var verb = 'switch ' + (on ? 'on' : 'off') + ' the layer';
+        if (!id) return fail(verb, 'the action named no layer.');
+        if (a.kind === 'data') {
+          var dl = pg.dataLayers;
+          if (!dl || typeof dl.setLayer !== 'function') {
+            return fail(verb, 'the data layer catalog is not loaded on this page.');
+          }
+          if (!dl.setLayer(id, on)) {
+            return fail(verb, '"' + textOf(a.name, id) + '" is not available on this page.');
+          }
+          return { ok: true, text: text };
+        }
+        var box = typeof pg.layerBox === 'function' ? pg.layerBox(id) : null;
+        if (!box && typeof pg.toggleLayer !== 'function') {
+          return fail(verb, 'this page has no "' + id + '" layer.');
+        }
+        var was = box ? !!box.checked : null;
+        if (box) box.checked = on;
+        if (was !== on && typeof pg.toggleLayer === 'function') pg.toggleLayer(id, on);
+        return { ok: true, text: text };
+      }
+      if (type === 'set_basemap') {
+        if (typeof pg.setBasemap !== 'function') return fail('change the basemap', 'this page cannot change its basemap.');
+        pg.setBasemap(textOf(a.name, ''));
+        return { ok: true, text: text };
+      }
+      if (type === 'set_time') {
+        if (a.live === true) {
+          if (typeof pg.goLive !== 'function') return fail('set the time', 'this page has no live clock.');
+          pg.goLive();
+          return { ok: true, text: text };
+        }
+        var when = new Date(textOf(a.iso, ''));
+        if (isNaN(when.getTime())) return fail('set the time', 'the action had no readable time.');
+        if (typeof pg.setClockDate !== 'function') return fail('set the time', 'this page has no clock to set.');
+        var ts = isObject(pg.timeState) ? pg.timeState : null;
+        if (ts) ts.live = false;
+        pg.setClockDate(when);
+        if (ts) ts.windowStart = new Date(when.getTime() - 12 * 3600000);
+        if (typeof pg.updateTimeDisplay === 'function') pg.updateTimeDisplay();
+        return { ok: true, text: text };
+      }
+      if (type === 'show_route') {
+        var d = pg.directions;
+        var from = readPoint(a.from);
+        var to = readPoint(a.to);
+        if (!from || !to) return fail('draw the route', 'the route had no usable start or end.');
+        if (!d || typeof d.setFrom !== 'function' || typeof d.setTo !== 'function') {
+          return fail('draw the route', 'the directions panel is not on this page.');
+        }
+        if (typeof d.setEnabled === 'function') d.setEnabled(true);
+        if (typeof d.setMode === 'function' && typeof a.mode === 'string') d.setMode(a.mode);
+        if (!d.setFrom(from) || !d.setTo(to)) {
+          return fail('draw the route', 'the directions panel did not take the points.');
+        }
+        if (typeof d.go === 'function') d.go();
+        return { ok: true, text: text };
+      }
+    } catch (err) {
+      return fail('carry out "' + String(type) + '"', 'the page failed (' + ((err && err.message) || 'error') + ').');
+    }
+    return fail('carry out the action', 'this page has no "' + String(type) + '" action.');
+  }
+
   // The client actions a response carries, in order. Types this panel does not
   // know are dropped, so a newer server can add one without breaking an older page.
   function extractActions(resp) {
@@ -1010,6 +1155,76 @@
       }
     };
 
+
+    // A4: the page's own functions are globals of worldview.html (toggleLayer,
+    // setBasemap, goLive, setClockDate, timeState, updateTimeDisplay), as the
+    // other modules that switch layers already use them.
+    function pageHooks() {
+      var doc = global.document;
+      return {
+        dataLayers: global.SDADataLayers || null,
+        layerBox: function (id) {
+          return doc && typeof doc.getElementById === 'function' ? doc.getElementById('layer-' + id) : null;
+        },
+        toggleLayer: global.toggleLayer,
+        setBasemap: global.setBasemap,
+        goLive: global.goLive,
+        setClockDate: global.setClockDate,
+        timeState: global.timeState,
+        updateTimeDisplay: global.updateTimeDisplay,
+        directions: global.SDADirections || null
+      };
+    }
+
+    ['set_layer', 'set_basemap', 'set_time', 'show_route'].forEach(function (type) {
+      actionHandlers[type] = function (action) {
+        var plan = applyPageAction(action, pageHooks());
+        if (plan.ok) feed((state.backend === 'claude-code' ? 'Claude: ' : 'Agent: ') + plan.text);
+        return plan;
+      };
+    });
+
+    // look: once the view has settled, a picture goes back to Claude as the next
+    // turn. One automatic picture per question, so a model that keeps asking
+    // cannot loop; the Look button and the action chip still send another.
+    function sendLookPicture() {
+      if (state.busy) {
+        showStatus('Claude asked to see the view; press Look to send it.');
+        return;
+      }
+      var picture = snapshotNow(SNAPSHOT_MAX_WIDTH);
+      if (!picture) {
+        addEntry({ kind: 'note', text: 'The globe view could not be captured, so Claude did not get its picture.' });
+        return;
+      }
+      state.autoLook = true;
+      submit(LOOK_REPLY, false, picture);
+    }
+
+    actionHandlers.look = function () {
+      var verb = 'look at the view';
+      if (state.backend !== 'claude-code') return { ok: false, verb: verb, reason: 'only Claude on your plan can see the globe.' };
+      if (state.lookSent) {
+        return { ok: false, verb: verb, reason: 'Claude already had one picture for this question; press Look to send another.' };
+      }
+      state.lookSent = true;
+      var started = Date.now();
+      (function wait() {
+        var loaded = guard(function () { return ctx.viewer.scene.globe.tilesLoaded; });
+        var waited = Date.now() - started;
+        // ctx.lookWaitMs shortens both waits in tests, keeping their ratio.
+        var least = isNum(ctx.lookWaitMs) ? ctx.lookWaitMs : LOOK_MIN_WAIT_MS;
+        var most = least * (LOOK_MAX_WAIT_MS / LOOK_MIN_WAIT_MS);
+        if (waited >= most || (waited >= least && loaded !== false)) {
+          sendLookPicture();
+        } else {
+          if (!state.busy) showStatus('Taking a picture for Claude once the view settles...');
+          global.setTimeout(wait, Math.min(400, least));
+        }
+      })();
+      return { ok: true, text: describeLook() };
+    };
+
     // Carry out one client action. Returns the plan so the caller can report a
     // view that could not be moved.
     function applyAction(action) {
@@ -1021,8 +1236,9 @@
     }
 
     function replay(action) {
+      if (isObject(action) && action.type === 'look') state.lookSent = false;
       var plan = applyAction(action);
-      if (!plan.ok) addEntry({ kind: 'note', text: 'Could not move the view: ' + plan.reason });
+      if (!plan.ok) addEntry({ kind: 'note', text: 'Could not ' + (plan.verb || 'move the view') + ': ' + plan.reason });
     }
 
     // ---- Transcript --------------------------------------------------------
@@ -1080,7 +1296,7 @@
         var notes = [];
         extractActions(resp).forEach(function (action) {
           var plan = applyAction(action);
-          if (!plan.ok) notes.push({ kind: 'note', text: 'Could not move the view: ' + plan.reason });
+          if (!plan.ok) notes.push({ kind: 'note', text: 'Could not ' + (plan.verb || 'move the view') + ': ' + plan.reason });
         });
         var entries = responseToEntries(resp, elapsed);
         var last = entries[entries.length - 1];
@@ -1149,6 +1365,7 @@
       if (state.busy) return;
       var message = String(text == null ? input.value : text).trim();
       if (!message) return;
+      if (state.autoLook) state.autoLook = false; else if (!isRetry) state.lookSent = false;
 
       state.busy = true;
       setBusy(true);
@@ -1381,4 +1598,6 @@
     describeAssistantError: describeAssistantError,
     snapshotCanvas: snapshotCanvas
   };
+  global.SDAAgentPanel.applyPageAction = applyPageAction;
+  global.SDAAgentPanel.LOOK_REPLY = LOOK_REPLY;
 })(typeof window !== 'undefined' ? window : this);

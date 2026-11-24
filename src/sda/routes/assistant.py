@@ -20,6 +20,10 @@ Trust boundaries, all enforced here or in :mod:`sda.owner_gate`:
   :func:`sda.claudecode.build_argv`. Through ``/mcp`` it reaches only the tools
   ``GET /agent/tools`` already publishes, and the one client tool (fly_to) is re-validated
   here before it reaches the browser as an action.
+* ``/mcp`` also lists the assistant-only tools of :mod:`sda.assistant_tools` (Task A4):
+  set_layer, set_basemap, set_time and look become actions only after the same
+  re-validation; search_place, nearby, directions, wiki_nearby and find_layers read the
+  free sources the globe already uses. None of them exists outside this owner-only route.
 
 ``sda.agent`` is imported, never edited (ruling R11).
 """
@@ -43,7 +47,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from sda import mcp_server
+from sda import assistant_tools, mcp_server
 from sda.agent import SYSTEM_PROMPT, ToolContext, execute_tool
 from sda.claudecode import (
     NOT_SIGNED_IN_MESSAGE,
@@ -89,6 +93,7 @@ ASSISTANT_SYSTEM_PROMPT = (
     "Rule 1 covers orbital numbers; general facts about places on Earth may come from "
     "your own knowledge, said plainly as such."
 )
+ASSISTANT_SYSTEM_PROMPT += "\n\n" + assistant_tools.SYSTEM_NOTE
 
 _MCP_PREFIX = "mcp__vantage__"
 _IMAGE_RE = re.compile(r"^data:image/(jpeg|png);base64,([A-Za-z0-9+/]*={0,2})$")
@@ -279,6 +284,10 @@ def _actions_and_trace(
                 action = invocation.result.get("client_action")
                 if isinstance(action, dict):
                     actions.append(action)
+        elif _short_name(name) in assistant_tools.TOOL_NAMES:
+            extra, ok = assistant_tools.action_for(_short_name(name), dict(arguments), ok)
+            if extra is not None:
+                actions.append(extra)
         trace.append(TraceEntry(tool=_short_name(name), input=dict(arguments), ok=ok))
     return actions, trace
 
@@ -287,7 +296,7 @@ def _actions_and_trace(
 
 def _mcp_answer(message: Any) -> dict[str, Any] | None:
     mcp_server.set_context(_tool_context())
-    return mcp_server.handle_message(message)
+    return assistant_tools.handle(message, mcp_server.handle_message)
 
 
 @router.post(
