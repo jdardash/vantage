@@ -254,6 +254,116 @@ SDAMapsOverlays.setEnabled(false);
 return { on: on, off: SDAMapsOverlays.state() };
 """)
 
+# ---------------------------------------------------------------- Movement (task P9)
+
+COUNTS = r"""
+var COUNTS = { box: { south: 34.03, west: -118.3, north: 34.07, east: -118.22 }, count: 3,
+  meaning: 'Annual average daily traffic: vehicles past this point on an average day',
+  notes: [], counts: [
+    { id: 'us-ca/1001', lat: 34.05282, lon: -118.25882, aadt: 293000, year: 2024,
+      year_basis: 'dataset', road: '110', place: 'LOS ANGELES, 5TH/6TH STREETS',
+      agency: 'Caltrans', region: 'California',
+      extra: [['AHEAD AADT', '293000'], ['BACK AADT', '279000']] },
+    { id: 'us-ca/1002', lat: 34.06, lon: -118.24, aadt: 4200, year: 2024, year_basis: 'dataset',
+      road: '101', place: 'ALAMEDA ST', agency: 'Caltrans', region: 'California', extra: [] },
+    { id: 'us-tx/9', lat: 34.05, lon: -118.25, aadt: 61000, year: 2025, year_basis: 'count',
+      road: 'IH0035', place: 'Travis', agency: 'TxDOT', region: 'Texas', extra: [] }
+  ],
+  sources: [{ key: 'us-ca', region: 'California', agency: 'Caltrans', count: 2,
+    credit: 'Traffic counts: Caltrans Traffic Census Program',
+    licence: 'Public data from the State of California (Caltrans)',
+    page: 'https://www.arcgis.com/home/item.html?id=d8833219913c44358f2a9a71bda57f76' },
+    { key: 'us-tx', region: 'Texas', agency: 'TxDOT', count: 1,
+      credit: 'Traffic counts: TxDOT', licence: 'Public data from TxDOT', page: 'x' }] };
+v.camera.computeViewRectangle = function () {
+  var r = Math.PI / 180;
+  return { south: 34.03 * r, west: -118.30 * r, north: 34.07 * r, east: -118.22 * r };
+};
+"""
+
+scenario("gps_traces_on_off", r"""
+SDAMapsOverlays.init(ctx);
+var off = status(3);
+box(3).checked = true; box(3).fire('change');
+var p = v.imageryLayers.list[0].imageryProvider;
+var on = { urls: urls(), credit: p.credit.text, max: p.maximumLevel, status: status(3),
+  alpha: v.imageryLayers.list[0].alpha, state: SDAMapsOverlays.state() };
+v.scene.globe.show = false;
+SDAMapsOverlays._tick();
+var hidden = status(3);
+v.scene.globe.show = true;
+var card = SDAMapsOverlays.describeAt(-0.1, 51.5);
+SDAMapsOverlays.setLayer('gps', false);
+return { off: off, on: on, hidden: hidden, card: card, after: v.imageryLayers.list.length,
+  status: status(3), credit: byClass(ctx.mount, 'sdamo-movement-credit')[0].textContent,
+  helpers: [SDAMapsOverlays.GPS_URL, SDAMapsOverlays.GPS_CREDIT] };
+""")
+
+scenario("counts_draw_with_year", COUNTS + r"""
+route('/api/traffic-counts', COUNTS);
+SDAMapsOverlays.init(ctx);
+var off = status(4);
+box(4).checked = true; box(4).fire('change');
+await settle();
+var ds = v.dataSources.list.filter(function (d) { return d.name === 'Traffic counts'; })[0];
+var ents = ds.entities.values;
+var e = ents[0];
+return { n: ents.length, off: off, names: ents.map(function (x) { return x.name; }),
+  type: e.properties.type, rows: e.properties.detail_rows, label: e.label.text,
+  colour: e.point.color.css, colours: ents.map(function (x) { return x.point.color.css; }),
+  tx: ents[2].properties.detail_rows, status: status(4), req: REQUESTS.slice(),
+  state: SDAMapsOverlays.state(),
+  fmt: [5610, 293000, 999, 0].map(SDAMapsOverlays.formatCount),
+  short: [5610, 293000, 999, 12345].map(SDAMapsOverlays.shortCount) };
+""")
+
+scenario("counts_rules_and_failures", COUNTS + r"""
+route('/api/traffic-counts', COUNTS);
+SDAMapsOverlays.init(ctx);
+SDAMapsOverlays.setLayer('counts', true);
+await settle();
+var first = REQUESTS.length;
+v.camera.moveEnd.raiseEvent();         // same box: no new request
+await settle();
+var same = REQUESTS.length;
+v.camera.computeViewRectangle = function () {
+  var r = Math.PI / 180;
+  return { south: 30 * r, west: -120 * r, north: 36 * r, east: -114 * r };
+};
+v.camera.moveEnd.raiseEvent();
+await settle();
+var wide = { status: status(4), req: REQUESTS.length,
+  n: v.dataSources.list.filter(function (d) {
+    return d.name === 'Traffic counts'; })[0].entities.values.length };
+v.camera.computeViewRectangle = function () {
+  var r = Math.PI / 180;
+  return { south: 11.9 * r, west: 8.4 * r, north: 12.1 * r, east: 8.6 * r };
+};
+route('/api/traffic-counts', { counts: [],
+  notes: ['Free official counts are published for: California, Texas.'],
+  sources: [], count: 0, error: 'No free official traffic counts here' });
+v.camera.moveEnd.raiseEvent();
+await settle();
+var none = status(4);
+route('/api/traffic-counts', { detail: 'Zoom in to see traffic counts' }, 400);
+await SDAMapsOverlays.loadCounts(true);
+var bad = status(4);
+ROUTES.unshift({ prefix: '/api/traffic-counts', body: {}, status: 0 });
+await SDAMapsOverlays.loadCounts(true);
+var offline = status(4);
+SDAMapsOverlays.setLayer('counts', false);
+return { first: first, same: same, wide: wide, none: none, bad: bad, offline: offline,
+  after: status(4), state: SDAMapsOverlays.state() };
+""")
+
+scenario("counts_static_build", r"""
+ctx.isStatic = true;
+SDAMapsOverlays.init(ctx);
+SDAMapsOverlays.setLayer('counts', true);
+await settle();
+return { status: status(4), req: REQUESTS.length };
+""")
+
 
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
@@ -282,7 +392,8 @@ def test_panel(ran):
     r = value(ran, "panel")
     assert r["ok"] and r["title"] == "Traffic, transit and air"
     assert r["labels"] == ["Live traffic (TomTom)", "Transit lines (OpenRailwayMap)",
-                           "Air quality (US AQI)"]
+                           "Air quality (US AQI)", "Public GPS traces (OpenStreetMap)",
+                           "Traffic counts with year (state DOTs)"]
     assert r["status"][0].startswith("Off.") and "free key" in r["status"][0]
     assert r["status"][1].startswith("Off.") and r["status"][2].startswith("Off.")
     assert [c[0] for c in r["chips"]] == [
@@ -393,12 +504,83 @@ def test_static_build(ran):
 @needs_node
 def test_set_enabled(ran):
     r = value(ran, "set_enabled")
-    assert r["on"]["on"] == {"traffic": False, "transit": True, "air": True}
+    assert r["on"]["on"] == {"traffic": False, "transit": True, "air": True, "gps": False,
+                             "counts": False}
     assert r["on"]["airPoints"] == 3
-    assert r["off"]["on"] == {"traffic": False, "transit": False, "air": False}
+    assert r["off"]["on"] == {"traffic": False, "transit": False, "air": False, "gps": False,
+                              "counts": False}
 
 
 def test_module_text_rules():
     text = MODULE.read_text(encoding="utf-8")
     assert text.isascii() and "innerHTML" not in text
     assert "TOMTOM_API_KEY" in text and "api.tomtom.com" not in text  # the key stays server-side
+
+
+@needs_node
+def test_gps_traces_layer_with_credit(ran):
+    r = value(ran, "gps_traces_on_off")
+    assert r["off"].startswith("Off.") and "GPS traces" in r["off"]
+    assert r["on"]["urls"] == ["https://gps-tile.openstreetmap.org/lines/{z}/{x}/{y}.png"]
+    assert r["on"]["credit"].startswith("GPS traces: OpenStreetMap contributors")
+    assert r["on"]["max"] == 20 and r["on"]["state"]["gps"] is True
+    assert "direction of travel" in r["on"]["status"]
+    assert "Hidden in photorealistic 3D" in r["hidden"]
+    assert r["card"]["type"] == "map overlay" and r["card"]["name"] == "GPS traces overlay"
+    rows = dict(map(tuple, r["card"]["rows"]))
+    assert "gps-tile.openstreetmap.org" in rows["GPS TRACES SOURCE"]
+    assert r["after"] == 0 and r["status"].startswith("Off.")
+    assert "OpenStreetMap contributors" in r["credit"] and "Caltrans" in r["credit"]
+    assert r["helpers"][0] == r["on"]["urls"][0] and r["helpers"][1] == r["on"]["credit"]
+
+
+@needs_node
+def test_counts_draw_with_year(ran):
+    r = value(ran, "counts_draw_with_year")
+    assert r["off"].startswith("Off.") and "year" in r["off"]
+    assert r["n"] == 3 and r["type"] == "traffic count"
+    assert r["names"][0] == "Traffic count: 293,000 vehicles a day (2024), 110"
+    rows = dict(map(tuple, r["rows"]))
+    assert rows["VEHICLES A DAY"].startswith("293,000")
+    assert rows["YEAR"] == "2024 (the year of the whole published dataset)"
+    assert rows["SOURCE"] == "Traffic counts: Caltrans Traffic Census Program"
+    assert rows["LICENCE"].startswith("Public data") and rows["DATASET"].startswith("https://")
+    assert rows["AHEAD AADT"] == "293000" and "not live" in rows["MEANING"]
+    assert dict(map(tuple, r["tx"]))["YEAR"] == "2025 (the year of this count)"
+    assert r["label"] == "293k (2024)"
+    assert r["colours"] == ["#d73027", "#4daf4a", "#fc8d59"]
+    assert r["status"].startswith("3 counts in view, years 2024 to 2025")
+    assert "Caltrans Traffic Census Program" in r["status"] and "not live" in r["status"]
+    assert r["req"][-1].startswith("/api/traffic-counts?south=34.030&west=-118.300")
+    assert r["state"]["counts"] == 3 and r["state"]["countsOn"] is True
+    assert r["fmt"] == ["5,610", "293,000", "999", "0"]
+    assert r["short"] == ["5.6k", "293k", "999", "12k"]
+
+
+@needs_node
+def test_counts_reload_rules_and_failures(ran):
+    r = value(ran, "counts_rules_and_failures")
+    assert r["same"] == r["first"]
+    assert r["wide"]["req"] == r["first"] and r["wide"]["n"] == 0
+    assert r["wide"]["status"] == (
+        "Zoom in to see traffic counts (the view is wider than 1 degree).")
+    assert r["none"].startswith("No free official traffic counts here.")
+    assert "California" in r["none"]
+    assert r["bad"] == "Traffic counts did not load (Zoom in to see traffic counts)."
+    assert r["offline"].startswith("Traffic counts did not load (")
+    assert r["after"].startswith("Off.") and r["state"]["counts"] == 0
+
+
+@needs_node
+def test_counts_static_build(ran):
+    r = value(ran, "counts_static_build")
+    assert r["status"] == "Traffic counts need the app's server; the static demo has none."
+    assert r["req"] == 0
+
+
+def test_movement_text_rules():
+    text = MODULE.read_text(encoding="utf-8")
+    assert "gps-tile.openstreetmap.org/lines/{z}/{x}/{y}.png" in text
+    assert "GPS traces: OpenStreetMap contributors" in text
+    assert "/api/traffic-counts" in text and "Live congestion" in text
+    assert "level of service" in text  # said to be out, never drawn

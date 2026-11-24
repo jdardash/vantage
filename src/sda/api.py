@@ -71,6 +71,7 @@ from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
+from sda.routes.trafficcounts import router as trafficcounts_router
 from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
@@ -1083,6 +1084,7 @@ app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
 app.include_router(relmotion_router)
+app.include_router(trafficcounts_router)
 
 
 def run() -> None:
