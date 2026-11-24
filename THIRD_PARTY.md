@@ -348,3 +348,14 @@ project's own, shared with `static/js/omnisearch.js`.
 | Lat/lon to UTM in `landclassify.py` | Krueger series to third order in n as given by C. F. F. Karney, "Transverse Mercator with an accuracy of a few nanometers", J. Geodesy 85 (2011) | Published formulas |
 | Random forest | scikit-learn `RandomForestClassifier` when the optional extra `[classify]` is installed; otherwise the NumPy forest in `landclassify.py` (bootstrap, Gini, sqrt(features) per split), ours | scikit-learn BSD-3-Clause (optional dependency, not vendored) |
 | Donor search | No project in `reference/` classifies imagery; Google Earth Engine's Classify and the AlphaEarth embeddings need an Earth Engine registration, so they are named in the panel as off | Ours |
+## Roof shading from free lidar (task P5b)
+
+| What | Source | License |
+| --- | --- | --- |
+| Roof surface in `src/sda/lidar_roof.py` (`GET /api/lidar/roof`): every non-noise lidar return, so roofs, trees and walls are kept | "USGS 3DEP Lidar Digital Surface Model" (`3dep-lidar-dsm`, 2 m cells made with PDAL from the 3DEP COPC point clouds) on Microsoft Planetary Computer, keyless STAC search and data API crop (`/api/data/v1/item/bbox/...npy`), read at 1 m with bilinear resampling | USGS 3DEP data is public domain; credited on the card as "Lidar: USGS 3D Elevation Program (public domain), surface model via Microsoft Planetary Computer" |
+| Ground under the roof (roof cells versus ground cells, building height) | USGS 3DEP bare-earth DEM ImageServer `elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage`, keyless, raw float32 (`format=bsq`). It has buildings and trees removed, so it never gives a pitch; the service offers no surface model | Public domain (USGS), credited on the card |
+| `tests/data/lidar_roof/` | A live capture on 2026-11-23 of the two crops above and the trimmed STAC answer, for a house in Old Town Fort Collins, Colorado (OpenStreetMap way 340511878, outline ODbL) with 20 m around it | As above |
+| Horizon shading method (direct light lost when the sun is below the horizon in its direction, diffuse kept) | pvlib-python `docs/examples/shading/plot_simple_irradiance_adjustment_for_horizon_shading.py` at 91a21d9 | BSD-3-Clause; method only, rewritten with our own horizon tracer, plane fit and roof-face grouping |
+| Sun position | The project's own `sda.passes.solar_position_eci_km` and `gmst_rad`, checked against NREL SPA's published worked example (Reda and Andreas 2004) to 0.01 degree | Ours |
+| Clear-sky direct light | Meinel and Meinel (1976) direct-beam model with the Kasten and Young (1989) air mass, textbook formulas | Published formulas |
+| Donor search | GitHub "rooftop solar lidar" and "horizon DEM solar shading" (top hits: one-star or zero-star student projects, 2017 to 2026); pvlib has no surface-model horizon tracer. Nothing copied | n/a |

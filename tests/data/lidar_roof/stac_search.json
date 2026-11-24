@@ -1,0 +1,19 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "USGS_LPC_CO_SoPlatteRiver_Lot2a_2013_LAS_2015-dsm-2m-5-7",
+   "bbox": [
+    -105.0955807,
+    40.559333,
+    -104.9986866,
+    40.6331907
+   ],
+   "properties": {
+    "datetime": null,
+    "start_datetime": "2013-10-25T00:00:00.000000Z",
+    "end_datetime": "2014-05-31T00:00:00.000000Z"
+   }
+  }
+ ]
+}
