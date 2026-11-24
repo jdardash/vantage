@@ -251,3 +251,149 @@ def test_route_is_registered_on_the_app():
     r = TestClient(app).get("/api/places", params={"category": "food", "south": 0, "west": 0,
                                                    "north": 1, "east": 1})
     assert r.status_code == 400 and r.json()["detail"] == "Zoom in to explore"
+
+
+# ---------------------------------------------------------------- street infrastructure (G10)
+
+HAMBURG_BOX = {"south": 53.549, "west": 9.99, "north": 53.553, "east": 9.996}
+
+
+def test_infrastructure_categories():
+    assert {"hydrants", "drains", "signals", "lamps", "toilets",
+            "defibrillators"} <= CATEGORIES.keys()
+    assert '"emergency"="fire_hydrant"' in overpass_query("hydrants", 12.0, 8.5, 12.01, 8.51)
+
+
+def test_street_kinds_are_one_vocabulary():
+    assert set(places.STREET_CATEGORIES) <= CATEGORIES.keys()
+    assert set(places.STREET_KIND_CATEGORY) == set(places.STREET_KINDS)
+    assert set(places.STREET_KIND_CATEGORY.values()) == set(places.STREET_CATEGORIES)
+    for category in places.STREET_CATEGORIES:
+        for pair in CATEGORIES[category]:
+            assert places.OSM_STREET_KINDS[pair] in places.STREET_KINDS
+    for _, kind in places.MAPILLARY_KINDS:
+        assert kind in places.STREET_KINDS
+    assert set(places.SOURCES) == {"osm", "mapillary"}
+    assert places.SOURCES["osm"] == "OSM tag"
+    assert places.SOURCES["mapillary"] == "Mapillary detection"
+
+
+def test_mapillary_values_map_onto_the_same_kinds():
+    cases = {
+        "object--fire-hydrant": "fire_hydrant",
+        "object--street-light": "street_lamp",
+        "object--traffic-light--pedestrians": "traffic_signals",
+        "regulatory--stop--g1": "stop_sign",
+        "regulatory--yield--g1": "give_way_sign",
+        "regulatory--maximum-speed-limit-50--g1": "speed_sign",
+        "object--catch-basin": "storm_drain",
+        "object--manhole": "manhole",
+        "regulatory--stop-here-on-red-or-flashing-light--g1": "",
+        "object--bench": "",
+        "": "",
+    }
+    for value, kind in cases.items():
+        assert places.mapillary_kind(value) == kind, value
+
+
+def test_signs_query_uses_a_case_blind_pattern_for_speed_signs():
+    q = overpass_query("signs", 53.549, 9.99, 53.553, 9.996)
+    assert '"highway"="stop"' in q and '"highway"="give_way"' in q
+    assert '["traffic_sign"~"maxspeed|DE:274|' in q and '",i]' in q
+    assert "\\" not in q
+    assert q.count("node[") == 3 and "nwr[" not in q  # signs are points: nodes only
+    assert "nwr[" in overpass_query("toilets", 53.549, 9.99, 53.553, 9.996)
+    assert q.endswith(f"out center {places.STREET_MAX_PLACES};")
+    assert overpass_query("food", 12.0, 8.5, 12.01, 8.51).endswith("out center 500;")
+
+
+def test_parse_street_fixture():
+    data = load("overpass_street_hamburg.json")
+    hydrants = parse_places(data, "hydrants")
+    assert [p.kind for p in hydrants] == ["fire_hydrant"] * 3
+    first = hydrants[0]
+    assert first.id == "node/2331058341" and first.name == "Fire hydrant 4572"
+    assert first.source == "osm" and first.category == "hydrants"
+    assert first.tags == {"emergency": "fire_hydrant", "fire_hydrant:diameter": "150",
+                          "fire_hydrant:position": "sidewalk",
+                          "fire_hydrant:type": "underground", "ref": "4572"}
+    assert hydrants[1].name == "Fire hydrant"  # no ref
+    lamps = parse_places(data, "lamps")
+    assert len(lamps) == 3 and all(p.name == "Street light" and p.kind == "street_lamp"
+                                   for p in lamps)
+    signals = parse_places(data, "signals")
+    assert len(signals) == 3 and signals[0].tags["traffic_signals:direction"] == "forward"
+    assert all(9.99 < p.lon < 9.996 and 53.549 < p.lat < 53.553 for p in hydrants + lamps)
+
+
+def test_parse_signs_covers_and_chargers():
+    data = {"elements": [
+        {"type": "node", "id": 1, "lat": 53.55, "lon": 9.99, "tags": {"highway": "stop"}},
+        {"type": "node", "id": 2, "lat": 53.55, "lon": 9.99, "tags": {"highway": "give_way"}},
+        {"type": "node", "id": 3, "lat": 53.55, "lon": 9.99,
+         "tags": {"traffic_sign": "de:274[50]", "maxspeed": "50"}},
+        {"type": "node", "id": 4, "lat": 53.55, "lon": 9.99,
+         "tags": {"traffic_sign": "maxspeed", "maxspeed": "30 mph"}},
+        {"type": "node", "id": 5, "lat": 53.55, "lon": 9.99, "tags": {"traffic_sign": "DE:205"}},
+        {"type": "node", "id": 6, "lat": 53.55, "lon": 9.99,
+         "tags": {"man_made": "manhole", "manhole": "drain"}},
+        {"type": "node", "id": 7, "lat": 53.55, "lon": 9.99,
+         "tags": {"man_made": "manhole", "manhole": "telecom", "operator": "Telekom"}},
+        {"type": "way", "id": 8, "center": {"lat": 53.55, "lon": 9.99},
+         "tags": {"amenity": "charging_station", "operator": "Ionity", "socket:type2_combo": "4"}},
+    ]}
+    signs = parse_places(data, "signs")
+    assert [(p.id, p.kind) for p in signs] == [
+        ("node/1", "stop_sign"), ("node/2", "give_way_sign"), ("node/3", "speed_sign"),
+        ("node/4", "speed_sign")]
+    assert [p.name for p in signs] == ["Stop sign", "Give way sign", "Speed limit 50",
+                                       "Speed limit 30 mph"]
+    covers = parse_places(data, "covers")
+    assert [(p.id, p.kind, p.name) for p in covers] == [
+        ("node/6", "storm_drain", "Storm drain"), ("node/7", "manhole", "Maintenance cover")]
+    assert [p.id for p in parse_places(data, "drains")] == ["node/6"]
+    (charger,) = parse_places(data, "chargers")
+    assert charger.kind == "charging_station" and charger.name == "EV charger, Ionity"
+    assert charger.tags["socket:type2_combo"] == "4"
+    # Explore nearby keeps its own kinds and carries no tags.
+    (fuel,) = parse_places(data, "fuel")
+    assert fuel.kind == "charging_station" and fuel.tags == {} and fuel.name == "Charging station"
+
+
+def test_street_tags_are_bounded():
+    tags = {f"k{i:03d}": "v" * 500 for i in range(100)}
+    tags.update({"emergency": "fire_hydrant", "blank": " "})
+    (p,) = parse_places({"elements": [{"type": "node", "id": 1, "lat": 1.0, "lon": 1.0,
+                                       "tags": tags}]}, "hydrants")
+    assert len(p.tags) <= places.MAX_TAGS and "blank" not in p.tags
+    assert all(len(v) <= 200 for v in p.tags.values())
+
+
+def test_street_route_box_limit_and_answer(client, fake_overpass):
+    fake_overpass.answer = load("overpass_street_hamburg.json")
+    wide = {**HAMBURG_BOX, "category": "lamps", "east": 10.04}
+    r = client.get("/api/places", params=wide)
+    assert r.status_code == 400 and r.json()["detail"] == "Zoom in to see street infrastructure"
+    # The same span is fine for Explore nearby.
+    assert client.get("/api/places", params={**wide, "category": "food"}).status_code == 200
+    fake_overpass.queries.clear()
+    body = client.get("/api/places", params={**HAMBURG_BOX, "category": "hydrants",
+                                             "east": 10.02}).json()
+    assert body["street"] is True and body["limit"] == places.STREET_MAX_PLACES
+    assert body["name"] == "Fire hydrants" and body["count"] == 3
+    row = body["places"][0]
+    assert row["source"] == "osm" and row["kind"] == "fire_hydrant"
+    assert row["tags"]["fire_hydrant:type"] == "underground"
+    (query,) = fake_overpass.queries
+    assert '"emergency"="fire_hydrant"' in query
+
+
+def test_street_truncation_uses_the_street_limit(client, fake_overpass):
+    many = {"elements": [{"type": "node", "id": i, "lat": 53.55, "lon": 9.99,
+                          "tags": {"highway": "street_lamp"}} for i in range(600)]}
+    fake_overpass.answer = many
+    body = client.get("/api/places", params={**HAMBURG_BOX, "category": "lamps"}).json()
+    assert body["count"] == 600 and body["truncated"] is False
+    # The same 600 answers fill Explore nearby's limit of 500.
+    body = client.get("/api/places", params={**HAMBURG_BOX, "category": "transit"}).json()
+    assert body["truncated"] is True and body["limit"] == places.MAX_PLACES
