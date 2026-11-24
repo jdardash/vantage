@@ -568,3 +568,20 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Vantage's own sample (`/api/marine/density/sample`) | Ship reports this server has heard on its AIS feed over the last 12 hours, from `vesselinfo`; labelled on screen as Vantage's own sample, not global density | Ours |
 | Donor search | `reference/` has no tide, wave or chart code beyond the OpenSeaMap tile address above. The view grid reuses `forecastgrid.grid_for_view` and the ship card section plugs in through `SDAVesselCard.addSection` | Ours |
 | Dropped | MarineTraffic and VesselFinder density (paid, no reuse licence), Global Fishing Watch (needs a token and is fishing only), UKHO Admiralty tides (needs a key) | |
+
+## Export tracks and layers (beat-paid-products task B13)
+
+| What | Source | Terms, and what the export does |
+| --- | --- | --- |
+| File writers in `src/sda/exporter.py` (CSV, KML 2.2 with `gx:Track`, GeoJSON RFC 7946 with `coordTimes`, GPX 1.1) | Ours. The GPX shape follows our own `trackToGPX` in `static/js/maptools.js` (B11); the KML `gx:Track` and GeoJSON `coordTimes` read back through our own importer (`static/js/importer.js`, `maptools.js`). `reference/` was searched for a KML track writer to take; none was found | Ours |
+| Aircraft positions and archived aircraft tracks | adsb.lol `/v2`, held in `aviation.py` and the B2 track archive | ODbL 1.0; exported with source and licence on every feature |
+| OpenSky Network positions | `/api/flights` and the OpenSky fixes in the track archive | Left out of every export: the terms of use (opensky-network.org/about/terms-of-use, read 2026-11-23 for the data licence study) say the user "will not distribute, disclose, transfer" the data. The archive now keeps each fix's feed in `pos.src` so these fixes can be told apart; rows written before that column existed have no feed and are left out too |
+| Ship positions and tracks | AISStream, the B2 archive and `vesselinfo` | No published terms (aisstream.io/terms is 404, checked 2026-11-23); exported with that sentence as the licence field |
+| Earthquakes | USGS Earthquake Hazards Program | Public domain |
+| Active fires | NASA FIRMS (needs the free `FIRMS_MAP_KEY`) | NASA open data, credit NASA FIRMS |
+| Verified conflict events | GeoConfirmed | No written licence; the API documentation calls it free to use. Every exported event keeps its link and its evidence links |
+| Control of settlements | Wikipedia detailed-map modules | CC BY-SA 4.0; the licence field states the share-alike condition and the revision is linked |
+| Conflict history | UCDP GED | CC BY 4.0, with the citation |
+| DeepStateMap front line and areas | DeepStateMap | Left out: its licence (deepstatemap.live/license-en.html, updated 2025-09-03) prohibits "proxying, or other methods of transferring the API to third parties" |
+| ACLED events | ACLED | Left out: the EULA (acleddata.com/eula) forbids providing "direct access to any of the Licensed Content" |
+| Satellite paths | The loaded element set (CelesTrak or Space-Track) propagated with SGP4 (WGS72) here | Computed by Vantage; the element set's epoch and source are in the file |

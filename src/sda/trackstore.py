@@ -33,6 +33,10 @@ from the PIA and LADD list imported by ``python -m sda.trackstore
 import-private``, every row already held for it is deleted. No callsign,
 registration or name is ever stored: rows are an address, a time and a fix.
 
+Each fix keeps the feed it came from (``src``: ``opensky``, ``adsb.lol`` or
+``aisstream``; empty for rows written before the column existed), so an export
+can leave out a source whose terms forbid passing its data on (``sda.exporter``).
+
 Units: ``t`` unix seconds (UTC), ``lat``/``lon`` geodetic degrees (stored as
 1e-5 degree integers), ``alt_m`` metres, ``spd`` knots over ground, ``hdg``
 degrees true. ``ground`` is 1 for an aircraft on the ground and for a ship at
@@ -90,6 +94,10 @@ CAP_TARGET = 0.9
 #: A downsample memory entry older than this is forgotten (the database is
 #: asked again if the object comes back).
 LAST_FORGET_S = 3600.0
+#: Feed names kept per fix in ``pos.src``.
+SRC_OPENSKY = "opensky"
+SRC_ADSBLOL = "adsb.lol"
+SRC_AIS = "aisstream"
 #: One GPS snapshot row per hour, refreshed at most this often inside the hour.
 GPS_REFRESH_S = 900.0
 
@@ -211,7 +219,7 @@ def from_opensky(states: Iterable[Any], fallback_t: float | None = None) -> list
         out.append({
             "hex": s[0], "t": t, "lat": lat, "lon": lon, "alt_m": alt,
             "spd": vel * M_S_TO_KT if vel is not None else None,
-            "hdg": _num(s[10]), "ground": on_ground,
+            "hdg": _num(s[10]), "ground": on_ground, "src": SRC_OPENSKY,
         })
     return out
 
@@ -298,6 +306,10 @@ class TrackStore:
         self._db.execute("PRAGMA synchronous=NORMAL")
         for stmt in SCHEMA:
             self._db.execute(stmt)
+        # Added after the first release: an older file gains the column, its rows
+        # keep NULL (feed not recorded).
+        if "src" not in {r[1] for r in self._db.execute("PRAGMA table_info(pos)")}:
+            self._db.execute("ALTER TABLE pos ADD COLUMN src TEXT")
         self._buffer: list[tuple[Any, ...]] = []
         self._buffer_since: float | None = None
         self._private: set[str] = {r[0] for r in self._db.execute("SELECT hex FROM private")}
@@ -335,7 +347,8 @@ class TrackStore:
 
     # -- writing ------------------------------------------------------------
 
-    def _accept(self, kind: str, row: tuple[Any, ...], step: int) -> bool:
+    def _accept(self, kind: str, row: tuple[Any, ...], step: int,
+                src: str | None = None) -> bool:
         """Downsample, then buffer. Caller holds ``_buf``."""
         obj, t = row[0], row[1]
         last = self._last.get((kind, obj))
@@ -343,13 +356,17 @@ class TrackStore:
             return False
         self._last[(kind, obj)] = t
         self._buffer.append((kind, obj, t, int(round(row[2] * 1e5)), int(round(row[3] * 1e5)),
-                             row[4], row[5], row[6], row[7]))
+                             row[4], row[5], row[6], row[7], src))
         if self._buffer_since is None:
             self._buffer_since = time.monotonic()
         return True
 
-    def record_aircraft(self, states: Iterable[Mapping[str, Any]]) -> int:
+    def record_aircraft(self, states: Iterable[Mapping[str, Any]],
+                        src: str = SRC_ADSBLOL) -> int:
         """Buffer aircraft fixes; returns how many were kept after downsampling.
+
+        ``src`` names the feed for records that carry no ``src`` of their own;
+        ``from_opensky`` tags its records, and the adsb.lol feeds are the other caller.
 
         Skips PIA and LADD aircraft (``aviation.is_private`` on the record, a
         ``private`` flag, an address adsb.lol has flagged, or one on the imported
@@ -372,14 +389,14 @@ class TrackStore:
                         or (flagged is not None and flagged.get("private"))):
                     self.skipped_private += 1
                     continue
-                if self._accept("ac", row, AC_STEP_S):
+                if self._accept("ac", row, AC_STEP_S, str(rec.get("src") or src)):
                     kept += 1
             backlog = len(self._buffer) >= MAX_BUFFER
         if backlog:
             self.flush()
         return kept
 
-    def record_ships(self, reports: Iterable[Mapping[str, Any]]) -> int:
+    def record_ships(self, reports: Iterable[Mapping[str, Any]], src: str = SRC_AIS) -> int:
         """Buffer AIS positions; returns how many were kept after downsampling."""
         kept = 0
         with self._buf:
@@ -389,14 +406,15 @@ class TrackStore:
                 row = _ship_row(rec)
                 if row is None:
                     continue
-                if self._accept("ship", row, ship_step(row[5])):
+                if self._accept("ship", row, ship_step(row[5]), src):
                     kept += 1
             backlog = len(self._buffer) >= MAX_BUFFER
         if backlog:
             self.flush()
         return kept
 
-    def import_rows(self, kind: str, records: Iterable[Mapping[str, Any]]) -> int:
+    def import_rows(self, kind: str, records: Iterable[Mapping[str, Any]],
+                    src: str | None = None) -> int:
         """Buffer past fixes (a day fetched from the dumps), downsampled among themselves.
 
         Unlike the live record calls this does not compare with the newest stored
@@ -421,7 +439,8 @@ class TrackStore:
                     continue
                 prev[obj] = t
                 self._buffer.append((kind, obj, t, int(round(row[2] * 1e5)),
-                                     int(round(row[3] * 1e5)), row[4], row[5], row[6], row[7]))
+                                     int(round(row[3] * 1e5)), row[4], row[5], row[6], row[7],
+                                     src))
                 kept += 1
             if kept and self._buffer_since is None:
                 self._buffer_since = time.monotonic()
@@ -449,7 +468,8 @@ class TrackStore:
                         self._db.executemany("DELETE FROM pos WHERE kind='ac' AND id=?",
                                              [(h,) for h, _src in purge])
                     self._db.executemany(
-                        "INSERT OR IGNORE INTO pos VALUES (?,?,?,?,?,?,?,?,?)", rows)
+                        "INSERT OR IGNORE INTO pos (kind, id, t, lat_e5, lon_e5, alt_m, spd,"
+                        " hdg, ground, src) VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
                     self._db.execute("COMMIT")
                     self.written += len(rows)
                     written = len(rows)
@@ -529,8 +549,9 @@ class TrackStore:
     # -- reading ------------------------------------------------------------
 
     def track(self, kind: str, obj: str, start: float, end: float,
-              limit: int = TRACK_LIMIT) -> list[dict[str, Any]]:
-        """One object's rows in [start, end], oldest first."""
+              limit: int = TRACK_LIMIT, sources: bool = False) -> list[dict[str, Any]]:
+        """One object's rows in [start, end], oldest first; with ``sources`` each
+        row also carries ``src``, the feed it came from (None when not recorded)."""
         if kind not in KINDS:
             return []
         if kind == "ac" and self.is_private_hex(obj):
@@ -538,12 +559,16 @@ class TrackStore:
         with self._dbl:
             self.flush()
             rows = self._db.execute(
-                "SELECT t, lat_e5, lon_e5, alt_m, spd, hdg, ground FROM pos "
+                "SELECT t, lat_e5, lon_e5, alt_m, spd, hdg, ground, src FROM pos "
                 "WHERE kind=? AND id=? AND t>=? AND t<=? ORDER BY t LIMIT ?",
                 (kind, str(obj).strip().lower(), int(math.floor(start)), int(math.ceil(end)),
                  int(limit))).fetchall()
-        return [{"t": r[0], "lat": r[1] / 1e5, "lon": r[2] / 1e5, "alt_m": r[3], "spd": r[4],
-                 "hdg": r[5], "ground": bool(r[6])} for r in rows]
+        out = [{"t": r[0], "lat": r[1] / 1e5, "lon": r[2] / 1e5, "alt_m": r[3], "spd": r[4],
+                "hdg": r[5], "ground": bool(r[6])} for r in rows]
+        if sources:
+            for d, r in zip(out, rows, strict=True):
+                d["src"] = r[7]
+        return out
 
     def snapshot(self, kind: str, t: float, south: float = -90.0, west: float = -180.0,
                  north: float = 90.0, east: float = 180.0,
@@ -576,8 +601,8 @@ class TrackStore:
                 for r in rows if r[0] not in private]
 
     def rows_in_box(self, kind: str, start: float, end: float, south: float, west: float,
-                    north: float, east: float,
-                    limit: int = SNAPSHOT_LIMIT) -> list[dict[str, Any]]:
+                    north: float, east: float, limit: int = SNAPSHOT_LIMIT,
+                    sources: bool = False) -> list[dict[str, Any]]:
         """Every row of every object inside a box over [start, end], by object then time.
 
         For readers that need movement through a place (the airport board's
@@ -595,13 +620,20 @@ class TrackStore:
         with self._dbl:
             self.flush()
             rows = self._db.execute(
-                "SELECT id, t, lat_e5, lon_e5, alt_m, spd, hdg, ground FROM pos"
+                "SELECT id, t, lat_e5, lon_e5, alt_m, spd, hdg, ground, src FROM pos"
                 " WHERE kind=? AND t>=? AND t<=? AND lat_e5 BETWEEN ? AND ?"
                 f" AND ({lon_sql}) ORDER BY id, t LIMIT ?", params).fetchall()
         private = self._private if kind == "ac" else frozenset()
-        return [{"id": r[0], "t": r[1], "lat": r[2] / 1e5, "lon": r[3] / 1e5, "alt_m": r[4],
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            if r[0] in private:
+                continue
+            d = {"id": r[0], "t": r[1], "lat": r[2] / 1e5, "lon": r[3] / 1e5, "alt_m": r[4],
                  "spd": r[5], "hdg": r[6], "ground": bool(r[7])}
-                for r in rows if r[0] not in private]
+            if sources:
+                d["src"] = r[8]
+            out.append(d)
+        return out
 
     def span(self) -> dict[str, Any]:
         """First and last fix time per kind, and the file size."""
@@ -794,10 +826,14 @@ def note_private(hex_id: object, src: str = "adsb.lol") -> bool:
     return s.note_private(hex_id, src) if s is not None else False
 
 
-def track(kind: str, obj: str, start: float, end: float) -> list[dict[str, Any]]:
-    """Rows ``{t, lat, lon, alt_m, spd, hdg, ground}`` oldest first; [] when the archive is off."""
+def track(kind: str, obj: str, start: float, end: float,
+          sources: bool = False) -> list[dict[str, Any]]:
+    """Rows ``{t, lat, lon, alt_m, spd, hdg, ground}`` oldest first; [] when the archive is off.
+
+    With ``sources`` each row also carries ``src``, the feed it came from.
+    """
     s = store()
-    return s.track(kind, obj, start, end) if s is not None else []
+    return s.track(kind, obj, start, end, sources=sources) if s is not None else []
 
 
 def snapshot(kind: str, t: float, south: float = -90.0, west: float = -180.0,
@@ -807,14 +843,15 @@ def snapshot(kind: str, t: float, south: float = -90.0, west: float = -180.0,
 
 
 def rows_in_box(kind: str, start: float, end: float, south: float, west: float,
-                north: float, east: float, limit: int = SNAPSHOT_LIMIT) -> list[dict[str, Any]]:
+                north: float, east: float, limit: int = SNAPSHOT_LIMIT,
+                sources: bool = False) -> list[dict[str, Any]]:
     """Rows ``{id, t, lat, lon, alt_m, spd, hdg, ground}`` in a box and a time span.
 
     Ordered by object then time; [] when the archive is off. A box with west > east
     crosses the antimeridian. PIA and LADD aircraft never appear.
     """
     s = store()
-    return s.rows_in_box(kind, start, end, south, west, north, east, limit) \
+    return s.rows_in_box(kind, start, end, south, west, north, east, limit, sources) \
         if s is not None else []
 
 
