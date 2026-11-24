@@ -10,6 +10,14 @@ box whose east edge is west of its west edge crosses the antimeridian and is
 asked for in two halves. When Overpass
 fails the answer is still 200, with no places and ``error`` set to a sentence
 for the user, as the other globe proxies do.
+
+Street categories Mapillary detects (hydrants, lamps, signals, signs, drains,
+covers) also merge Mapillary's computer-vision map features when the free
+``MAPILLARY_TOKEN`` is set (``sda.mapillary_features``): a detection within
+10 m of an OSM point of the same kind folds into it as ``also_seen``, others
+come back with ``source`` "mapillary" and first and last seen times. Without
+the token, or when Mapillary fails, ``mapillary_note`` is a sentence and the
+OSM points stand alone.
 """
 
 from __future__ import annotations
@@ -18,7 +26,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from sda import places
+from sda import mapillary_features, places
 
 router = APIRouter(tags=["Places"])
 
@@ -40,6 +48,7 @@ async def get_places(
     """Restaurants, fuel, health, hotels and more around the view, and street
     infrastructure (hydrants, street lights, traffic lights, signs, drains,
     covers, EV chargers, toilets, defibrillators) with every OSM tag.
+    With ``MAPILLARY_TOKEN`` set, street layers add Mapillary detections.
 
     Each place carries its OSM id, name, kind, position, opening hours,
     phone, website, cuisine, wheelchair access, address and Wikidata id.
@@ -57,4 +66,5 @@ async def get_places(
     limit = places.max_span_deg(category) + _SLACK
     if north - south > limit or span_lon > limit:
         raise HTTPException(status_code=400, detail=places.zoom_message(category))
-    return await places.lookup(category, south, west, north, east, utc_offset_min)
+    answer = await places.lookup(category, south, west, north, east, utc_offset_min)
+    return await mapillary_features.add_detections(answer, category, south, west, north, east)

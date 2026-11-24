@@ -583,6 +583,114 @@ def test_street_failures_are_sentences(ran):
     assert r["unknown"] is True
 
 
+# ---------------------------------------------------------------- Mapillary detections (G10b)
+
+
+def mapillary_answer(category: str, token: bool) -> dict:
+    """GET /api/places for Hamburg with Mapillary merged as the server does it."""
+    from sda import mapillary_features as mf
+    answer = street_answer(category)
+    features = json.loads((ROOT / "tests" / "data" / "mapillary_map_features_hamburg.json")
+                          .read_text(encoding="utf-8"))
+    dets = mf.parse_map_features(features, category) if token else []
+    rows, merged = mf.merge(answer["places"], dets)
+    answer.update(places=rows, count=len(rows),
+                  mapillary={"used": token, "detections": len(dets), "merged": merged,
+                             "shown": len(dets) - merged, "truncated": False})
+    if not token:
+        answer["mapillary_note"] = mf.TOKEN_NOTE
+    return answer
+
+
+MAPILLARY_PRELUDE = "var MLY = " + json.dumps({
+    "hydrants": mapillary_answer("hydrants", True),
+    "lamps": mapillary_answer("lamps", False),
+    "signals": mapillary_answer("signals", False),
+}) + ";\n"
+
+
+scenario("mapillary", MAPILLARY_PRELUDE + r"""
+  SDAPlaces.init(ctx);
+  setCamera(v, 9.993, 53.551, 1500);
+  route('/api/places?category=hydrants', MLY.hydrants);
+  await SDAPlaces.toggle('hydrants', true);
+  await settle();
+  var withToken = SDAPlaces.state().streetStatus;
+  var pts = streetPoints('hydrants');
+  var byId = {};
+  pts.forEach(function (e) { byId[e.id] = e; });
+  var osm = byId['street-node/2331058341'];
+  var det = byId['street-mapillary/511870373499117'];
+  osm.sdaPick();
+  await settle();
+  var oc = card();
+  var osmCard = { kind: byClass(oc, 'pl-card-kind')[0].textContent, rows: cardRowsText(),
+    foot: byClass(oc, 'pl-card-foot')[0].textContent };
+  det.sdaPick();
+  await settle();
+  var dc = card();
+  var detCard = { name: byClass(dc, 'pl-card-name')[0].textContent,
+    kind: byClass(dc, 'pl-card-kind')[0].textContent, rows: cardRowsText(),
+    sub: byClass(dc, 'pl-card-sub').length,
+    links: byTag(dc, 'A').map(function (a) { return [a.textContent, a.getAttribute('href')]; }),
+    foot: byClass(dc, 'pl-card-foot')[0].textContent };
+  await SDAPlaces.toggle('hydrants', false);
+  // No token: two layers, one sentence.
+  route('/api/places?category=lamps', MLY.lamps);
+  route('/api/places?category=signals', MLY.signals);
+  await SDAPlaces.toggle('lamps', true);
+  await SDAPlaces.toggle('signals', true);
+  await settle();
+  return { withToken: withToken, ids: pts.map(function (e) { return e.id; }),
+    rings: [osm.point.outlineColor === Cesium.Color.BLACK,
+      det.point.outlineColor === Cesium.Color.WHITE, det.point.outlineWidth],
+    osmRows: osm.properties.detail_rows, detRows: det.properties.detail_rows,
+    detType: det.properties.type, osmCard: osmCard, detCard: detCard,
+    noToken: SDAPlaces.state().streetStatus,
+    seen: SDAPlaces.seenRows({ source: 'mapillary', first_seen: 'bad', last_seen: null }),
+    credit: SDAPlaces.CREDIT };
+""")
+
+
+def test_mapillary_detections_on_the_globe(ran):
+    r = value(ran, "mapillary")
+    # Five points: three OSM hydrants (one also seen by Mapillary) and two detections only.
+    assert r["ids"] == ["street-node/2331058341", "street-node/2331058345",
+                        "street-node/2331061791", "street-mapillary/511870373499117",
+                        "street-mapillary/853220146276630"]
+    assert r["withToken"] == ("5 fire hydrants (2 from Mapillary detections, 1 also seen by "
+                              "Mapillary). Click a point for its OSM tags.")
+    assert r["rings"] == [True, True, 2]
+    assert ["Also seen by Mapillary",
+            "first seen 2017-06-20, last seen 2023-08-14, 2 detections"] in r["osmRows"]
+    assert ["Source", "OSM tag (OpenStreetMap contributors, ODbL)"] in r["osmRows"]
+    assert r["osmCard"]["kind"] == "Fire hydrant. Source: OSM tag, also seen by Mapillary"
+    assert ["Also seen by Mapillary",
+            "first seen 2017-06-20, last seen 2023-08-14, 2 detections"] in r["osmCard"]["rows"]
+    assert "Mapillary contributors (CC BY-SA 4.0)" in r["osmCard"]["foot"]
+    assert r["detType"] == "Street: Fire hydrant"
+    assert r["detRows"] == [["First seen", "2022-04-11"], ["Last seen", "2024-09-30"],
+                            ["Detected as", "object--fire-hydrant"],
+                            ["Source",
+                             "Mapillary detection (Mapillary contributors, CC BY-SA 4.0)"],
+                            ["Mapillary ID", "511870373499117"]]
+    d = r["detCard"]
+    assert d["name"] == "Fire hydrant" and d["kind"] == "Fire hydrant. Source: Mapillary detection"
+    assert d["rows"] == [["First seen", "2022-04-11"], ["Last seen", "2024-09-30"],
+                         ["Detected as", "object--fire-hydrant"]]
+    assert d["sub"] == 0  # no OSM tags section for a detection
+    assert d["links"] == [["On Mapillary",
+                           "https://www.mapillary.com/app/?lat=53.552&lng=9.992&z=20"]]
+    assert d["foot"].startswith("Data: Mapillary contributors (CC BY-SA 4.0), detected by "
+                                "computer vision")
+    assert r["noToken"] == (
+        "3 street lights. 3 traffic lights. Click a point for its OSM tags. Mapillary "
+        "detections need a free MAPILLARY_TOKEN (mapillary.com/dashboard/developers, no card); "
+        "showing OpenStreetMap points only.")
+    assert r["seen"] == []
+    assert "Mapillary contributors (CC BY-SA 4.0)" in r["credit"]
+
+
 def test_page_registers_the_module():
     page = PAGE.read_text(encoding="utf-8")
     assert "{ global: 'SDAPlaces', mount: 'ext-places' }" in page
