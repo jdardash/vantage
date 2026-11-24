@@ -211,15 +211,20 @@ def diff_events(prev: Sequence[dict], cur: Sequence[dict]) -> dict[str, list]:
     return {"new": new, "changed": changed, "cleared": cleared}
 
 
-def _rank(event: Mapping[str, Any]) -> tuple[bool, int, float, float]:
+def _rank(event: Mapping[str, Any]) -> tuple[bool, int, bool, float, float]:
     pc = _pc_sig2(event.get("pc"))
     try:
         miss = float(event.get("miss_distance_km", math.inf))
     except (TypeError, ValueError):
         miss = math.inf
+    # A docked or co-orbiting event has no Pc because a 2D Pc does not apply, not
+    # because it is small: it goes ahead of the same-tier events that have one, so
+    # a ``limit`` never cuts it off behind them.
+    no_pc_co_orbit = bool(event.get("co_orbiting")) and pc is None
     return (
         bool(event.get("formation_excluded")),
         RISK_ORDER.get(str(event.get("risk")), len(RISK_ORDER)),
+        not no_pc_co_orbit,
         -(pc or 0.0),
         miss,
     )
@@ -231,9 +236,10 @@ def filter_for(
     """The events one client sees, most urgent first, at most ``limit``.
 
     With ids, the events where either object is one of them; without, the whole
-    screen. Ordered by risk (CRITICAL first), then Pc descending, then miss distance,
-    with events the pipeline flagged as a known formation (docked or co-orbiting
-    sets, ``formation_excluded``) after the rest. Risk itself is never altered.
+    screen. Ordered by risk (CRITICAL first), then co-orbiting events with no Pc,
+    then Pc descending, then miss distance, with events the pipeline flagged as a
+    known formation (docked or co-orbiting sets, ``formation_excluded``) after the
+    rest. Risk itself is never altered.
     """
     if norad_ids:
         picked = [
@@ -278,7 +284,11 @@ def merge_window_events(
     pair (0 km throughout), or when ``within(a, b, t0, t1)`` says the pair stays within
     the threshold over the whole span from the earlier report through the shared edge
     to the later one (``t0`` the earlier of the first TCA and the edge, ``t1`` the
-    later of the second TCA and the edge). Being within at the edge alone is not
+    later of the second TCA and the edge). The earlier report is the earlier window's
+    own, not the merged minimum kept so far: a chain of merges is continuous link by
+    link, and a pair inside the threshold for the whole look-ahead costs one window's
+    span per edge (linear in the window count) instead of a span reaching back to its
+    first window at every edge. Being within at the edge alone is not
     enough: a separate approach of the same pair minutes later, after an excursion
     above the threshold, is a second approach and stays one. Nothing else is merged,
     so every approach the windows report as separate stays separate.
@@ -295,10 +305,13 @@ def merge_window_events(
     for pair, per_window in by_pair.items():
         kept: list[tuple[datetime, dict]] = []
         last_index: int | None = None
+        # The previous window's own last report (before any merge replaced it).
+        last_own: tuple[datetime, dict] | None = None
         for index in sorted(per_window):
             entries = sorted(per_window[index], key=lambda entry: entry[0])
-            if kept and last_index == index - 1:
-                prev_tca, prev = kept[-1]
+            own_last = entries[-1]
+            if kept and last_own is not None and last_index == index - 1:
+                prev_tca, prev = last_own
                 tca, event = entries[0]
                 same = (
                     abs((tca - prev_tca).total_seconds()) <= SAME_APPROACH_SECONDS
@@ -309,11 +322,12 @@ def merge_window_events(
                                    max(prev_tca, tca, edges[index - 1])))
                 )
                 if same:
-                    if float(event["miss_distance_km"]) < float(prev["miss_distance_km"]):
+                    if float(event["miss_distance_km"]) < float(kept[-1][1]["miss_distance_km"]):
                         kept[-1] = (tca, event)
                     entries = entries[1:]
             kept.extend(entries)
             last_index = index
+            last_own = own_last
         merged.extend(event for _, event in kept)
     merged.sort(key=lambda e: (RISK_ORDER.get(str(e.get("risk")), len(RISK_ORDER)),
                                float(e.get("miss_distance_km", math.inf))))
