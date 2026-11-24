@@ -1361,10 +1361,16 @@ def conjunction_pc_history(
     the changing geometry over the approach window.
 
     Response items: hours_before_tca, pc, miss_distance_km,
-    relative_velocity_km_s, timestamp.
+    relative_velocity_km_s, timestamp, co_orbiting, pc_note.
+
+    A docked or co-orbiting pair (``sda.conjunction.co_orbit_flag``, the test the
+    screen applies) has no short-encounter 2D Pc: its samples carry pc null with
+    pc_note saying why, never a 0 that reads as safe. The top-level co_orbiting and
+    pc_note describe the sample nearest TCA.
     """
     from sda.api import store
-    from sda.probability import compute_pc_for_conjunction
+    from sda.conjunction import co_orbit_flag
+    from sda.probability import compute_pc_for_conjunction, sigma_from_tle_age
 
     try:
         tca_dt = datetime.fromisoformat(tca)
@@ -1406,6 +1412,17 @@ def conjunction_pc_history(
         except RuntimeError:
             continue
 
+        rel_vel_mag = math.sqrt(
+            sum(
+                (a - b) ** 2
+                for a, b in zip(sv_p.velocity_km_s, sv_s.velocity_km_s, strict=True)
+            )
+        )
+        co_orbiting, pc_note = co_orbit_flag(
+            primary_tle, secondary_tle, rel_vel_mag,
+            sigma_from_tle_age(_tle_age_hours(primary_tle, sample_dt)),
+            sigma_from_tle_age(_tle_age_hours(secondary_tle, sample_dt)),
+        )
         try:
             pc_data = compute_pc_for_conjunction(
                 pos_primary_km=sv_p.position_km,
@@ -1416,25 +1433,26 @@ def conjunction_pc_history(
         except Exception:
             continue
 
-        rel_vel_mag = math.sqrt(
-            sum(
-                (a - b) ** 2
-                for a, b in zip(sv_p.velocity_km_s, sv_s.velocity_km_s, strict=True)
-            )
-        )
         history.append({
             "hours_before_tca": lead_h,
             "timestamp": sample_dt.isoformat(),
-            "pc": pc_data["probability"],
+            # Docked or co-orbiting: no 2D Pc (null), never a 0 that reads as safe.
+            "pc": None if co_orbiting else pc_data["probability"],
             "miss_distance_km": round(pc_data["miss_distance_km"], 4),
             "relative_velocity_km_s": round(rel_vel_mag, 4),
+            "co_orbiting": co_orbiting,
+            "pc_note": pc_note,
         })
 
+    # The flag at TCA: the sample with the shortest lead (0 h unless SGP4 failed there).
+    nearest = min(history, key=lambda h: h["hours_before_tca"]) if history else None
     return {
         "primary_norad_id": primary_norad_id,
         "secondary_norad_id": secondary_norad_id,
         "tca": tca_dt.isoformat(),
         "n_points": len(history),
+        "co_orbiting": None if nearest is None else nearest["co_orbiting"],
+        "pc_note": None if nearest is None else nearest["pc_note"],
         "history": history,
     }
 

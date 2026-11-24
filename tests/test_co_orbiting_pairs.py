@@ -130,3 +130,48 @@ def test_globe_event_says_docked_and_leaves_pc_empty():
     assert globe["pc"] is None
     assert globe["co_orbiting"] == "docked"
     assert "identical element sets" in globe["pc_note"]
+
+
+def _pc_history(monkeypatch, store, primary, secondary, tca):
+    from fastapi.testclient import TestClient
+
+    from sda.api import app
+
+    monkeypatch.setattr("sda.api.store", store)
+    resp = TestClient(app).post(
+        "/api/conjunction-pc-history",
+        params={"primary_norad_id": primary, "secondary_norad_id": secondary,
+                "tca": tca.isoformat(), "n_points": 4},
+    )
+    assert resp.status_code == 200
+    return resp.json()
+
+
+def test_pc_history_is_null_with_a_note_for_a_docked_pair(monkeypatch):
+    body = _pc_history(monkeypatch, _store_with(), 48274, 53239, START)
+    assert body["co_orbiting"] == "docked"
+    assert "identical element sets" in body["pc_note"]
+    assert body["history"], "no samples came back"
+    for sample in body["history"]:
+        # Never a 0 that reads as safe: null, with the reason alongside.
+        assert sample["pc"] is None
+        assert sample["co_orbiting"] == "docked" and sample["pc_note"]
+
+
+def test_pc_history_is_null_for_a_co_orbiting_pair(monkeypatch):
+    store = _store_with(_iss_copy(99002, anomaly_shift=-0.01))
+    body = _pc_history(monkeypatch, store, 25544, 99002, START)
+    assert body["co_orbiting"] == "co-orbiting" and "m/s" in body["pc_note"]
+    assert all(s["pc"] is None for s in body["history"])
+
+
+def test_pc_history_keeps_numbers_for_a_fast_crossing(monkeypatch):
+    store = _store_with(_retrograde_iss(99003))
+    event = next(e for e in find_conjunctions(store, norad_ids=[25544, 99003], hours=2.0,
+                                              threshold_km=50.0, start=START)
+                 if e.relative_velocity_km_s > 1.0)
+    body = _pc_history(monkeypatch, store, event.primary, event.secondary, event.tca)
+    assert body["co_orbiting"] is None and body["pc_note"] is None
+    at_tca = min(body["history"], key=lambda s: s["hours_before_tca"])
+    assert at_tca["hours_before_tca"] == 0.0
+    assert isinstance(at_tca["pc"], float)

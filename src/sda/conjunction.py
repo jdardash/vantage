@@ -881,6 +881,43 @@ def _orbital_period_s(tle: TLERecord) -> float:
     return 86400.0 / revs_per_day if revs_per_day > 0.0 else 0.0
 
 
+def _pair_period_s(tle_a: TLERecord, tle_b: TLERecord) -> float:
+    """The orbital period the extended-encounter test divides by: the shorter of the two.
+
+    An event's primary is only the first of the pair in catalog order, so neither
+    object's period is privileged. CARA does the same: UsageViolationPc2D.m and
+    PcMultiStep.m divide the encounter duration by ``min(Period1, Period2)``. The
+    shorter period gives the larger fraction, so the test never passes a pair that
+    either object's period would flag, and swapping the two never changes the flag.
+    An unreadable period is ignored; 0 when neither is readable (the probability
+    module then uses its nominal LEO period).
+    """
+    periods = [p for p in (_orbital_period_s(tle_a), _orbital_period_s(tle_b)) if p > 0.0]
+    return min(periods) if periods else 0.0
+
+
+def co_orbit_flag(
+    tle_a: TLERecord,
+    tle_b: TLERecord,
+    rel_speed_km_s: float,
+    sigma_a_km: float,
+    sigma_b_km: float,
+) -> tuple[str | None, str | None]:
+    """("docked" or "co-orbiting", the sentence shown in place of Pc), or (None, None).
+
+    A pair is flagged when crossing +/-3 combined sigma at ``rel_speed_km_s`` takes
+    longer than CARA's extended-encounter cutoff (``EXTENDED_DURATION_FRACTION`` of
+    the shorter orbital period, ``_pair_period_s``): the short-encounter 2D Pc does
+    not describe that encounter. Identical element sets are "docked".
+    """
+    fraction = extended_encounter_fraction(
+        rel_speed_km_s, math.hypot(sigma_a_km, sigma_b_km), _pair_period_s(tle_a, tle_b)
+    )
+    if not fraction > EXTENDED_DURATION_FRACTION:
+        return None, None
+    return _co_orbit_note(_same_elements(tle_a, tle_b), rel_speed_km_s, fraction)
+
+
 def _co_orbit_note(docked: bool, rel_speed_km_s: float, fraction: float) -> tuple[str, str]:
     """("docked" or "co-orbiting", the sentence a page shows in place of Pc)."""
     if docked:
@@ -2129,7 +2166,7 @@ def find_conjunctions(
             co_orbiting: str | None = None
             pc_note: str | None = None
             fraction = extended_encounter_fraction(
-                rel_vel, math.hypot(sigma_a, sigma_b), _orbital_period_s(tle_a)
+                rel_vel, math.hypot(sigma_a, sigma_b), _pair_period_s(tle_a, tle_b)
             )
             if fraction > EXTENDED_DURATION_FRACTION:
                 if docked is None:

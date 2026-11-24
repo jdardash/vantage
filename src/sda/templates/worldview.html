@@ -5295,11 +5295,17 @@ async function renderPcEvolutionChart(eventData) {
   }
 
   var returned = history.length;
+  var coOrbit = history.filter(function(h) { return h && h.co_orbiting; });
   // The trend is plotted on a log Pc axis, so a zero or non-finite Pc has
   // nowhere to go. Say which of the two happened instead of drawing nothing.
   history = history.filter(function(h) {
-    return h && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
+    return h && h.pc != null && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
   });
+  if (!history.length && coOrbit.length) {
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(coOrbit[0].co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     showPcTrendMessage(returned
       ? 'Pc IS ZERO AT EVERY LEAD TIME FOR THIS PAIR (' + returned + ' SAMPLES). ' +
