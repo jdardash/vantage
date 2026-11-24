@@ -250,3 +250,11 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Street infrastructure from imagery (Google parity G10b)
+
+| What | Source | Licence | Notes |
+| --- | --- | --- | --- |
+| Hydrants, street lights, manholes, catch basins, traffic lights, stop, give way and speed signs detected in street photos | Mapillary Graph API v4 `GET /map_features` (bbox, `object_values` filter, fields `id,object_value,object_type,geometry,first_seen_at,last_seen_at,aligned_direction`), only when the user sets the free `MAPILLARY_TOKEN`; fetched by `src/sda/mapillary_features.py` through the G5 client in `src/sda/streetlevel.py` (token in a header, one request a second, boxes cached 1 h), merged into `GET /api/places` | CC BY-SA 4.0, credited on the panel, the card and the attribution field |
+| The map feature field list and their meaning | mapillary/mapillary-python-sdk `src/mapillary/config/api/entities.py` (`get_map_feature_fields`) at 1b6c3c2 | MIT; field names read, no code copied. The SDK has no bbox `map_features` parser (it walks vector tiles), so the parser, the shared-vocabulary mapping and the 10 m same-kind dedupe are ours |
+| Searched with nothing to take | `reference/` (no Mapillary map feature code; `gods-view-sweden` `get_map_features` is an OSM tool), GitHub code and repo search (one unlicensed, abandoned repo, sagun-karki/MapillaryMapFeatures, 2024) | n/a | n/a |

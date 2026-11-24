@@ -22,6 +22,14 @@
 // speed limit, sockets) and then every OSM tag as mapped. Each point names its
 // source ("OSM tag" here; Mapillary detections, task G10b, share the kinds).
 //
+// With the free MAPILLARY_TOKEN on the server (task G10b), the same layers add
+// Mapillary's computer-vision map features: hydrants, street lights, manholes,
+// catch basins, traffic lights, stop, give way and speed signs seen in street
+// photos. A detection within 10 m of an OSM point of the same kind is merged by
+// the server and the OSM card says "Also seen by Mapillary" with its dates; the
+// rest draw with a white ring, source "Mapillary detection", first and last
+// seen. Without the token the status says, once, what the token adds.
+//
 // New categories are one CATEGORIES entry here (key, label, icon, colour, row,
 // belowM) and one entry in src/sda/places.py CATEGORIES; a new row title makes
 // a new row of buttons in the panel.
@@ -32,6 +40,7 @@
 //   SDAPlaces.openCard(place)          (the card for one place)
 //   SDAPlaces.toggle(key, on?)         -> Promise (a street layer on or off)
 //   SDAPlaces.tagRows(tags)            -> [[label, value], ...] readable street tags
+//   SDAPlaces.seenRows(place)          -> [[label, value], ...] Mapillary seen dates
 (function (global) {
   'use strict';
 
@@ -94,7 +103,9 @@
   ];
 
   var CREDIT = 'Places: OpenStreetMap contributors (ODbL), via Overpass. Descriptions: ' +
-    'Wikidata (CC0). Photos: Wikimedia Commons. Time zones: Open-Meteo.';
+    'Wikidata (CC0). Photos: Wikimedia Commons. Time zones: Open-Meteo. Street detections: ' +
+    'Mapillary contributors (CC BY-SA 4.0), with a MAPILLARY_TOKEN.';
+  var MAPILLARY_CREDIT = 'Mapillary contributors (CC BY-SA 4.0)';
 
   var KIND_NAMES = {
     fast_food: 'Fast food', guest_house: 'Guest house', charging_station: 'EV charger',
@@ -224,6 +235,37 @@
 
   function sourceName(source) {
     return SOURCE_NAMES[String(source || 'osm')] || String(source);
+  }
+
+  // "2023-08-14T07:42:05Z" -> "2023-08-14"; anything else -> "".
+  function seenDate(iso) {
+    var m = /^(\d{4}-\d{2}-\d{2})T/.exec(String(iso || ''));
+    return m ? m[1] : '';
+  }
+
+  // When Mapillary's photos showed a point: its own dates for a detection, the
+  // merged detections' dates for an OSM point also seen by Mapillary.
+  function seenRows(place) {
+    var p = place || {};
+    var rows = [];
+    if (p.source === 'mapillary') {
+      if (seenDate(p.first_seen)) rows.push(['First seen', seenDate(p.first_seen)]);
+      if (seenDate(p.last_seen)) rows.push(['Last seen', seenDate(p.last_seen)]);
+      if (p.detected_as) rows.push(['Detected as', String(p.detected_as)]);
+      var faces = Number(p.faces_deg);
+      if (p.faces_deg != null && isFinite(faces)) rows.push(['Faces', Math.round(faces) + ' deg']);
+      return rows;
+    }
+    var a = p.also_seen;
+    if (a && typeof a === 'object') {
+      var parts = [];
+      if (seenDate(a.first_seen)) parts.push('first seen ' + seenDate(a.first_seen));
+      if (seenDate(a.last_seen)) parts.push('last seen ' + seenDate(a.last_seen));
+      var n = Number(a.detections) || 1;
+      parts.push(n === 1 ? '1 detection' : n + ' detections');
+      rows.push(['Also seen by Mapillary', parts.join(', ')]);
+    }
+    return rows;
   }
 
   function tagText(v) { return String(v).replace(/;/g, ', '); }
@@ -497,7 +539,12 @@
     }
 
     function streetRows(p) {
-      return cardRows(p, p.open_now).concat(tagRows(p.tags)).concat([
+      if (p.source === 'mapillary') {
+        return seenRows(p).concat([
+          ['Source', sourceName(p.source) + ' (Mapillary contributors, CC BY-SA 4.0)'],
+          ['Mapillary ID', String(p.id).replace(/^mapillary\//, '')]]);
+      }
+      return cardRows(p, p.open_now).concat(tagRows(p.tags)).concat(seenRows(p)).concat([
         ['Source', sourceName(p.source) + ' (OpenStreetMap contributors, ODbL)'],
         ['OSM ID', String(p.id)]]);
     }
@@ -512,8 +559,9 @@
         point: {
           pixelSize: 7,
           color: C.Color.fromCssColorString(c.color),
-          outlineColor: C.Color.BLACK,
-          outlineWidth: 1,
+          // A white ring marks a Mapillary detection, a black one an OSM point.
+          outlineColor: p.source === 'mapillary' ? C.Color.WHITE : C.Color.BLACK,
+          outlineWidth: p.source === 'mapillary' ? 2 : 1,
           heightReference: clamp,
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
@@ -744,8 +792,10 @@
       close.addEventListener('click', closeCard);
       head.appendChild(close);
       card.appendChild(head);
+      var mly = p.source === 'mapillary';
       card.appendChild(el('div', 'pl-card-kind', c.street
-        ? kindName(p.kind) + '. Source: ' + sourceName(p.source)
+        ? kindName(p.kind) + '. Source: ' + sourceName(p.source) +
+          (p.also_seen ? ', also seen by Mapillary' : '')
         : kindName(p.kind) + ', ' + c.label.toLowerCase()));
       var o = openText(p);
       if (o) card.appendChild(el('div', 'pl-card-state ' + o.cls, o.text + ' now'));
@@ -756,6 +806,7 @@
       });
       if (c.street) {
         tagRows(p.tags).forEach(function (r) { cardRow(rows, r[0], r[1], null); });
+        seenRows(p).forEach(function (r) { cardRow(rows, r[0], r[1], null); });
         var all = osmTagRows(p.tags);
         if (all.length) {
           rows.appendChild(el('div', 'pl-card-sub', 'OSM tags (' + all.length + ')'));
@@ -766,9 +817,13 @@
       var links = el('div', 'pl-card-links');
       var osm = osmUrl(p.id);
       if (osm) link(links, osm, 'On OpenStreetMap');
+      var mlyPage = mly ? safeLink(p.page_url) : '';
+      if (mlyPage) link(links, mlyPage, 'On Mapillary');
       if (validQid(p.wikidata)) link(links, 'https://www.wikidata.org/wiki/' + p.wikidata, 'Wikidata');
       card.appendChild(links);
-      var notes = ['Data: OpenStreetMap contributors (ODbL).'];
+      var notes = [mly ? 'Data: ' + MAPILLARY_CREDIT + ', detected by computer vision in ' +
+        'street-level photos.' : 'Data: OpenStreetMap contributors (ODbL).'];
+      if (p.also_seen) notes.push('Also seen: ' + MAPILLARY_CREDIT + '.');
       if (p.hours && p.open_now == null) {
         notes.push(m.zoneKnown === false
           ? 'Open now is not shown: the local time zone did not load.'
@@ -790,7 +845,7 @@
 
     function streetLayer(c) {
       return { key: c.key, c: c, ds: null, boxes: [], byId: {}, loading: null, gen: 0,
-        status: '', error: '', counted: false };
+        status: '', error: '', counted: false, note: '' };
     }
 
     function streetKeys() {
@@ -801,13 +856,17 @@
     function renderStreetStatus() {
       var keys = streetKeys();
       var parts = [];
+      var notes = [];
       var any = false;
       keys.forEach(function (k) {
         var L = m.street[k];
         if (L.status && parts.indexOf(L.status) < 0) parts.push(L.status);
+        // The Mapillary sentence (no token, or it failed) once, however many layers say it.
+        if (L.note && notes.indexOf(L.note) < 0) notes.push(L.note);
         if (L.counted && placeCount(L) > 0) any = true;
       });
-      var text = keys.length ? parts.join(' ') + (any ? ' Click a point for its OSM tags.' : '')
+      var text = keys.length ? parts.join(' ') + (any ? ' Click a point for its OSM tags.' : '') +
+        (notes.length ? ' ' + notes.join(' ') : '')
         : 'Turn on any number of these, then zoom in on a street.';
       if (ui.streetStatus) ui.streetStatus.textContent = text;
       m.streetStatus = text;
@@ -893,6 +952,11 @@
         L.loading = null;
         var list = Array.isArray(data.places) ? data.places : [];
         m.zoneLabel = data.hours_zone || '';
+        if (!explore) {
+          // Mapillary's sentence; and Overpass's, when only Mapillary's points came back.
+          L.note = [list.length && data.error ? String(data.error) : '',
+            data.mapillary_note ? String(data.mapillary_note) : ''].filter(Boolean).join(' ');
+        }
         if (data.error && !list.length) {
           L.error = String(data.error);
           report(L.error);
@@ -909,7 +973,7 @@
             '. Click one for its card.'
             : 'No ' + c.label.toLowerCase() + ' mapped in OpenStreetMap near the view.');
         } else {
-          report(n ? n + ' ' + c.label.toLowerCase() + first + '.'
+          report(n ? n + ' ' + c.label.toLowerCase() + first + mapillaryText(L) + '.'
             : 'No ' + c.label.toLowerCase() + ' mapped in OpenStreetMap near the view.', n > 0);
         }
         if (scene.requestRender) scene.requestRender();
@@ -920,6 +984,21 @@
         report('Places did not load (no answer from this server).');
         return null;
       });
+    }
+
+    // ", 2 from Mapillary detections, 3 also seen by Mapillary" over the points drawn.
+    function mapillaryText(L) {
+      var own = 0;
+      var also = 0;
+      Object.keys(L.byId).forEach(function (id) {
+        var p = L.byId[id].place;
+        if (p.source === 'mapillary') own += 1;
+        else if (p.also_seen) also += 1;
+      });
+      var parts = [];
+      if (own) parts.push(own + ' from Mapillary detections');
+      if (also) parts.push(also + ' also seen by Mapillary');
+      return parts.length ? ' (' + parts.join(', ') + ')' : '';
     }
 
     function refreshExplore() {
@@ -1015,6 +1094,7 @@
     icon: icon,
     cardRows: cardRows,
     tagRows: tagRows,
+    seenRows: seenRows,
     osmTagRows: osmTagRows,
     sourceName: sourceName,
     visibleAt: visibleAt,
