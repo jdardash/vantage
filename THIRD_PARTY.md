@@ -250,3 +250,11 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Solar site check (task P5)
+
+| What | Source | License |
+| --- | --- | --- |
+| Roof yield in `src/sda/solar.py` (`GET /api/solar`): monthly and yearly energy of a fixed crystalline-silicon array | PVGIS 5.3 `PVcalc` (`re.jrc.ec.europa.eu/api/v5_3/PVcalc`), European Commission Joint Research Centre, keyless, asked server-side at 1 kWp and scaled; radiation from PVGIS-SARAH3, NSRDB or ERA5 as PVGIS chooses | Free reuse with acknowledgement of the source; credited on the card as "Solar estimate: PVGIS 5.3, (c) European Union, Joint Research Centre" |
+| `tests/data/pvgis_pvcalc_kano.json`, `tests/data/pvgis_pvcalc_sea.json` | Two live PVGIS 5.3 answers captured 2026-11-24 (Kano at 12.0 N 8.52 E with its `meta` block removed; a Pacific point PVGIS calls sea) | As above |
+| Donor search | pvlib-python (BSD-3) wraps PVGIS `seriescalc`, `tmy` and `printhorizon` but not `PVcalc`; nothing was copied. Its `get_pvgis_horizon` is the donor to read for task P5b's horizon profile | BSD-3-Clause |

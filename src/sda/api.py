@@ -64,6 +64,7 @@ from sda.routes.satcat import router as satcat_router
 from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
 from sda.routes.sitewatch import router as sitewatch_router
+from sda.routes.solar import router as solar_router
 from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
@@ -1077,6 +1078,7 @@ app.include_router(directions_router)
 app.include_router(streetlevel_router)
 app.include_router(conjlive_router)
 app.include_router(assistant_router)
+app.include_router(solar_router)
 
 
 def run() -> None:
