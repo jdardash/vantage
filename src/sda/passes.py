@@ -64,6 +64,12 @@ DEFAULT_COARSE_STEP_S = 30.0
 DEFAULT_SAMPLE_STEP_S = 30.0
 BISECTION_TOLERANCE_S = 1.0
 
+# Doppler tracks (radio satellites): one range-rate sample every 10 s across a
+# pass, and never more than this many samples per track, so a geostationary
+# "pass" clipped to a week still answers quickly (the step widens instead).
+RANGE_RATE_STEP_S = 10.0
+MAX_RANGE_RATE_SAMPLES = 720
+
 _COMPASS_POINTS = (
     "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
     "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
@@ -269,6 +275,99 @@ def look_angles_for_tle(tle: TLERecord, observer: Observer, when: datetime) -> L
     if error != 0:
         raise RuntimeError(f"SGP4 propagation error code {error}")
     return look_angles(observer, position, velocity, when)
+
+
+def range_rate_eci_km_s(
+    observer: Observer,
+    position_eci_km: Sequence[float] | np.ndarray,
+    velocity_eci_km_s: Sequence[float] | np.ndarray,
+    when: datetime,
+) -> float:
+    """Range rate (km/s) from ``observer`` to an ECI (TEME) state, computed in ECI.
+
+    The site's ECI position is its Earth-fixed vector rotated back by GMST
+    (:func:`earth_fixed_to_eci`) and its ECI velocity is ``omega x r`` about the
+    pole, with the same rotation rate the look angles use. The satellite state
+    is the SGP4 output, untouched. Positive while the range grows (the satellite
+    recedes), so a radio downlink is heard at ``f * (1 - rate / c)``. It equals
+    the Earth-fixed ``range_rate_km_s`` of :func:`look_angles` to rounding.
+    """
+    gmst = gmst_rad(when)
+    site = earth_fixed_to_eci(observer.earth_fixed_position_km(), gmst)
+    site_velocity = np.array(
+        [-EARTH_ROTATION_RAD_S * site[1], EARTH_ROTATION_RAD_S * site[0], 0.0]
+    )
+    rel = np.asarray(position_eci_km, dtype=float) - site
+    rel_velocity = np.asarray(velocity_eci_km_s, dtype=float) - site_velocity
+    range_km = float(np.linalg.norm(rel))
+    if range_km <= 0.0:
+        return 0.0
+    return float(np.dot(rel, rel_velocity) / range_km)
+
+
+class RangeRateSample(BaseModel):
+    """One point of a Doppler track: where to point and how fast the range changes."""
+
+    time: datetime
+    azimuth_deg: float
+    elevation_deg: float
+    range_km: float
+    range_rate_km_s: float
+
+
+def range_rate_track(
+    tle: TLERecord,
+    observer: Observer,
+    start: datetime,
+    end: datetime,
+    step_s: float = RANGE_RATE_STEP_S,
+    max_samples: int = MAX_RANGE_RATE_SAMPLES,
+) -> list[RangeRateSample]:
+    """Look angles and ECI range rate every ``step_s`` from ``start`` to ``end``.
+
+    Each instant is one two-argument SGP4 call on the ``(jd, fr)`` pair from
+    :func:`datetime_to_jd`; the range rate comes from
+    :func:`range_rate_eci_km_s`. ``end`` is always the last sample. When the
+    window would need more than ``max_samples`` the step widens to fit. An
+    instant SGP4 cannot propagate is skipped.
+    """
+    if step_s <= 0:
+        raise ValueError("step_s must be positive")
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=UTC)
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=UTC)
+    total_s = (end - start).total_seconds()
+    if total_s < 0:
+        return []
+    step = max(step_s, total_s / max(1, max_samples - 1))
+    count = int(total_s // step)
+    times = [start + timedelta(seconds=i * step) for i in range(count + 1)]
+    if times[-1] < end:
+        times.append(end)
+
+    satrec = build_satrec(tle)
+    frame = _observer_frame(observer)
+    samples: list[RangeRateSample] = []
+    for moment in times:
+        jd, fr = datetime_to_jd(moment)
+        error, position, velocity = satrec.sgp4(jd, fr)
+        if error != 0:
+            continue
+        position_ef, _ = _earth_fixed_state(position, None, gmst_rad(moment))
+        azimuth, elevation, range_km, _ = _look_from_frame(frame, position_ef, None)
+        samples.append(
+            RangeRateSample(
+                time=moment,
+                azimuth_deg=round(azimuth, 3),
+                elevation_deg=round(elevation, 3),
+                range_km=round(range_km, 3),
+                range_rate_km_s=round(
+                    range_rate_eci_km_s(observer, position, velocity, moment), 6
+                ),
+            )
+        )
+    return samples
 
 
 def topocentric_to_eci(

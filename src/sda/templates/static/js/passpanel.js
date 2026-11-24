@@ -15,6 +15,14 @@
 // the centre, horizon on the rim) drawn from the samples /passes returns with
 // include_samples. The idea comes from the polar plot in keeptrack.space and
 // gpredict; the code is written here.
+//
+// Radio satellites (task B14): the panel also asks GET /api/radiosat/{norad}
+// for the satellite's live transmitters (SatNOGS DB, CC BY-SA 4.0, credited
+// under the table) and POST /passes with with_range_rate for a range rate
+// every 10 s across each pass, computed by the server in ECI from the SGP4
+// state. The one sum done here is the Doppler-corrected downlink,
+// f * (1 - rate / c), the same formula and constant as sda.radiosat, so a
+// click on another transmitter redraws the curve without a new request.
 
 (function (global) {
   'use strict';
@@ -117,6 +125,7 @@
     if (o.minElevationDeg != null) body.min_elevation_deg = o.minElevationDeg;
     if (o.start != null) body.start = o.start;
     if (o.includeSamples) body.include_samples = true;
+    if (o.withRangeRate) body.with_range_rate = true;
     return body;
   }
 
@@ -251,7 +260,8 @@
         duration: formatDuration(p.duration_s),
         light: lightLabel(p),
         partial: p.partial === true,
-        track: polarTrack(p.samples, POLAR_R)
+        track: polarTrack(p.samples, POLAR_R),
+        rangeRate: Array.isArray(p.range_rate_samples) ? p.range_rate_samples : []
       });
     });
     return rows;
@@ -387,6 +397,132 @@
     }).join(' ');
   }
 
+
+  // ---------------------------------------------------------------------
+  // Radio: transmitters and Doppler (pure)
+  // ---------------------------------------------------------------------
+
+  // Same constant as sda.radiosat.SPEED_OF_LIGHT_KM_S.
+  var SPEED_OF_LIGHT_KM_S = 299792.458;
+  var RADIO_CREDIT = 'Transmitters: SatNOGS DB (Libre Space Foundation), CC BY-SA 4.0';
+  var RADIO_CREDIT_URL = 'https://db.satnogs.org/';
+
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+
+  // Doppler shift in Hz, -f * rr / c: positive while the satellite approaches
+  // (range rate below zero). NaN for anything that is not two finite numbers.
+  function dopplerShiftHz(fHz, rangeRateKmS) {
+    if (!isNum(fHz) || !isNum(rangeRateKmS)) return NaN;
+    return -fHz * rangeRateKmS / SPEED_OF_LIGHT_KM_S;
+  }
+
+  // The frequency heard on the ground, f * (1 - rr / c).
+  function receivedHz(fHz, rangeRateKmS) {
+    var shift = dopplerShiftHz(fHz, rangeRateKmS);
+    return isNaN(shift) ? NaN : fHz + shift;
+  }
+
+  // 437800000 -> "437.8000"; a tuning step of 100 Hz is enough to hear FM and
+  // narrow enough to show the Doppler move.
+  function formatMHz(hz, digits) {
+    if (!isNum(hz) || hz <= 0) return '--';
+    return (hz / 1e6).toFixed(digits == null ? 4 : digits);
+  }
+
+  // 10204 -> "+10.2 kHz", -850 -> "-0.9 kHz".
+  function formatShift(hz) {
+    if (!isNum(hz)) return '--';
+    var text = fixed(Math.abs(hz) / 1e3, 1);
+    return (text === '0.0' ? '' : (hz > 0 ? '+' : '-')) + text + ' kHz';
+  }
+
+  function bandText(band) {
+    if (!band || typeof band !== 'object' || !isNum(band.low_hz)) return '--';
+    if (isNum(band.high_hz) && band.high_hz !== band.low_hz) {
+      return formatMHz(band.low_hz, 3) + '-' + formatMHz(band.high_hz, 3);
+    }
+    return formatMHz(band.low_hz);
+  }
+
+  // One display row per transmitter in a GET /api/radiosat/{norad} answer.
+  // downlinkHz is the frequency the Doppler curve tunes (the low edge of a
+  // passband), or null for an uplink-only entry.
+  function transmitterRows(response) {
+    var list = (response && Array.isArray(response.transmitters)) ? response.transmitters : [];
+    var rows = [];
+    list.forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      var down = (t.downlink && isNum(t.downlink.low_hz) && t.downlink.low_hz > 0)
+        ? t.downlink.low_hz : null;
+      rows.push({
+        description: text(t.description),
+        mode: text(t.mode),
+        downlink: bandText(t.downlink),
+        uplink: bandText(t.uplink),
+        baud: isNum(t.baud) && t.baud > 0 ? String(Math.round(t.baud)) : '',
+        downlinkHz: down
+      });
+    });
+    return rows;
+  }
+
+  // Index of the transmitter the curves tune by default: the first with a
+  // downlink (the server lists them by downlink frequency), or -1.
+  function defaultTransmitter(rows) {
+    for (var i = 0; i < (rows || []).length; i++) {
+      if (rows[i] && isNum(rows[i].downlinkHz)) return i;
+    }
+    return -1;
+  }
+
+  // The sentence under the radio table: the server's error or message, a
+  // transport failure, or '' when the list speaks for itself.
+  function radioNote(result) {
+    if (!result) return '';
+    if (!result.ok) return 'Transmitters: ' + describeError(result.status, result.body);
+    var body = result.body || {};
+    if (typeof body.error === 'string' && body.error) return oneLine(body.error);
+    if (typeof body.message === 'string' && body.message) return oneLine(body.message);
+    if (!Array.isArray(body.transmitters)) return 'No transmitter list came back.';
+    return '';
+  }
+
+  // The Doppler track of one pass for one downlink: every range-rate sample
+  // the server sent (10 s apart), with the shift and the frequency to tune.
+  function dopplerTrack(samples, fHz) {
+    var out = [];
+    if (!isNum(fHz)) return out;
+    (Array.isArray(samples) ? samples : []).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var d = parseTime(s.time);
+      var shift = dopplerShiftHz(fHz, s.range_rate_km_s);
+      if (!d || isNaN(shift)) return;
+      out.push({
+        time: s.time, ms: d.getTime(), shiftHz: shift, hz: fHz + shift,
+        elevation: isNum(s.elevation_deg) ? s.elevation_deg : NaN,
+        azimuth: isNum(s.azimuth_deg) ? s.azimuth_deg : NaN
+      });
+    });
+    return out;
+  }
+
+  // SVG path of shift against time in a width x height box, zero in the
+  // middle and the largest shift at the edge; '' when there is no line.
+  function dopplerPath(track, width, height) {
+    if (!Array.isArray(track) || track.length < 2) return '';
+    var t0 = track[0].ms;
+    var span = track[track.length - 1].ms - t0;
+    var peak = 0;
+    track.forEach(function (p) { peak = Math.max(peak, Math.abs(p.shiftHz)); });
+    if (!(span > 0)) return '';
+    var half = height / 2;
+    return track.map(function (p, i) {
+      var x = round2(width * (p.ms - t0) / span);
+      var y = round2(half - (peak > 0 ? p.shiftHz / peak : 0) * (half - 2));
+      return (i ? 'L' : 'M') + x + ' ' + y;
+    }).join(' ');
+  }
+
   // ---------------------------------------------------------------------
   // Panel (DOM)
   // ---------------------------------------------------------------------
@@ -422,7 +558,24 @@
     '.passpanel-k { flex: 0 0 34px; font-size: 9px; letter-spacing: 1px;',
     '  color: var(--hud-dim, #7a5500); }',
     '.passpanel-light { margin-top: 2px; font-size: 9px; color: var(--hud-dim, #7a5500); }',
-    '.passpanel-polar { display: block; margin: 6px auto 0; }'
+    '.passpanel-polar { display: block; margin: 6px auto 0; }',
+    '.passpanel-radio { margin-top: 6px; font-size: 10px; }',
+    '.passpanel-radio-head { font-size: 9px; letter-spacing: 1px; font-weight: 600; }',
+    '.passpanel-tx { display: grid; grid-template-columns: 1fr auto; gap: 0 6px;',
+    '  padding: 2px 4px; border-left: 2px solid transparent; cursor: pointer; }',
+    '.passpanel-tx:hover { background: rgba(255,176,0,0.06); }',
+    '.passpanel-tx-on { border-left-color: var(--hud-color, #ffb000);',
+    '  background: rgba(255,176,0,0.08); }',
+    '.passpanel-tx-off { opacity: 0.5; cursor: default; }',
+    '.passpanel-tx-sub { grid-column: 1 / 3; font-size: 9px; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-txlist { max-height: 150px; overflow-y: auto; margin-top: 3px;',
+    '  scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent; }',
+    '.passpanel-credit { font-size: 8px; margin-top: 3px; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-credit a { color: inherit; }',
+    '.passpanel-doppler { display: block; margin: 4px 0 0; }',
+    '.passpanel-dtable { font-size: 9px; margin-top: 3px; }',
+    '.passpanel-dtable summary { cursor: pointer; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-drow { display: grid; grid-template-columns: 52px 40px 1fr; }'
   ].join('\n');
 
   function el(tag, className, content) {
@@ -523,8 +676,71 @@
     return line;
   }
 
+  // Shift against time for one pass: a zero line, the curve, the largest
+  // shift either side and AOS / LOS at the ends. Null without SVG support.
+  function dopplerPlot(track) {
+    var doc = global.document;
+    var w = 186;
+    var h = 56;
+    var d = dopplerPath(track, w, h);
+    if (!doc || typeof doc.createElementNS !== 'function' || !d) return null;
+    var padX = 6;
+    var padTop = 10;
+    var svg = svgEl('svg', {
+      width: w + 2 * padX, height: h + padTop + 12,
+      viewBox: (-padX) + ' ' + (-padTop) + ' ' + (w + 2 * padX) + ' ' + (h + padTop + 12),
+      'class': 'passpanel-doppler', role: 'img',
+      'aria-label': 'Doppler shift of the downlink across this pass'
+    });
+    svg.appendChild(svgEl('line', { x1: 0, y1: h / 2, x2: w, y2: h / 2,
+      stroke: 'rgba(255,176,0,0.25)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    svg.appendChild(svgEl('path', { d: d, fill: 'none', stroke: MARKER_COLOR,
+      'stroke-width': 1.6, 'stroke-linejoin': 'round' }));
+    var peak = 0;
+    track.forEach(function (p) { peak = Math.max(peak, Math.abs(p.shiftHz)); });
+    [['+' + fixed(peak / 1e3, 1) + ' kHz', 0, -2, 'start'],
+     ['-' + fixed(peak / 1e3, 1) + ' kHz', 0, h + 9, 'start'],
+     ['AOS', 0, h / 2 - 3, 'start'], ['LOS', w, h / 2 - 3, 'end']].forEach(function (c) {
+      var t = svgEl('text', { x: c[1], y: c[2], 'text-anchor': c[3], 'font-size': 8,
+        fill: '#a87800' });
+      t.textContent = c[0];
+      svg.appendChild(t);
+    });
+    return svg;
+  }
+
+  // The radio part of one pass card: where to point at AOS and LOS, the
+  // downlink to tune at each end, the curve, and every 10 s sample folded
+  // away under a summary line.
+  function radioBlock(row, tx) {
+    var box = el('div', 'passpanel-radio');
+    box.appendChild(lineRow('POINT', 'AOS az ' + row.rise.azimuth + ' ' + row.rise.compass +
+      ', LOS az ' + row.set.azimuth + ' ' + row.set.compass));
+    if (!tx || !isNum(tx.downlinkHz)) return box;
+    var track = dopplerTrack(row.rangeRate, tx.downlinkHz);
+    if (track.length < 2) return box;
+    var first = track[0];
+    var last = track[track.length - 1];
+    box.appendChild(lineRow('TUNE', formatMHz(first.hz) + ' (' + formatShift(first.shiftHz) +
+      ') to ' + formatMHz(last.hz) + ' MHz (' + formatShift(last.shiftHz) + ')'));
+    var plot = dopplerPlot(track);
+    if (plot) box.appendChild(plot);
+    var table = el('details', 'passpanel-dtable');
+    table.appendChild(el('summary', '', 'Every 10 s: ' + tx.description + ' ' +
+      formatMHz(tx.downlinkHz) + ' MHz'));
+    track.forEach(function (p) {
+      var line = el('div', 'passpanel-drow');
+      line.appendChild(el('span', '', localParts(p.time).time));
+      line.appendChild(el('span', '', 'el ' + fixed(p.elevation, 0)));
+      line.appendChild(el('span', '', formatMHz(p.hz, 5) + ' MHz'));
+      table.appendChild(line);
+    });
+    box.appendChild(table);
+    return box;
+  }
+
   // One pass as a small block: date and duration, then rise, max and set.
-  function passBlock(row) {
+  function passBlock(row, tx) {
     var block = el('div', 'passpanel-pass');
     var head = el('div', 'passpanel-pass-head');
     head.appendChild(el('span', '', row.rise.date));
@@ -545,6 +761,7 @@
     }
     var plot = polarPlot(row.track || []);
     if (plot) block.appendChild(plot);
+    if (tx !== undefined) block.appendChild(radioBlock(row, tx));
     return block;
   }
 
@@ -585,16 +802,19 @@
     buttonRow.appendChild(gpsBtn);
     var status = el('div', 'passpanel-status');
     var now = el('div', 'passpanel-now');
+    var radio = el('div', 'passpanel-radio');
     var list = el('div', 'passpanel-list');
 
-    [lat.row, lon.row, alt.row, buttonRow, goBtn, status, now, list].forEach(function (node) {
-      shell.body.appendChild(node);
-    });
+    [lat.row, lon.row, alt.row, buttonRow, goBtn, status, now, radio, list]
+      .forEach(function (node) { shell.body.appendChild(node); });
     mount.appendChild(shell.panel);
 
     var marker = null;
     var markerKey = '';
     var requestToken = 0;
+    // The last answer drawn, so picking another transmitter redraws the
+    // Doppler curves from what is already here.
+    var shown = { response: null, rows: [], txRows: [], chosen: -1, headNodes: [] };
 
     function say(message, isError) {
       status.className = isError ? 'passpanel-status passpanel-error' : 'passpanel-status';
@@ -603,7 +823,9 @@
 
     function clearResults() {
       now.textContent = '';
+      radio.textContent = '';
       list.textContent = '';
+      shown = { response: null, rows: [], txRows: [], chosen: -1, headNodes: [] };
     }
 
     function readFields() {
@@ -745,7 +967,85 @@
       });
     }
 
-    function render(response, name, noradId, lookResult) {
+    // GET JSON and resolve to { ok, status, body }, like post().
+    function getJson(path) {
+      var request;
+      try {
+        request = fetch(api + path);
+      } catch (e) {
+        return Promise.resolve({ ok: false, status: 0, body: null });
+      }
+      return request.then(function (resp) {
+        return resp.json().then(
+          function (data) { return { ok: resp.ok, status: resp.status, body: data }; },
+          function () { return { ok: resp.ok, status: resp.status, body: null }; });
+      }, function () {
+        return { ok: false, status: 0, body: null };
+      });
+    }
+
+    // The summary, the zone line, then one block per pass tuned to the chosen
+    // transmitter (none chosen still gives the AOS and LOS pointing line).
+    function drawPasses() {
+      var tx = shown.chosen >= 0 ? shown.txRows[shown.chosen] : null;
+      list.textContent = '';
+      shown.headNodes.forEach(function (node) { list.appendChild(node); });
+      shown.rows.forEach(function (row) { list.appendChild(passBlock(row, tx)); });
+    }
+
+    function drawRadio(radioResult) {
+      radio.textContent = '';
+      shown.txRows = (radioResult && radioResult.ok) ? transmitterRows(radioResult.body) : [];
+      shown.chosen = defaultTransmitter(shown.txRows);
+      radio.appendChild(el('div', 'passpanel-radio-head', 'RADIO'));
+      var txList = el('div', 'passpanel-txlist');
+      var items = [];
+      function paint() {
+        items.forEach(function (item, i) {
+          item.className = 'passpanel-tx' + (i === shown.chosen ? ' passpanel-tx-on' : '') +
+            (isNum(shown.txRows[i].downlinkHz) ? '' : ' passpanel-tx-off');
+        });
+      }
+      shown.txRows.forEach(function (tx, i) {
+        var item = el('div', 'passpanel-tx');
+        item.appendChild(el('span', '', tx.description));
+        item.appendChild(el('span', '', tx.downlink === '--' ? '' : tx.downlink));
+        item.appendChild(el('span', 'passpanel-tx-sub', [
+          tx.mode !== '--' ? tx.mode : '',
+          tx.baud ? tx.baud + ' Bd' : '',
+          tx.uplink !== '--' ? 'up ' + tx.uplink : ''
+        ].filter(Boolean).join('  ')));
+        item.setAttribute('title', isNum(tx.downlinkHz)
+          ? 'Tune the Doppler curves to this downlink' : 'Uplink only, no downlink to tune');
+        item.addEventListener('click', guard(function () {
+          if (!isNum(tx.downlinkHz) || i === shown.chosen) return;
+          shown.chosen = i;
+          paint();
+          drawPasses();
+        }));
+        items.push(item);
+        txList.appendChild(item);
+      });
+      paint();
+      if (items.length) {
+        radio.appendChild(el('div', 'passpanel-zone',
+          'Downlink MHz; click one to tune the Doppler curves below.'));
+        radio.appendChild(txList);
+      }
+      var note = radioNote(radioResult);
+      if (note) radio.appendChild(el('div', 'passpanel-light', note));
+      var credit = el('div', 'passpanel-credit');
+      var body = radioResult && radioResult.body;
+      var link = el('a', '', (body && typeof body.source === 'string' && body.source)
+        ? body.source : RADIO_CREDIT);
+      link.setAttribute('href', RADIO_CREDIT_URL);
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener');
+      credit.appendChild(link);
+      radio.appendChild(credit);
+    }
+
+    function render(response, name, noradId, lookResult, radioResult) {
       var rows = passRows(response);
       var summary = summaryLine(response, name, rows.length);
       var first = parseTime(response && response.passes && response.passes[0]
@@ -759,13 +1059,16 @@
         now.appendChild(el('span', '', lookLine));
       }
 
-      list.textContent = '';
-      list.appendChild(el('div', 'passpanel-head', summary));
+      var headNodes = [el('div', 'passpanel-head', summary)];
       if (rows.length) {
-        list.appendChild(el('div', 'passpanel-zone',
+        headNodes.push(el('div', 'passpanel-zone',
           'Times in ' + zoneLabel(undefined, first || new Date())));
       }
-      rows.forEach(function (row) { list.appendChild(passBlock(row)); });
+      shown.response = response;
+      shown.rows = rows;
+      shown.headNodes = headNodes;
+      drawRadio(radioResult);
+      drawPasses();
       return summary;
     }
 
@@ -794,12 +1097,14 @@
       var name = (sat && sat.name) ? sat.name : null;
 
       say('Loading passes...');
-      var passCall = post('/passes',
-        buildPassRequest(noradId, checked.observer, { includeSamples: true }));
+      var passCall = post('/passes', buildPassRequest(noradId, checked.observer,
+        { includeSamples: true, withRangeRate: true }));
       // Look angles are a bonus line: if they fail the pass list still shows.
       var lookCall = post('/lookangles', buildLookAnglesRequest(noradId, checked.observer));
+      // So are the transmitters: without them each pass still says where to point.
+      var radioCall = getJson('/api/radiosat/' + noradId);
 
-      return Promise.all([passCall, lookCall]).then(function (results) {
+      return Promise.all([passCall, lookCall, radioCall]).then(function (results) {
         if (token !== requestToken) return;
         var passResult = results[0];
         if (!passResult.ok) {
@@ -811,7 +1116,8 @@
         if (!shownName && body && body.passes && body.passes[0]) {
           shownName = body.passes[0].satellite_name;
         }
-        var summary = render(body, shownName || ('NORAD ' + noradId), noradId, results[1]);
+        var summary = render(body, shownName || ('NORAD ' + noradId), noradId, results[1],
+          results[2]);
         say('');
         if (typeof ctx.addIntelItem === 'function') ctx.addIntelItem('PASSES: ' + summary);
       }).then(null, function () {
@@ -871,6 +1177,15 @@
     zoneLabel: zoneLabel,
     polarPoint: polarPoint,
     polarTrack: polarTrack,
-    polarPath: polarPath
+    polarPath: polarPath,
+    dopplerShiftHz: dopplerShiftHz,
+    receivedHz: receivedHz,
+    formatMHz: formatMHz,
+    formatShift: formatShift,
+    transmitterRows: transmitterRows,
+    defaultTransmitter: defaultTransmitter,
+    radioNote: radioNote,
+    dopplerTrack: dopplerTrack,
+    dopplerPath: dopplerPath
   };
 })(typeof window !== 'undefined' ? window : this);
