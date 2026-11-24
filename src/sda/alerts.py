@@ -20,6 +20,10 @@ Three independent triggers, any of which fires an alert:
 
 probability
     Pc at or above `pc_threshold` (default 1e-4, the CARA/NASA "yellow" level).
+    A docked or co-orbiting pair has no short-encounter 2D Pc (None, with
+    `pc_note` saying why), so this rule cannot test it; it alerts instead with
+    "Pc not applicable" when the miss is at or under `CO_ORBIT_ALERT_MISS_KM` or the
+    risk is MODERATE or higher (`co_orbit_reason`).
 risk
     Risk level at or above `min_risk` (default HIGH), using the ordering
     NEGLIGIBLE < LOW < MODERATE < HIGH < CRITICAL. The classification itself
@@ -54,6 +58,13 @@ SLACK_HOSTS = ("hooks.slack.com",)
 DISCORD_HOSTS = ("discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com")
 
 MAX_LOG_ENTRIES = 250
+
+# A docked or co-orbiting event with no Pc alerts under the Pc rule when its miss is
+# at or under this (the default screening threshold, also the LOW / NEGLIGIBLE boundary)
+# or its risk is MODERATE or higher. The 2D Pc these pairs used to carry is not a
+# bound on their true Pc (an extended encounter accumulates probability over the
+# whole stretch), so no number stands in for it: the alert says why there is none.
+CO_ORBIT_ALERT_MISS_KM = 10.0
 
 # NEGLIGIBLE is the floor, CRITICAL the ceiling.
 _RISK_ORDER: dict[str, int] = {
@@ -243,6 +254,24 @@ def event_probability(event: ConjunctionEvent) -> float | None:
     return None if pc is None else float(pc.probability)
 
 
+def co_orbit_reason(event: ConjunctionEvent, miss_limit_km: float) -> str | None:
+    """The reason a docked or co-orbiting event with no Pc still alerts, or None.
+
+    Such an event has Pc None because the short-encounter 2D Pc does not apply (CARA
+    answers an extended encounter with a different Pc method, not with no Pc), so a
+    Pc-threshold rule would pass it silently. It alerts when the miss is at or under
+    ``miss_limit_km`` or the risk is MODERATE or higher. The classified risk is only
+    read, never changed.
+    """
+    if not event.co_orbiting or event.collision_probability is not None:
+        return None
+    close = event.miss_distance_km <= miss_limit_km
+    if not close and _risk_rank(event.risk) < _risk_rank(RiskLevel.MODERATE):
+        return None
+    note = event.pc_note or "a 2D Pc does not apply."
+    return f"Pc not applicable ({event.co_orbiting}): {note}"
+
+
 def evaluate_event(
     event: ConjunctionEvent,
     rules: AlertRules,
@@ -254,6 +283,11 @@ def evaluate_event(
 
     if rules.pc_threshold is not None and pc is not None and pc >= rules.pc_threshold:
         reasons.append(f"Pc {pc:.3e} at or above threshold {rules.pc_threshold:.3e}")
+    if rules.pc_threshold is not None:
+        # The Pc rule is on but this pair has no Pc to test: say so, never stay quiet.
+        substitute = co_orbit_reason(event, CO_ORBIT_ALERT_MISS_KM)
+        if substitute is not None:
+            reasons.append(substitute)
 
     if rules.min_risk is not None and _risk_rank(event.risk) >= _risk_rank(rules.min_risk):
         reasons.append(f"risk {event.risk} at or above {rules.min_risk}")

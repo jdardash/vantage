@@ -281,3 +281,12 @@ def test_static_shim_stubs_the_live_only_sensor_coverage_call(tmp_path: Path):
 
     assert '"coverage": []' in html
     assert 'nativeFetch("data/sensors.json")' in html
+
+
+def test_live_conjunctions_module_is_precached(tmp_path: Path):
+    """conjlive.js is tagged in the page, so the worker must hold it for offline starts."""
+    build_static_demo(tmp_path)
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    worker = (tmp_path / "sw.js").read_text(encoding="utf-8")
+    assert 'src="static/js/conjlive.js"' in html
+    assert "./static/js/conjlive.js" in worker

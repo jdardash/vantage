@@ -8,7 +8,10 @@ with the full event list, which the socket route filters per client.
 
 Nothing here screens or classifies: the screen function is handed in (the route side
 builds it on ``sda.conjunction.find_conjunctions``), so risk and Pc are exactly what
-the pipeline reports.
+the pipeline reports. What lives here is how a whole-catalog look-ahead is split to
+fit a laptop: ``screen_in_windows`` tiles it into half-hour windows, runs them in
+worker processes (``SDA_LIVE_SCREEN_WORKERS``), and ``merge_window_events`` reports
+an approach that crosses a shared window edge once.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 # A child of the logger the app writes through (sda.api), so the run lines reach its log.
@@ -33,7 +36,10 @@ LIVE_SCREEN_HOURS_ENV = "SDA_LIVE_SCREEN_HOURS"
 LIVE_SCREEN_KM_ENV = "SDA_LIVE_SCREEN_KM"
 # 24 h over the full cached catalog (32,951 objects) ran past 1,600 s and a 5 GB peak
 # working set on the development machine (2026-11-23) without finishing, so the
-# default look-ahead is 6 h; SDA_LIVE_SCREEN_HOURS raises it to 72.
+# default look-ahead is 6 h; SDA_LIVE_SCREEN_HOURS raises it to 72. Screened as one
+# window at a 60 s step, 6 h took 4,466 s and 1.84 GB; in half-hour windows at a
+# 20 s step over four workers it took 265 s (526 CPU s, 0.6 GB a worker) on the
+# same catalog and loaded machine (2026-11-24).
 DEFAULT_HOURS = 6.0
 MAX_HOURS = 72.0
 DEFAULT_KM = 10.0
@@ -88,6 +94,44 @@ def live_screen_hours() -> float:
 def live_screen_km() -> float:
     """SDA_LIVE_SCREEN_KM: the miss-distance threshold, default 10, at most 50."""
     return _bounded(LIVE_SCREEN_KM_ENV, DEFAULT_KM, MAX_KM)
+
+
+# The screen's coarse step. find_conjunctions' gate is sound for any step up to 300 s,
+# so this only moves cost: the neighbour query radius and the gate allowance shrink
+# with the step, which cut the coarse screen and the refinement spans to about a
+# third of their 60 s cost on the 32,951-object catalog (2026-11-23).
+COARSE_STEP_SECONDS = 20.0
+# The look-ahead is screened in windows this long, each a whole find_conjunctions
+# run, so the memory of one window's coarse grid is the most any worker holds.
+CHUNK_HOURS = 0.5
+LIVE_SCREEN_WORKERS_ENV = "SDA_LIVE_SCREEN_WORKERS"
+MAX_WORKERS = 8
+# Two windows that both follow one approach across their shared edge report the
+# same polished TCA; this much slack absorbs rounding between the two polishes.
+SAME_APPROACH_SECONDS = 2.0
+# Two reports that straddle a window edge with different TCAs are one approach only
+# when SGP4 keeps the pair within the threshold at every sample this far apart from
+# the earlier TCA through the later one: the pipeline's own definition of a stretch
+# (find_conjunctions splits approaches on its 1 s refinement grid).
+STRETCH_STEP_SECONDS = 1.0
+
+
+def live_screen_workers() -> int:
+    """SDA_LIVE_SCREEN_WORKERS: worker processes, 0 runs in the server process.
+
+    Default half the CPUs, at least 1 and at most 4; at most 8 when set.
+    """
+    default = max(1, min(4, (os.cpu_count() or 2) // 2))
+    raw = os.environ.get(LIVE_SCREEN_WORKERS_ENV, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("%s=%r is not a whole number, using %d", LIVE_SCREEN_WORKERS_ENV,
+                       raw, default)
+        return default
+    return max(0, min(value, MAX_WORKERS))
 
 
 # --- Pure helpers ----------------------------------------------------------
@@ -200,6 +244,206 @@ def filter_for(
         picked = list(events)
     picked.sort(key=_rank)
     return picked[: max(0, int(limit))]
+
+
+def time_windows(
+    start: datetime, hours: float, chunk_hours: float = CHUNK_HOURS
+) -> list[tuple[datetime, float]]:
+    """(start, hours) windows that tile ``hours`` from ``start`` with no gap."""
+    if hours <= 0.0:
+        return [(start, 0.0)]
+    count = max(1, math.ceil(hours / chunk_hours - 1e-9))
+    width = hours / count
+    return [(start + timedelta(hours=k * width), width) for k in range(count)]
+
+
+# Whether a pair (two NORAD ids) stays within the threshold from one instant to another.
+PairWithin = Callable[[int, int, datetime, datetime], bool]
+
+
+def merge_window_events(
+    windows: Sequence[Sequence[dict]],
+    edges: Sequence[datetime] = (),
+    within: PairWithin | None = None,
+) -> list[dict]:
+    """One list from per-window events, each approach once.
+
+    ``edges[k]`` is the instant windows k and k+1 share. Every window runs the whole
+    pipeline, which reports each stretch the pair spends within the threshold once,
+    and follows a stretch open at a window edge past the edge to its closest point.
+    A stretch that crosses a shared edge is therefore reported by both windows: as
+    the last event of the pair in the earlier window and the first in the later one.
+    Those two are merged, keeping the smaller miss, when their TCAs are within
+    ``SAME_APPROACH_SECONDS`` (one approach polished twice), when both are a docked
+    pair (0 km throughout), or when ``within(a, b, t0, t1)`` says the pair stays within
+    the threshold over the whole span from the earlier report through the shared edge
+    to the later one (``t0`` the earlier of the first TCA and the edge, ``t1`` the
+    later of the second TCA and the edge). Being within at the edge alone is not
+    enough: a separate approach of the same pair minutes later, after an excursion
+    above the threshold, is a second approach and stays one. Nothing else is merged,
+    so every approach the windows report as separate stays separate.
+    """
+    by_pair: dict[tuple[int, int], dict[int, list[tuple[datetime, dict]]]] = {}
+    for index, events in enumerate(windows):
+        for event in events:
+            a, b = int(event["primary_norad_id"]), int(event["secondary_norad_id"])
+            pair = (a, b) if a <= b else (b, a)
+            by_pair.setdefault(pair, {}).setdefault(index, []).append(
+                (_tca_utc(event["tca"]), event)
+            )
+    merged: list[dict] = []
+    for pair, per_window in by_pair.items():
+        kept: list[tuple[datetime, dict]] = []
+        last_index: int | None = None
+        for index in sorted(per_window):
+            entries = sorted(per_window[index], key=lambda entry: entry[0])
+            if kept and last_index == index - 1:
+                prev_tca, prev = kept[-1]
+                tca, event = entries[0]
+                same = (
+                    abs((tca - prev_tca).total_seconds()) <= SAME_APPROACH_SECONDS
+                    or event.get("co_orbiting") == "docked" == prev.get("co_orbiting")
+                    or (within is not None and index - 1 < len(edges)
+                        and within(pair[0], pair[1],
+                                   min(prev_tca, tca, edges[index - 1]),
+                                   max(prev_tca, tca, edges[index - 1])))
+                )
+                if same:
+                    if float(event["miss_distance_km"]) < float(prev["miss_distance_km"]):
+                        kept[-1] = (tca, event)
+                    entries = entries[1:]
+            kept.extend(entries)
+            last_index = index
+        merged.extend(event for _, event in kept)
+    merged.sort(key=lambda e: (RISK_ORDER.get(str(e.get("risk")), len(RISK_ORDER)),
+                               float(e.get("miss_distance_km", math.inf))))
+    return merged
+
+
+def pair_within_fn(
+    store: Any, km: float, step_seconds: float = STRETCH_STEP_SECONDS
+) -> PairWithin:
+    """``within`` for merge_window_events: whether the pair's SGP4 separation stays
+    at or under ``km`` at every ``step_seconds`` sample from ``t0`` through ``t1``
+    (both ends included).
+
+    ``store`` is anything with ``get(norad_id)`` returning a TLERecord or None.
+
+    False when either object is missing or SGP4 fails at any sample, so a doubtful
+    span never merges two reports into one.
+    """
+    import numpy as np
+
+    from sda.propagator import build_satrec, datetime_to_jd
+
+    satrecs: dict[int, Any] = {}
+
+    def positions(norad_id: int, jd: np.ndarray, fr: np.ndarray) -> np.ndarray | None:
+        satrec = satrecs.get(norad_id)
+        if satrec is None:
+            record = store.get(norad_id)
+            if record is None:
+                return None
+            satrec = satrecs[norad_id] = build_satrec(record)
+        errors, pos, _vel = satrec.sgp4_array(jd, fr)
+        if np.any(errors != 0) or not np.all(np.isfinite(pos)):
+            return None
+        return np.asarray(pos, dtype=float)
+
+    def within(a: int, b: int, t0: datetime, t1: datetime) -> bool:
+        if t1 < t0:
+            t0, t1 = t1, t0
+        span = (t1 - t0).total_seconds()
+        offsets = np.arange(0.0, span, step_seconds)
+        offsets = np.append(offsets, span)
+        jd0, fr0 = datetime_to_jd(t0)
+        jd = np.full(offsets.shape, jd0)
+        fr = fr0 + offsets / 86400.0
+        pa, pb = positions(a, jd, fr), positions(b, jd, fr)
+        if pa is None or pb is None:
+            return False
+        return bool(np.all(np.linalg.norm(pa - pb, axis=1) <= km))
+
+    return within
+
+
+# A window screen: (catalog store, window start, window hours, threshold km) -> events.
+WindowFn = Callable[[Any, datetime, float, float], list[dict]]
+
+# The worker process's catalog, built once per worker from the text it was handed.
+_worker_store: Any = None
+
+
+def _init_worker(catalog_text: str) -> None:
+    global _worker_store
+    from sda.tle_store import TLEStore
+
+    store = TLEStore()
+    store.load_from_text(catalog_text)
+    _worker_store = store
+
+
+def _run_window(fn: WindowFn, start: datetime, hours: float, km: float) -> list[dict]:
+    return fn(_worker_store, start, hours, km)
+
+
+def catalog_text(records: Sequence[Any]) -> str:
+    """Three-line TLE text of the records (name, line 1, line 2), in their order."""
+    return "\n".join(f"{r.name}\n{r.line1}\n{r.line2}" for r in records) + "\n"
+
+
+def screen_in_windows(
+    store: Any,
+    fn: WindowFn,
+    start: datetime,
+    hours: float,
+    km: float,
+    workers: int,
+    chunk_hours: float = CHUNK_HOURS,
+) -> list[dict]:
+    """``fn`` over every window of the look-ahead, merged (``merge_window_events``).
+
+    With ``workers`` above 0 the windows run in that many worker processes, each
+    holding its own copy of the catalog, so the server process keeps its GIL and
+    its memory while a screen runs, and the memory goes back when the pool closes.
+    With 0 they run one after another here. A window that fails fails the screen.
+    """
+    windows = time_windows(start, hours, chunk_hours)
+    edges = [w_start for w_start, _ in windows[1:]]
+    # The elements as the screen starts: a refresh landing mid-screen must not change
+    # what the edge test propagates against what the windows screened.
+    records = store.get_all()
+    within = pair_within_fn({r.norad_id: r for r in records}, km)
+    if workers <= 0 or len(windows) == 1:
+        results = [fn(store, w_start, w_hours, km) for w_start, w_hours in windows]
+        return merge_window_events(results, edges, within)
+
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    text = catalog_text(records)
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(
+        max_workers=min(workers, len(windows)), mp_context=context,
+        initializer=_init_worker, initargs=(text,),
+    ) as pool:
+        _active_pools.add(pool)
+        try:
+            futures = [pool.submit(_run_window, fn, w_start, w_hours, km)
+                       for w_start, w_hours in windows]
+            results = [future.result() for future in futures]
+        except BaseException:
+            # One window failed (or the app is stopping): drop the queued ones.
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        finally:
+            _active_pools.discard(pool)
+    return merge_window_events(results, edges, within)
+
+
+# Worker pools of screens in progress, so shutting the app down cancels their
+# windows still queued instead of waiting for the whole look-ahead.
+_active_pools: set[Any] = set()
 
 
 # --- The screen ------------------------------------------------------------
@@ -416,7 +660,13 @@ _pending: set[asyncio.Task[bool]] = set()
 
 
 def cancel_pending() -> None:
-    """Cancel kicked runs that have not finished (the app shutting down)."""
+    """Cancel kicked runs that have not finished (the app shutting down).
+
+    Windows already running in a worker finish; the queued ones are dropped.
+    """
     for task in list(_pending):
         with contextlib.suppress(Exception):
             task.cancel()
+    for pool in list(_active_pools):
+        with contextlib.suppress(Exception):
+            pool.shutdown(wait=False, cancel_futures=True)

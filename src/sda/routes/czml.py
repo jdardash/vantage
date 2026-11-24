@@ -113,6 +113,7 @@ def _event_dict(event: ConjunctionEvent, store: TLEStore) -> dict[str, Any] | No
         "risk_color": _RISK_COLORS.get(risk, "#aaaaaa"),
         "miss_distance_km": event.miss_distance_km,
         "pc": pc,
+        "co_orbiting": event.co_orbiting,
         "primary_position": {"lat": lat, "lon": lon, "alt_km": alt_km},
     }
 

@@ -48,7 +48,12 @@ from sda.models import (
     RiskLevel,
     TLERecord,
 )
-from sda.probability import compute_pc_for_conjunction, sigma_from_tle_age
+from sda.probability import (
+    EXTENDED_DURATION_FRACTION,
+    compute_pc_for_conjunction,
+    extended_encounter_fraction,
+    sigma_from_tle_age,
+)
 from sda.propagator import (
     build_satrec,
     datetime_to_jd,
@@ -861,6 +866,77 @@ def _same_elements(tle_a: TLERecord, tle_b: TLERecord) -> bool:
     published with its station's elements, for example)."""
     sat_a, sat_b = build_satrec(tle_a), build_satrec(tle_b)
     return all(getattr(sat_a, f) == getattr(sat_b, f) for f in _PROPAGATION_FIELDS)
+
+
+# Formation label for a pair with identical element sets that no table rule names.
+DOCKED_FORMATION_LABEL = "Docked (identical element sets)"
+
+
+def _orbital_period_s(tle: TLERecord) -> float:
+    """Orbital period from the mean motion on line 2 (revs per day); 0 when unreadable."""
+    try:
+        revs_per_day = float(tle.line2[52:63])
+    except (ValueError, IndexError):
+        return 0.0
+    return 86400.0 / revs_per_day if revs_per_day > 0.0 else 0.0
+
+
+def _pair_period_s(tle_a: TLERecord, tle_b: TLERecord) -> float:
+    """The orbital period the extended-encounter test divides by: the shorter of the two.
+
+    An event's primary is only the first of the pair in catalog order, so neither
+    object's period is privileged. CARA does the same: UsageViolationPc2D.m and
+    PcMultiStep.m divide the encounter duration by ``min(Period1, Period2)``. The
+    shorter period gives the larger fraction, so the test never passes a pair that
+    either object's period would flag, and swapping the two never changes the flag.
+    An unreadable period is ignored; 0 when neither is readable (the probability
+    module then uses its nominal LEO period).
+    """
+    periods = [p for p in (_orbital_period_s(tle_a), _orbital_period_s(tle_b)) if p > 0.0]
+    return min(periods) if periods else 0.0
+
+
+def co_orbit_flag(
+    tle_a: TLERecord,
+    tle_b: TLERecord,
+    rel_speed_km_s: float,
+    sigma_a_km: float,
+    sigma_b_km: float,
+) -> tuple[str | None, str | None]:
+    """("docked" or "co-orbiting", the sentence shown in place of Pc), or (None, None).
+
+    A pair is flagged when crossing +/-3 combined sigma at ``rel_speed_km_s`` takes
+    longer than CARA's extended-encounter cutoff (``EXTENDED_DURATION_FRACTION`` of
+    the shorter orbital period, ``_pair_period_s``): the short-encounter 2D Pc does
+    not describe that encounter. Identical element sets are "docked".
+    """
+    fraction = extended_encounter_fraction(
+        rel_speed_km_s, math.hypot(sigma_a_km, sigma_b_km), _pair_period_s(tle_a, tle_b)
+    )
+    if not fraction > EXTENDED_DURATION_FRACTION:
+        return None, None
+    return _co_orbit_note(_same_elements(tle_a, tle_b), rel_speed_km_s, fraction)
+
+
+def _co_orbit_note(docked: bool, rel_speed_km_s: float, fraction: float) -> tuple[str, str]:
+    """("docked" or "co-orbiting", the sentence a page shows in place of Pc)."""
+    if docked:
+        return "docked", (
+            "Docked: both objects carry identical element sets, so SGP4 puts them at "
+            "one point and the miss distance is the shared orbit, not a measured "
+            "approach. A 2D Pc does not apply."
+        )
+    if not math.isfinite(fraction):
+        return "co-orbiting", (
+            "Co-orbiting: the pair has no relative motion at closest approach, so a "
+            "2D Pc does not apply."
+        )
+    return "co-orbiting", (
+        f"Co-orbiting: at {rel_speed_km_s * 1000.0:.1f} m/s the pair takes "
+        f"{fraction * 100.0:.0f}% of an orbit to cross its position uncertainty "
+        f"(the short-encounter limit is {EXTENDED_DURATION_FRACTION * 100.0:.0f}%), "
+        "so a 2D Pc does not apply."
+    )
 
 
 def _long_span_samples(
@@ -2084,21 +2160,36 @@ def find_conjunctions(
             bracket_seconds=interval_s,
         )
 
+        docked: bool | None = None
         for tca, miss_dist, rel_vel, pos_p, vel_p, pos_s, vel_s in approaches:
             risk = classify_risk(miss_dist, rel_vel)
+
+            # Docked or co-orbiting: the short-encounter 2D Pc does not apply,
+            # so none is computed (None, never a 0 that reads as "safe").
+            sigma_a = sigma_from_tle_age(_tle_age_hours(tle_a, tca))
+            sigma_b = sigma_from_tle_age(_tle_age_hours(tle_b, tca))
+            co_orbiting: str | None = None
+            pc_note: str | None = None
+            fraction = extended_encounter_fraction(
+                rel_vel, math.hypot(sigma_a, sigma_b), _pair_period_s(tle_a, tle_b)
+            )
+            if fraction > EXTENDED_DURATION_FRACTION:
+                if docked is None:
+                    docked = _same_elements(tle_a, tle_b)
+                co_orbiting, pc_note = _co_orbit_note(docked, rel_vel, fraction)
 
             # Compute collision probability with TLE-age-scaled covariance:
             # stale TLEs get a larger position sigma (Vallado 2013, Ch. 9)
             pc_result = None
-            if compute_probability:
+            if compute_probability and co_orbiting is None:
                 try:
                     pc_data = compute_pc_for_conjunction(
                         pos_primary_km=pos_p,
                         vel_primary_km_s=vel_p,
                         pos_secondary_km=pos_s,
                         vel_secondary_km_s=vel_s,
-                        sigma_primary_km=sigma_from_tle_age(_tle_age_hours(tle_a, tca)),
-                        sigma_secondary_km=sigma_from_tle_age(_tle_age_hours(tle_b, tca)),
+                        sigma_primary_km=sigma_a,
+                        sigma_secondary_km=sigma_b,
                     )
                     pc_result = CollisionProbability(**pc_data)
                 except Exception as exc:
@@ -2112,6 +2203,9 @@ def find_conjunctions(
                 tle_b.norad_id, tle_b.name, tle_b.line1,
                 rules=rules,
             )
+            formation_label = None if formation is None else formation.label
+            if formation is None and co_orbiting == "docked":
+                formation_label = DOCKED_FORMATION_LABEL
 
             event = ConjunctionEvent(
                 primary=tle_a.norad_id,
@@ -2123,10 +2217,12 @@ def find_conjunctions(
                 relative_velocity_km_s=round(rel_vel, 4),
                 risk=risk,
                 collision_probability=pc_result,
-                formation_excluded=formation is not None,
-                formation_label=None if formation is None else formation.label,
+                formation_excluded=formation_label is not None,
+                formation_label=formation_label,
                 screening_method=resolved_method,
                 regime=pair_regime(regimes[index_a], regimes[index_b]),
+                co_orbiting=co_orbiting,
+                pc_note=pc_note,
             )
             event.risk_score = risk_score(event, now=start)
             events.append(event)

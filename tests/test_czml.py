@@ -208,7 +208,8 @@ def test_route_exports_conjunction_among_listed_ids(client):
     assert ev["id"].startswith("conj-48274-53239-2026-03-22T")
     assert ev["name"] == "CSS (TIANHE) and CSS (WENTIAN)"
     assert ev["point"]["color"]["rgba"] == [255, 0, 0, 255]  # CRITICAL
-    assert re.fullmatch(r"\d+\.\d{3} km, CRITICAL, Pc \S+", ev["description"])
+    # Docked modules share one element set: no 2D Pc applies, and none is shown as 0.
+    assert ev["description"] == "0.000 km, CRITICAL, Pc n/a (docked)"
     assert re.search(r"\b1 conjunction within 10 km", body[0]["description"])
 
 

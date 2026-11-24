@@ -689,6 +689,27 @@ def sigma_from_tle_age(
     return base_sigma_km * scale
 
 
+def extended_encounter_fraction(
+    rel_speed_km_s: float,
+    combined_sigma_km: float,
+    orbital_period_s: float,
+) -> float:
+    """How long the pair takes to cross +/-3 combined sigma, as a fraction of an orbit.
+
+    The same duration ``pc_usage_checks`` tests for EXTENDED_ENCOUNTER (CARA
+    Pc2DExtendedCutoff), on an isotropic sigma. Above ``EXTENDED_DURATION_FRACTION``
+    the short-encounter 2D Pc does not describe the encounter: docked vehicles
+    (zero relative speed, an infinite fraction) and slowly drifting co-orbiting
+    objects. A non-positive or non-finite period is replaced by the nominal LEO one.
+    """
+    period = orbital_period_s
+    if not math.isfinite(period) or period <= 0.0:
+        period = _NOMINAL_PERIOD_S
+    if not math.isfinite(rel_speed_km_s) or rel_speed_km_s <= 0.0:
+        return math.inf
+    return 6.0 * max(combined_sigma_km, 0.0) / rel_speed_km_s / period
+
+
 # ---------------------------------------------------------------------------
 # Alfano series Pc, CARA-style usage checks, maximum-Pc utilities and
 # covariance realism / remediation.
@@ -738,6 +759,7 @@ _CLIP_FACTORS = (1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2)
 
 # CARA PcMultiStep.m usage-violation defaults.
 _EXTENDED_DURATION_FRACTION = 2e-2
+EXTENDED_DURATION_FRACTION = _EXTENDED_DURATION_FRACTION
 _OFFSET_CUTOFF = 1e-2
 _NOMINAL_PERIOD_S = 5400.0  # nominal LEO period, used when none is supplied
 

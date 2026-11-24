@@ -241,6 +241,8 @@ def test_live_screen_fn_matches_globe_request(monkeypatch):
     # has close pairs inside 50 km in two hours.
     monkeypatch.setenv("SDA_LIVE_SCREEN_HOURS", "2")
     monkeypatch.setenv("SDA_LIVE_SCREEN_KM", "50")
+    # In this process; tests/test_livescreen_windows.py runs the worker processes.
+    monkeypatch.setenv("SDA_LIVE_SCREEN_WORKERS", "0")
     from sda.demo_tles import DEMO_TLE_TEXT
     from sda.routes.conjlive import live_screen_fn
     from sda.tle_store import TLEStore

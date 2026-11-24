@@ -5201,7 +5201,7 @@ function openConjunctionDetail(eventData) {
     { label: 'RISK', value: eventData.risk, color: riskColor },
     { label: 'MISS DIST', value: eventData.miss_distance_km.toFixed(3) + ' km', color: 'var(--hud-color)' },
     { label: 'REL VEL', value: eventData.relative_velocity_km_s.toFixed(2) + ' km/s', color: 'var(--hud-color)' },
-    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : 'N/A', color: riskColor },
+    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : (eventData.co_orbiting ? 'N/A (' + eventData.co_orbiting + ')' : 'N/A'), color: riskColor },
     { label: 'PRIMARY', value: eventData.primary_name || String(eventData.primary), color: '#00d4ff' },
     { label: 'SECONDARY', value: eventData.secondary_name || String(eventData.secondary), color: '#00d4ff' },
   ];
@@ -5220,6 +5220,14 @@ function openConjunctionDetail(eventData) {
     box.appendChild(lbl);
     box.appendChild(val);
     stats.appendChild(box);
+  }
+  if (eventData.pc_note) {
+    // Docked or co-orbiting: say why there is no Pc rather than show a 0.
+    var note = document.createElement('div');
+    note.className = 'cd-pc-note';
+    note.style.cssText = 'grid-column:1/-1;font-size:10px;color:var(--hud-dim);padding:4px 2px;';
+    note.textContent = eventData.pc_note;
+    stats.appendChild(note);
   }
   // The event on screen is the open one from here on, charts or no charts:
   // a module acting on getConjunction() must never be handed the pair that
@@ -5336,6 +5344,13 @@ async function renderPcEvolutionChart(eventData) {
   var token = ++pcTrendToken;
   var history = Array.isArray(eventData.pc_history) ? eventData.pc_history.slice() : [];
 
+  if (eventData.co_orbiting) {
+    // Docked or co-orbiting: a 2D Pc does not apply at any lead time, so a trend
+    // of zeros would only mislead.
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(eventData.co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     if (IS_STATIC) {
       showPcTrendMessage('NO Pc HISTORY AVAILABLE. The static demo has no server to ' +
@@ -5348,11 +5363,17 @@ async function renderPcEvolutionChart(eventData) {
   }
 
   var returned = history.length;
+  var coOrbit = history.filter(function(h) { return h && h.co_orbiting; });
   // The trend is plotted on a log Pc axis, so a zero or non-finite Pc has
   // nowhere to go. Say which of the two happened instead of drawing nothing.
   history = history.filter(function(h) {
-    return h && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
+    return h && h.pc != null && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
   });
+  if (!history.length && coOrbit.length) {
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(coOrbit[0].co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     showPcTrendMessage(returned
       ? 'Pc IS ZERO AT EVERY LEAD TIME FOR THIS PAIR (' + returned + ' SAMPLES). ' +
