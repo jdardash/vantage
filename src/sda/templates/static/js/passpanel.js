@@ -493,8 +493,9 @@
 
   // The Doppler track of one pass for one downlink: every range-rate sample
   // the server sent (stepS seconds apart), with the shift and the frequency
-  // to tune. A point more than one and a half steps after the one before
-  // carries gap: true, so the curve breaks where SGP4 left instants out.
+  // to tune. A point the server marked gap_before (SGP4 refused the instant
+  // before it), or more than one and a half steps after the one before,
+  // carries gap: true, so the curve breaks where instants are missing.
   function dopplerTrack(samples, fHz, stepS) {
     var out = [];
     if (!isNum(fHz)) return out;
@@ -506,7 +507,8 @@
       if (!d || isNaN(shift)) return;
       var prev = out.length ? out[out.length - 1] : null;
       out.push({
-        gap: !!prev && !isNaN(maxGapMs) && d.getTime() - prev.ms > maxGapMs,
+        gap: !!prev && (s.gap_before === true ||
+          (!isNaN(maxGapMs) && d.getTime() - prev.ms > maxGapMs)),
         time: s.time, ms: d.getTime(), shiftHz: shift, hz: fHz + shift,
         elevation: isNum(s.elevation_deg) ? s.elevation_deg : NaN,
         azimuth: isNum(s.azimuth_deg) ? s.azimuth_deg : NaN
@@ -731,6 +733,12 @@
     var box = el('div', 'passpanel-radio');
     box.appendChild(lineRow('POINT', 'AOS az ' + row.rise.azimuth + ' ' + row.rise.compass +
       ', LOS az ' + row.set.azimuth + ' ' + row.set.compass));
+    if (row.rangeRateSkipped > 0) {
+      box.appendChild(el('div', 'passpanel-note', row.rangeRateSkipped +
+        (row.rangeRateSkipped === 1 ? ' instant' : ' instants') +
+        ' SGP4 could not propagate left out; ' + (row.rangeRate.length < 2 ?
+          'too few samples are left to draw a Doppler curve.' : 'the curve breaks there.')));
+    }
     if (!tx || !isNum(tx.downlinkHz)) return box;
     var track = dopplerTrack(row.rangeRate, tx.downlinkHz, row.rangeRateStep);
     if (track.length < 2) return box;
@@ -740,11 +748,6 @@
       ') to ' + formatMHz(last.hz) + ' MHz (' + formatShift(last.shiftHz) + ')'));
     var plot = dopplerPlot(track);
     if (plot) box.appendChild(plot);
-    if (row.rangeRateSkipped > 0) {
-      box.appendChild(el('div', 'passpanel-note', row.rangeRateSkipped +
-        (row.rangeRateSkipped === 1 ? ' instant' : ' instants') +
-        ' SGP4 could not propagate left out; the curve breaks there.'));
-    }
     var table = el('details', 'passpanel-dtable');
     var every = isNum(row.rangeRateStep) ? 'Every ' + stepText(row.rangeRateStep) + ' s: ' : '';
     table.appendChild(el('summary', '', every + tx.description + ' ' +

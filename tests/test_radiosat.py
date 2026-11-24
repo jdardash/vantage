@@ -287,6 +287,34 @@ def test_range_rate_track_counts_skipped_instants(iss_tle, first_pass, monkeypat
     assert not bad & set(times)
     gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:], strict=False)]
     assert gaps[2] == pytest.approx(3 * RANGE_RATE_STEP_S)
+    # The sample after the skipped run carries the break; no other does.
+    assert [s.gap_before for s in result.samples].count(True) == 1
+    assert result.samples[3].gap_before is True
+    assert result.samples[3].time == start + timedelta(seconds=50)
+
+
+def test_a_skip_just_before_the_end_is_marked_on_the_last_sample(
+    iss_tle, first_pass, monkeypatch
+):
+    """The last regular instant fails and the window ends 3 s later.
+
+    The kept samples are then 13 s apart, under one and a half steps, so only
+    the server's gap_before flag tells the curve to break there.
+    """
+    import sda.passes
+
+    start = first_pass.rise_time
+    end = start + timedelta(seconds=63)
+    real = sda.passes.build_satrec
+    bad = {start + timedelta(seconds=60)}
+    monkeypatch.setattr(sda.passes, "build_satrec", lambda tle: _FailingSatrec(real(tle), bad))
+    result = range_rate_track(iss_tle, MUNICH, start, end)
+    assert result.skipped == 1
+    last, before = result.samples[-1], result.samples[-2]
+    assert last.time == end and before.time == start + timedelta(seconds=50)
+    assert (last.time - before.time).total_seconds() < 1.5 * result.step_s
+    assert last.gap_before is True
+    assert not any(s.gap_before for s in result.samples[:-1])
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +363,8 @@ def test_passes_with_range_rate(passes_client: TestClient):
         assert samples[-1]["time"] == p["set_time"]
         assert samples[0]["range_rate_km_s"] < 0.0 < samples[-1]["range_rate_km_s"]
         assert set(samples[0]) == {
-            "time", "azimuth_deg", "elevation_deg", "range_km", "range_rate_km_s"
+            "time", "azimuth_deg", "elevation_deg", "range_km", "range_rate_km_s",
+            "gap_before",
         }
 
 

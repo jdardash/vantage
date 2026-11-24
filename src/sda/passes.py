@@ -322,6 +322,9 @@ class RangeRateSample(BaseModel):
     elevation_deg: float
     range_km: float
     range_rate_km_s: float
+    # True when SGP4 refused the instant just before this one, so a curve
+    # drawn through the track starts a new piece here.
+    gap_before: bool = False
 
 
 class RangeRateTrack(BaseModel):
@@ -373,11 +376,13 @@ def range_rate_track(
     frame = _observer_frame(observer)
     samples: list[RangeRateSample] = []
     skipped = 0
+    after_skip = False
     for moment in times:
         jd, fr = datetime_to_jd(moment)
         error, position, velocity = satrec.sgp4(jd, fr)
         if error != 0:
             skipped += 1
+            after_skip = True
             continue
         position_ef, _ = _earth_fixed_state(position, None, gmst_rad(moment))
         azimuth, elevation, range_km, _ = _look_from_frame(frame, position_ef, None)
@@ -390,8 +395,10 @@ def range_rate_track(
                 range_rate_km_s=round(
                     range_rate_eci_km_s(observer, position, velocity, moment), 6
                 ),
+                gap_before=after_skip,
             )
         )
+        after_skip = False
     return RangeRateTrack(step_s=round(step, 3), skipped=skipped, samples=samples)
 
 

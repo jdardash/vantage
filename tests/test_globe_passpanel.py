@@ -1434,6 +1434,24 @@ def test_doppler_curve_breaks_where_samples_are_missing():
     assert not any(p["gap"] for p in js("P.dopplerTrack(D, 437800000)", RATE_SAMPLES))
 
 
+def test_doppler_curve_breaks_on_a_skip_the_server_marked():
+    # 10 s apart, then the last sample 3 s after the one before: no time gap
+    # to see, but the server says SGP4 refused the instant between.
+    samples = [
+        dict(RATE_SAMPLES[0], time="2026-10-08T08:19:42Z"),
+        dict(RATE_SAMPLES[1], time="2026-10-08T08:19:52Z"),
+        dict(RATE_SAMPLES[2], time="2026-10-08T08:20:02Z"),
+        dict(RATE_SAMPLES[3], time="2026-10-08T08:20:05Z", gap_before=True),
+    ]
+    track = js("P.dopplerTrack(D, 437800000, 10)", samples)
+    assert [p["gap"] for p in track] == [False, False, False, True]
+    path = js("P.dopplerPath(P.dopplerTrack(D, 437800000, 10), 200, 50)", samples)
+    assert path.count("M") == 2 and path.count("L") == 2
+    unmarked = [dict(s, gap_before=False) for s in samples]
+    path = js("P.dopplerPath(P.dopplerTrack(D, 437800000, 10), 200, 50)", unmarked)
+    assert path.count("M") == 1
+
+
 RADIO_PASSES = {
     **PASSES_RESPONSE,
     "count": 1,
@@ -1519,6 +1537,33 @@ def test_pass_card_says_how_many_instants_sgp4_skipped():
     assert "2 instants SGP4 could not propagate left out; the curve breaks there." in out["text"]
     assert "Every 10 s: Mode V/V FM (crew R2+3) 145.8000 MHz" in out["text"]
     assert out["d"] is not None and out["d"].count("M") == 3
+
+
+def test_skipped_note_stays_when_too_few_samples_are_left_for_a_curve():
+    sparse = {
+        **RADIO_PASSES,
+        "passes": [dict(PASS_ONE, range_rate_samples=RATE_SAMPLES[:1], range_rate_step_s=10.0,
+                        range_rate_skipped=40)],
+    }
+    out = panel(
+        """
+        global.document.createElementNS = function (ns, tag) {
+          var e = new El(tag); e.ns = ns; return e;
+        };
+        var ctx = makeCtx();
+        P.init(ctx);
+        fill(ctx, '48.15', '11.58', '520');
+        await runPasses(ctx);
+        var svgs = findAll(ctx.mount, function (e) { return e.tagName === 'SVG'; });
+        return {text: ctx.mount.textContent, svgs: svgs.length};
+        """,
+        {"responses": {**OK_RESPONSES, "/passes": {"status": 200, "body": sparse},
+                       "/api/radiosat/25544": {"status": 200, "body": RADIO_RESPONSE}}},
+    )
+    assert ("40 instants SGP4 could not propagate left out; too few samples are left to"
+            " draw a Doppler curve.") in out["text"]
+    assert "TUNE" not in out["text"] and out["svgs"] == 0
+    assert "POINT AOS az 232 SW, LOS az 71 ENE" in out["text"]
 
 
 def test_a_transmitter_failure_keeps_the_passes_and_says_why():
