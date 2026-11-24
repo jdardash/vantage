@@ -805,3 +805,220 @@ def test_the_page_asks_about_the_sun_and_moon_only_for_empty_clicks():
     assert "!Cesium.defined(picked)" in tail
     assert "SDASkyView.spaceBodyAt(viewer, click.position)" in tail
     assert "showInfoCard(body)" in tail and "deselectEntity()" in tail
+
+
+# --- the sky view follows the phone (task 10) -----------------------------------------
+
+scenario("look", r"""
+  var S = window.SDASkyView;
+  function r(o) { return [o.az === null ? null : Math.round(o.az), Math.round(o.el)]; }
+  return [
+    r(S.lookFromOrientation(0, 90, 0)),
+    r(S.lookFromOrientation(90, 90, 0)),
+    r(S.lookFromOrientation(0, 135, 0)),
+    r(S.lookFromOrientation(0, 180, 0)),
+    r(S.lookFromOrientation(0, 90, 90))
+  ];
+""")
+
+
+def test_look_from_orientation(ran):
+    assert ran["look"] == [
+        [0, 0],     # alpha 0, beta 90, gamma 0: upright, facing north
+        [270, 0],   # alpha 90, beta 90: turned left, facing west
+        [0, 45],    # beta 135: tipped back 45 degrees
+        [None, 90], # beta 180: held overhead, screen down, looking at the zenith (az undefined)
+        [270, 0],   # alpha 0, beta 90, gamma 90
+    ]
+
+
+scenario("orientation_helpers", r"""
+  var S = window.SDASkyView;
+  function r(o) { return o ? [Math.round(o.az * 10) / 10, Math.round(o.el * 10) / 10] : null; }
+  return {
+    // iOS: alpha = 360 - webkitCompassHeading; elsewhere alpha as given
+    ios: S.orientationAlpha({ alpha: 12, webkitCompassHeading: 90 }),
+    iosNorth: S.orientationAlpha({ alpha: 12, webkitCompassHeading: 0 }),
+    plain: S.orientationAlpha({ alpha: 33 }),
+    none: S.orientationAlpha({ alpha: null }),
+    north: [S.orientationIsNorth({ absolute: true }), S.orientationIsNorth({ absolute: false }),
+            S.orientationIsNorth({ type: 'deviceorientationabsolute' }),
+            S.orientationIsNorth({ webkitCompassHeading: 10 })],
+    // 0.2 of the way, the short way round through north
+    wrap: r(S.smoothLook({ az: 350, el: 10 }, { az: 10, el: 20 }, 0.2)),
+    back: r(S.smoothLook({ az: 10, el: 0 }, { az: 350, el: 0 }, 0.2)),
+    zenith: r(S.smoothLook({ az: 123, el: 80 }, { az: null, el: 90 }, 0.2)),
+    first: r(S.smoothLook(null, { az: 45, el: 5 }, 0.2))
+  };
+""")
+
+
+def test_orientation_helpers(ran):
+    r = ran["orientation_helpers"]
+    assert r["ios"] == 270 and r["iosNorth"] == 0 and r["plain"] == 33 and r["none"] is None
+    assert r["north"] == [True, False, True, True]
+    assert r["wrap"] == [354.0, 12.0] and r["back"] == [6.0, 0.0]
+    assert r["zenith"] == [123.0, 82.0] and r["first"] == [45.0, 5.0]
+
+
+scenario("follow", r"""
+  window.DeviceOrientationEvent = function () {};
+  window.ontouchstart = null;
+  var S = window.SDASkyView;
+  var k = makeCtx();
+  var v = k.ctx.viewer;
+  S.init(k.ctx);
+  window.Astronomy = Astronomy;
+  buttonNamed(k.ctx.mount, 'LOOK UP HERE').fire('click');
+  await settle();
+  var hud = byClass(document.body, 'sky-hud')[0];
+  var msg = byClass(document.body, 'sky-msg')[0];
+  function aim() {
+    v._pre.forEach(function (fn) { fn(); });
+    var mm = /AZ ([0-9.]+).*EL (-?[0-9.]+)/.exec(byClass(hud, 'sky-read')[0].textContent);
+    return [+mm[1], +mm[2]];
+  }
+  function orient(ev) {
+    (winListeners[ev.type || 'deviceorientation'] || []).forEach(function (fn) { fn(ev); });
+  }
+  var btn = buttonNamed(hud, 'FOLLOW PHONE');
+  var before = aim();
+  btn.fire('click');
+  await settle();
+  var onMsg = msg.textContent;
+  var following = [S.isFollowing(), btn.has('on'),
+                   (winListeners.deviceorientation || []).length];
+  orient({ alpha: 90, beta: 90, gamma: 0, absolute: true });   // west: the first reading jumps
+  var first = aim();
+  var msgAfterFirst = msg.style.display;
+  orient({ alpha: 0, beta: 90, gamma: 0, absolute: true });    // north: 0.2 of the way
+  var second = aim();
+  orient({ alpha: 0, beta: 135, gamma: 0, absolute: true });   // tipped back 45 deg
+  var third = aim();
+  // a drag does not fight the phone
+  v.canvas.fire('pointerdown', { clientX: 800, clientY: 450 });
+  (winListeners.pointermove || []).forEach(function (fn) { fn({ clientX: 950, clientY: 300 }); });
+  (winListeners.pointerup || []).forEach(function (fn) { fn({}); });
+  var afterDrag = aim();
+  orient({ alpha: 0, beta: 135, gamma: 0, absolute: false });
+  var relative = msg.textContent;
+  btn.fire('click');
+  var off = [S.isFollowing(), btn.has('on'), (winListeners.deviceorientation || []).length];
+
+  // iOS refuses: the view stays where it is and the page says why
+  var DOE = window.DeviceOrientationEvent;
+  DOE.requestPermission = function () { return Promise.resolve('denied'); };
+  var held = aim();
+  btn.fire('click');
+  await settle();
+  var refused = { msg: msg.textContent, shown: msg.style.display, following: S.isFollowing(),
+    aim: aim(), held: held, status: byClass(k.ctx.mount, 'sky-status')[0].textContent };
+  DOE.requestPermission = function () { return Promise.reject(new Error('x')); };
+  btn.fire('click');
+  await settle();
+  var rejected = [msg.textContent, S.isFollowing()];
+
+  // iOS grants: the heading comes from webkitCompassHeading
+  DOE.requestPermission = function () { return Promise.resolve('granted'); };
+  btn.fire('click');
+  await settle();
+  orient({ alpha: 200, beta: 90, gamma: 0, webkitCompassHeading: 90 });  // east
+  var ios = aim();
+  var iosMsg = msg.style.display;
+  btn.fire('click');
+
+  // no reading ever arrives: after the wait the toggle gives up and says so
+  delete window.DeviceOrientationEvent.requestPermission;
+  btn.fire('click');
+  await settle();
+  var realNow = Date.now;
+  var t0 = realNow();
+  Date.now = function () { return t0 + 5000; };
+  try { aim(); } finally { Date.now = realNow; }
+  var silent = [msg.textContent, S.isFollowing(), (winListeners.deviceorientation || []).length];
+
+  // leaving the sky stops following and drops the listener
+  btn.fire('click');
+  await settle();
+  var onBeforeExit = S.isFollowing();
+  S.exit();
+  var afterExit = [S.isFollowing(), (winListeners.deviceorientation || []).length,
+                   msg.style.display];
+  return { before: before, onMsg: onMsg, following: following, first: first,
+    msgAfterFirst: msgAfterFirst, second: second, third: third, afterDrag: afterDrag,
+    relative: relative, off: off, refused: refused, rejected: rejected, ios: ios,
+    iosMsg: iosMsg, silent: silent, onBeforeExit: onBeforeExit, afterExit: afterExit,
+    texts: [S.FOLLOW_REFUSED, S.FOLLOW_SILENT, S.FOLLOW_RELATIVE] };
+""")
+
+
+def test_follow_phone_aims_the_sky(ran):
+    r = ran["follow"]
+    refused_text, silent_text, relative_text = r["texts"]
+    assert r["before"] == [180.0, 30.0]
+    assert r["onMsg"].startswith("Following the phone")
+    assert r["following"] == [True, True, 1]
+    assert r["first"] == [270.0, 0.0] and r["msgAfterFirst"] == "none"
+    # 0.2 of the way from west to north, the short way round
+    assert r["second"] == [288.0, 0.0]
+    assert r["third"] == [302.4, 9.0]
+    assert r["afterDrag"] == r["third"]
+    assert r["relative"] == relative_text
+    assert r["off"] == [False, False, 0]
+    assert refused_text == "Motion access was refused; the view stays where you put it."
+    ref = r["refused"]
+    assert ref["msg"] == refused_text and ref["shown"] == "block" and ref["following"] is False
+    assert ref["aim"] == ref["held"] and ref["status"] == refused_text
+    assert r["rejected"] == [refused_text, False]
+    assert r["ios"] == [90.0, 0.0] and r["iosMsg"] == "none"
+    assert r["silent"] == [silent_text, False, 0]
+    assert r["onBeforeExit"] is True
+    assert r["afterExit"] == [False, 0, "none"]
+
+
+scenario("follow_hidden", r"""
+  var k = makeCtx();
+  window.SDASkyView.init(k.ctx);
+  var plain = byTag(byClass(document.body, 'sky-hud')[0], 'BUTTON').map(function (b) {
+    return b.textContent; });
+  return { plain: plain, can: window.SDASkyView.canFollow(),
+    // the API without a touch screen (a desktop browser) still hides it
+    desktop: (function () { window.DeviceOrientationEvent = function () {};
+      return window.SDASkyView.canFollow(); })(),
+    phone: (function () { window.navigator = { maxTouchPoints: 5 };
+      return window.SDASkyView.canFollow(); })() };
+""")
+
+
+scenario("follow_absolute", r"""
+  window.DeviceOrientationEvent = function () {};
+  window.ontouchstart = null;
+  window.ondeviceorientationabsolute = null;
+  var k = makeCtx();
+  window.SDASkyView.init(k.ctx);
+  window.Astronomy = Astronomy;
+  buttonNamed(k.ctx.mount, 'LOOK UP HERE').fire('click');
+  await settle();
+  buttonNamed(byClass(document.body, 'sky-hud')[0], 'FOLLOW PHONE').fire('click');
+  await settle();
+  return { absolute: (winListeners.deviceorientationabsolute || []).length,
+           relative: (winListeners.deviceorientation || []).length };
+""")
+
+
+def test_follow_toggle_only_where_it_can_work(ran):
+    r = ran["follow_hidden"]
+    assert "FOLLOW PHONE" not in r["plain"] and r["can"] is False
+    assert r["desktop"] is False and r["phone"] is True
+    # Chrome on Android: the north-referenced event, not the relative one
+    assert ran["follow_absolute"] == {"absolute": 1, "relative": 0}
+
+
+def test_phone_layout_clears_the_sky_hud():
+    """On a 412 px phone the globe's zoom column sat on top of the sky HUD and the
+    cursor readout and 2D/3D switch showed through it (browser check, 2026-11-23)."""
+    text = MODULE.read_text(encoding="utf-8")
+    hidden = "body.sky-active .mt-readout, body.sky-active .mt-nav, body.sky-active .vm-float"
+    assert hidden in text
+    phone = text[text.index("@media (max-width: 700px)"):]
+    assert ".sky-hud { flex-wrap: wrap;" in phone
