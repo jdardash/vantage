@@ -359,3 +359,16 @@ project's own, shared with `static/js/omnisearch.js`.
 | Sun position | The project's own `sda.passes.solar_position_eci_km` and `gmst_rad`, checked against NREL SPA's published worked example (Reda and Andreas 2004) to 0.01 degree | Ours |
 | Clear-sky direct light | Meinel and Meinel (1976) direct-beam model with the Kasten and Young (1989) air mass, textbook formulas | Published formulas |
 | Donor search | GitHub "rooftop solar lidar" and "horizon DEM solar shading" (top hits: one-star or zero-star student projects, 2017 to 2026); pvlib has no surface-model horizon tracer. Nothing copied | n/a |
+## Import anything (task P2)
+
+| What | Source | License |
+| --- | --- | --- |
+| Zipped shapefile reader, `static/js/vendor/shp.min.js` | shpjs 6.2.0 (`shpjs` on npm, `dist/shp.min.js`), fetched 2026-11-23; bundles proj4 for the `.prj` reprojection and its own unzip | MIT, Copyright (c) 2014 Calvin Metcalf; full text in `static/js/vendor/NOTICE.txt` |
+| GeoTIFF reader, `static/js/vendor/geotiff.min.js` | geotiff.js 3.0.5 (`geotiff` on npm, `dist-browser/geotiff.js`), fetched 2026-11-23, the `sourceMappingURL` line removed | MIT, Copyright (c) 2015 EOX IT Services GmbH; full text in `NOTICE.txt` |
+| KMZ unzip, `static/js/vendor/jszip.min.js` | JSZip 3.10.2 (`jszip` on npm, `dist/jszip.min.js`), fetched 2026-11-23 | Dual MIT or GPLv3, used under MIT, Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, Antonio Afonso; full text in `NOTICE.txt` |
+| KML parsing in `static/js/importer.js` | This repo's `static/js/maptools.js` (`SDAMapTools.parseXml`, `descriptionFromHtml`); GPX files are handed to `SDAMapTools.importText` | Ours |
+| Numeric colour ramp | Viridis (matplotlib, Stefan van der Walt and Nathaniel Smith), ten stops | CC0 |
+| Categorical colour ramp | Tableau 10 colours (the matplotlib `tab10` list) | Colour values only |
+| Address geocoding, `src/sda/geocode_batch.py` and `POST /api/geocode/batch` | OpenStreetMap Nominatim (`nominatim.openstreetmap.org/search`), one request a second through `hostthrottle`, a generic `vantage/` User-Agent, answers cached 30 days, at most 500 addresses a batch | OpenStreetMap data (ODbL), credited in the import panel; Nominatim usage policy |
+| `tests/data/nominatim_search_white_house.json` | One live Nominatim search answer captured 2026-11-23 | ODbL |
+| Test fixtures in `tests/data/importer/` | Written by `tests/data/importer/make_fixtures.py` (stdlib only); city coordinates and populations rounded from public figures | Ours |

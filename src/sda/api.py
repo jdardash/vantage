@@ -49,6 +49,7 @@ from sda.routes.directions import router as directions_router
 from sda.routes.eonet import router as eonet_router
 from sda.routes.forecast import router as forecast_router
 from sda.routes.history import router as history_router
+from sda.routes.importer import router as importer_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
 from sda.routes.landclassify import router as landclassify_router
@@ -1089,6 +1090,7 @@ app.include_router(relmotion_router)
 app.include_router(trafficcounts_router)
 app.include_router(landclassify_router)
 app.include_router(lidar_roof_router)
+app.include_router(importer_router)
 
 
 def run() -> None:
