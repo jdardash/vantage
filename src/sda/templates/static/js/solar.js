@@ -10,11 +10,20 @@
 // unless a facing is typed in. The roof on the globe answers a click with its
 // own card (type "Solar roof").
 //
+// In the United States the roof is first read from free USGS 3DEP lidar through
+// GET /api/lidar/roof (src/sda/lidar_roof.py): the pitch and facing of its
+// sunniest face fill the tilt and facing boxes, and the shade from trees and
+// buildings around it, traced hour by hour on one day a month, goes to PVGIS as
+// shading_loss_pct. The card shows the loss and a month-by-hour shade grid.
+// Elsewhere, or when the lidar has nothing, one sentence says why and the manual
+// tilt and facing stay.
+//
 // Public surface (window.SDASolar):
 //   init(ctx) / setEnabled(on) / isActive()        (isActive: a roof is being drawn)
 //   startDraw() / finish() / cancel() / clear() / checkRoof(roof) / state()
 //   ringAreaM2(ring) / longSideAzimuth(ring) / centroid(ring) / compassName(deg)
 //   monthBars(monthly) / solarUrl(base, q) / ringFromEntity(entity, time)
+//   inUS(lat, lon) / lidarUrl(base, ring) / shadeColor(fraction)
 // Rings are [[lon, lat], ...] in degrees.
 (function (global) {
   'use strict';
@@ -34,6 +43,19 @@
     'to take its outline. Esc cancels.';
   var OFFLINE = 'The solar estimate needs the live server (PVGIS is asked from there).';
   var FAILED = 'The solar request failed; try again.';
+  var LIDAR_OUTSIDE = 'Lidar roof shading uses USGS 3DEP, which covers the United States ' +
+    'only; the tilt and facing stay manual.';
+  var LIDAR_FAILED = 'The lidar check failed; the tilt and facing stay manual.';
+  var LIDAR_READING = 'Reading the USGS 3DEP lidar for this roof...';
+  var LIDAR_CREDIT = 'Lidar: USGS 3D Elevation Program (public domain), surface model via ' +
+    'Microsoft Planetary Computer; ground: USGS 3DEP bare-earth DEM';
+  var SUN_COLOR = [255, 176, 0];
+  var SHADE_COLOR = [29, 59, 110];
+  // Coarse boxes 3DEP can cover (S, W, N, E): the 50 states, Puerto Rico and the
+  // Virgin Islands, Guam. The server checks for an actual survey.
+  var US_BOXES = [[24.3, -125.0, 49.5, -66.8], [51.0, -180.0, 71.6, -129.9],
+    [51.0, 172.0, 53.1, 180.0], [18.8, -160.3, 22.3, -154.7], [17.6, -67.4, 18.6, -64.5],
+    [13.2, 144.6, 13.7, 145.0]];
 
   // ---------------------------------------------------------------- pure helpers
 
@@ -144,6 +166,28 @@
     if (q.azimuth_deg != null && isFinite(q.azimuth_deg)) parts.push('azimuth_deg=' + q.azimuth_deg);
     if (q.shading_loss_pct) parts.push('shading_loss_pct=' + q.shading_loss_pct);
     return (base || '') + '/api/solar?' + parts.join('&');
+  }
+
+  function inUS(lat, lon) {
+    return US_BOXES.some(function (b) {
+      return lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3];
+    });
+  }
+
+  function lidarUrl(base, ring) {
+    var corners = closeRing(ring).map(function (p) {
+      return (Math.round(p[0] * 1e7) / 1e7) + ',' + (Math.round(p[1] * 1e7) / 1e7);
+    });
+    return (base || '') + '/api/lidar/roof?ring=' + encodeURIComponent(corners.join(';'));
+  }
+
+  // Sun yellow (no shade) to night blue (the whole face in shade); null is no
+  // direct sun on the panels at all.
+  function shadeColor(frac) {
+    if (frac == null || !isFinite(frac)) return 'rgba(255,255,255,0.06)';
+    var f = Math.max(0, Math.min(1, Number(frac)));
+    var c = SUN_COLOR.map(function (v, i) { return Math.round(v + (SHADE_COLOR[i] - v) * f); });
+    return 'rgb(' + c.join(',') + ')';
   }
 
   function propValue(p, time) {
@@ -438,9 +482,27 @@
 
     // -------- the roof and its card
 
-    function facingText(s, auto) {
+    function fromLidar(s, r) {
+      var L = r && r.lidar;
+      return !!(L && Math.round(L.tilt_deg) === Math.round(s.tilt_deg) &&
+        Math.round(L.azimuth_deg) % 360 === Math.round(s.azimuth_deg) % 360);
+    }
+
+    function facingText(s, r) {
+      var suffix = fromLidar(s, r) ? ' (lidar)' : (r && r.autoFacing ? ' (long side)' : '');
       return s.tilt_deg + ' deg / ' + Math.round(s.azimuth_deg) + ' deg ' +
-        compassName(s.azimuth_deg) + (auto ? ' (long side)' : '');
+        compassName(s.azimuth_deg) + suffix;
+    }
+
+    function lidarRoofText(L) {
+      return Math.round(L.tilt_deg) + ' deg pitch facing ' + Math.round(L.azimuth_deg) +
+        ' deg ' + L.compass + (L.flat ? ' (flat roof)' : '') +
+        (L.building_height_m != null ? ', ' + L.building_height_m + ' m tall' : '');
+    }
+
+    function shadingText(L) {
+      return L.shading_loss_pct + '% a year from trees and buildings within ' +
+        Math.round(L.surround_m) + ' m';
     }
 
     function roofRows() {
@@ -450,10 +512,18 @@
         rows.push(['Yearly yield', fmtKwh(s.yearly_kwh)]);
         rows.push(['Peak power', fmtKw(s.peak_power_kw)]);
         rows.push(['Panel area', fmtInt(s.panel_area_m2) + ' m2']);
-        rows.push(['Tilt / facing', facingText(s, r.autoFacing)]);
+        rows.push(['Tilt / facing', facingText(s, r)]);
         rows.push(['Source', CREDIT]);
       } else if (m.error) {
         rows.push(['Estimate', m.error]);
+      }
+      if (r.lidar) {
+        rows.push(['Roof (lidar)', lidarRoofText(r.lidar)]);
+        rows.push(['Shading loss', shadingText(r.lidar)]);
+        rows.push(['Lidar survey', (r.lidar.survey || 'USGS 3DEP') +
+          (r.lidar.survey_year ? ' (' + r.lidar.survey_year + ')' : '')]);
+      } else if (r.lidarNote) {
+        rows.push(['Lidar', r.lidarNote]);
       }
       return rows;
     }
@@ -586,9 +656,10 @@
         ui.card.appendChild(big);
         ui.card.appendChild(chart(s.monthly_kwh));
         ui.card.appendChild(row('Panel area', fmtInt(s.panel_area_m2) + ' m2 of ' +
-          fmtInt(s.area_m2) + ' m2 roof'));
+          (r.faceArea ? fmtInt(s.area_m2) + ' m2 ' + r.lidar.compass + ' face (roof ' +
+            fmtInt(r.area_m2) + ' m2)' : fmtInt(s.area_m2) + ' m2 roof')));
         ui.card.appendChild(row('Peak power', fmtKw(s.peak_power_kw)));
-        ui.card.appendChild(row('Tilt / facing', facingText(s, r.autoFacing)));
+        ui.card.appendChild(row('Tilt / facing', facingText(s, r)));
         ui.card.appendChild(row('Per kW peak', fmtKwh(s.specific_yield_kwh_per_kwp) + ' a year'));
         if (s.radiation_db) {
           ui.card.appendChild(row('Sunlight data', s.radiation_db +
@@ -602,8 +673,89 @@
         ui.card.appendChild(row('Roof area', fmtInt(r.area_m2) + ' m2'));
         if (m.error) ui.card.appendChild(small('solar-error', m.error));
       }
+      lidarBlock(r);
       if (r.from === 'OpenStreetMap building') {
         ui.card.appendChild(small('solar-credit', 'Roof outline: OpenStreetMap contributors (ODbL)'));
+      }
+    }
+
+    // The month-by-hour shade grid: a row per month (its representative day), a
+    // cell per solar hour; each cell names the sun and the roof's horizon.
+    function shadeGrid(L) {
+      var box = el('div', 'solar-shade-grid');
+      box.style.margin = '4px 0 2px';
+      (L.hourly_shade || []).forEach(function (hours, mi) {
+        var line = el('div', 'solar-shade-row');
+        line.style.display = 'flex';
+        line.style.alignItems = 'center';
+        line.style.gap = '1px';
+        line.style.height = '7px';
+        line.style.marginBottom = '1px';
+        var lab = el('div', 'solar-month', MONTHS[mi]);
+        lab.style.fontSize = '7px';
+        lab.style.width = '8px';
+        lab.style.opacity = '0.7';
+        line.appendChild(lab);
+        (hours || []).forEach(function (frac, hi) {
+          var cell = el('div', 'solar-shade-cell');
+          cell.style.flex = '1';
+          cell.style.height = '100%';
+          cell.style.background = shadeColor(frac);
+          var sun = L.sun_elevation_deg && L.sun_elevation_deg[mi] && L.sun_elevation_deg[mi][hi];
+          var hz = L.horizon_at_sun_deg && L.horizon_at_sun_deg[mi] &&
+            L.horizon_at_sun_deg[mi][hi];
+          var day = (L.days && L.days[mi]) || MONTH_NAMES[mi];
+          var tip = day + ', ' + hi + ':30 solar time: ';
+          if (sun == null) tip += 'sun down';
+          else if (frac == null) tip += 'sun ' + sun + ' deg, behind the panels';
+          else {
+            tip += 'sun ' + sun + ' deg, roof horizon ' + hz + ' deg, ' +
+              Math.round(frac * 100) + '% of the face in shade';
+          }
+          cell.title = tip;
+          line.appendChild(cell);
+        });
+        var pct = el('div', 'solar-shade-pct',
+          L.monthly_shading_pct ? L.monthly_shading_pct[mi] + '%' : '');
+        pct.style.fontSize = '7px';
+        pct.style.width = '26px';
+        pct.style.textAlign = 'right';
+        pct.style.opacity = '0.7';
+        line.appendChild(pct);
+        box.appendChild(line);
+      });
+      return box;
+    }
+
+    function lidarBlock(r) {
+      var L = r.lidar;
+      if (L) {
+        var head = el('div', 'solar-lidar');
+        head.style.marginTop = '6px';
+        head.style.paddingTop = '4px';
+        head.style.borderTop = '1px solid rgba(255,176,0,0.2)';
+        head.appendChild(row('Roof (lidar)', lidarRoofText(L)));
+        head.appendChild(row('Shading loss', shadingText(L)));
+        if ((L.faces || []).length > 1) {
+          head.appendChild(row('Faces', L.faces.map(function (f) {
+            return f.compass + ' ' + Math.round(f.tilt_deg) + ' deg ' +
+              Math.round(f.share * 100) + '%';
+          }).join(', ')));
+        }
+        head.appendChild(small('solar-note', 'Shade by solar hour, one day a month ' +
+          '(yellow sun, blue shade); loss per month on the right.'));
+        head.appendChild(shadeGrid(L));
+        head.appendChild(small('solar-note', L.method || ''));
+        var credit = small('solar-credit', LIDAR_CREDIT + '. Survey: ' +
+          (L.survey || 'USGS 3DEP') + (L.survey_year ? ' (' + L.survey_year + ')' : '') +
+          '; ' + (L.product_text || 'lidar surface model') + '.');
+        credit.style.overflowWrap = 'anywhere';
+        head.appendChild(credit);
+        ui.card.appendChild(head);
+      } else if (r.lidarNote) {
+        var note = small('solar-lidar-note', r.lidarNote);
+        note.style.marginTop = '4px';
+        ui.card.appendChild(note);
       }
     }
 
@@ -616,14 +768,62 @@
         return Promise.resolve(null);
       }
       var facing = longSideAzimuth(ring);
+      unfillLidar();
       m.roof = { ring: ring, lat: c.lat, lon: c.lon, area_m2: area, height_m: roof.height_m,
         name: roof.name, from: roof.from, longSide: facing ? facing.azimuth : null,
-        autoFacing: true };
+        autoFacing: true, lidar: null, lidarNote: null };
       m.result = null;
       m.error = null;
+      var r = m.roof;
+      var askLidar = !ctx.isStatic && inUS(c.lat, c.lon) && typeof global.fetch === 'function';
+      if (!ctx.isStatic && !inUS(c.lat, c.lon)) r.lidarNote = LIDAR_OUTSIDE;
+      if (askLidar) r.lidarNote = LIDAR_READING;
       drawRoof();
       showCard();
-      return estimate();
+      if (!askLidar) return estimate();
+      return lidarCheck(r).then(function () {
+        if (m.roof !== r || m.destroyed) return null;
+        return estimate();
+      });
+    }
+
+    // Boxes filled from the lidar go back to the defaults for the next roof.
+    function unfillLidar() {
+      var f = m.lidarFilled;
+      m.lidarFilled = null;
+      if (!f || !ui.tilt || !ui.face) return;
+      if (String(ui.tilt.value) === String(f.tilt)) ui.tilt.value = String(DEFAULT_TILT);
+      if (String(ui.face.value) === String(f.face)) ui.face.value = '';
+    }
+
+    function lidarCheck(r) {
+      setStatus(LIDAR_READING);
+      return global.fetch(lidarUrl(base, r.ring)).then(function (resp) {
+        return resp.json().catch(function () { return null; }).then(function (body) {
+          return resp.ok ? body : { available: false,
+            reason: body && typeof body.detail === 'string' ? body.detail : LIDAR_FAILED };
+        });
+      }, function () { return { available: false, reason: LIDAR_FAILED }; }).then(function (body) {
+        if (m.roof !== r || m.destroyed) return null;
+        if (body && body.available && isFinite(Number(body.tilt_deg)) &&
+            isFinite(Number(body.azimuth_deg))) {
+          r.lidar = body;
+          r.lidarNote = null;
+          var tilt = Math.max(0, Math.min(90, Math.round(Number(body.tilt_deg))));
+          var face = ((Math.round(Number(body.azimuth_deg)) % 360) + 360) % 360;
+          if (ui.tilt) ui.tilt.value = String(tilt);
+          if (ui.face) ui.face.value = String(face);
+          m.lidarFilled = { tilt: String(tilt), face: String(face) };
+          intel('Solar roof lidar: ' + lidarRoofText(body) + '; shading loss ' +
+            body.shading_loss_pct + '%');
+        } else {
+          r.lidar = null;
+          r.lidarNote = (body && body.reason) || LIDAR_FAILED;
+        }
+        refreshRows();
+        showCard();
+        return body;
+      });
     }
 
     function fail(text) {
@@ -641,13 +841,17 @@
       if (!r) return Promise.resolve(null);
       var typed = readFacing();
       r.autoFacing = typed == null;
-      var q = { lat: r.lat, lon: r.lon, area_m2: r.area_m2, tilt_deg: readTilt(),
-        azimuth_deg: typed != null ? typed : r.longSide };
+      // With lidar, panels go on the chosen face only, measured along its slope.
+      var face = r.lidar && Number(r.lidar.face_area_m2) > 0 ? Number(r.lidar.face_area_m2) : null;
+      r.faceArea = face;
+      var q = { lat: r.lat, lon: r.lon, area_m2: face || r.area_m2, tilt_deg: readTilt(),
+        azimuth_deg: typed != null ? typed : r.longSide,
+        shading_loss_pct: r.lidar ? Number(r.lidar.shading_loss_pct) || 0 : 0 };
       var gen = ++m.gen;
       if (ctx.isStatic) return Promise.resolve(fail(OFFLINE));
       var fetchFn = global.fetch;
       if (typeof fetchFn !== 'function') return Promise.resolve(fail(FAILED));
-      setStatus('Asking PVGIS about ' + fmtInt(r.area_m2) + ' m2 of roof...');
+      setStatus('Asking PVGIS about ' + fmtInt(q.area_m2) + ' m2 of roof...');
       return fetchFn(solarUrl(base, q)).then(function (resp) {
         return resp.json().catch(function () { return null; }).then(function (body) {
           if (!resp.ok) {
@@ -662,7 +866,7 @@
         }
         m.result = body;
         m.error = null;
-        setStatus('PVGIS estimate for ' + fmtInt(r.area_m2) + ' m2 at ' +
+        setStatus('PVGIS estimate for ' + fmtInt(r.faceArea || r.area_m2) + ' m2 at ' +
           r.lat.toFixed(4) + ', ' + r.lon.toFixed(4) + '.');
         intel('Solar roof: ' + fmtKwh(body.yearly_kwh) + ' a year from ' + fmtKw(body.peak_power_kw) +
           ' of panels');
@@ -675,6 +879,7 @@
 
     function clear() {
       cancel(true);
+      unfillLidar();
       m.gen++;
       m.roof = null;
       m.result = null;
@@ -774,7 +979,11 @@
       var m = current.m;
       return { drawing: m.drawing, corners: m.points.length,
         roof: m.roof ? { lat: m.roof.lat, lon: m.roof.lon, area_m2: m.roof.area_m2,
-          name: m.roof.name, from: m.roof.from, longSide: m.roof.longSide } : null,
+          name: m.roof.name, from: m.roof.from, longSide: m.roof.longSide,
+          lidar: m.roof.lidar ? { tilt_deg: m.roof.lidar.tilt_deg,
+            azimuth_deg: m.roof.lidar.azimuth_deg,
+            shading_loss_pct: m.roof.lidar.shading_loss_pct } : null,
+          lidarNote: m.roof.lidarNote } : null,
         result: m.result, error: m.error, status: m.status };
     },
     ringAreaM2: ringAreaM2,
@@ -784,6 +993,9 @@
     monthBars: monthBars,
     solarUrl: solarUrl,
     ringFromEntity: ringFromEntity,
+    inUS: inUS,
+    lidarUrl: lidarUrl,
+    shadeColor: shadeColor,
     fmtKwh: fmtKwh,
     DEFAULT_TILT: DEFAULT_TILT,
     CREDIT: CREDIT
