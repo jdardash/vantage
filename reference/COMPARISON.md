@@ -661,18 +661,23 @@ no amount of code creates (12.4).
 ### 12.1 The rivals kept moving
 
 Checked through the GitHub API on 2026-11-20 against the commit each clone in
-`reference/` was read at. Only commit titles were read, so a row says what a rival
-claims to have added, not what its code does. Reading that code is task 0 of the
-plan in 12.6.
+`reference/` was read at. On 2026-11-23 (task 0 of the plan in 12.6) the six active
+clones were fetched to their default-branch heads and the code behind each row was
+read there: gods-eye-view fca2c81d (2026-11-23), worldmonitor c770a787 (2026-11-23),
+keeptrack.space 575a8da (2026-11-21), satvis a6dff83 (2026-11-23), Shadowbroker
+b369362 (2026-11-23) and osiris 231881e (2026-11-22). The last column now says what
+the code does and where; the notes with line numbers are kept on this machine in
+`reference/notes/rescan-2026-11-20.md`. One claim from the commit titles was not
+found in the code: worldmonitor's alerts on collapsing airline departures.
 
-| Repo | Last push | Commits since our read | What the new commits add |
+| Repo | Last push | Commits since our read | What the code at the new head adds |
 | --- | --- | --- | --- |
-| gods-eye-view | 2026-11-20 | 4,553 | in the newest 250, mostly upkeep; a host can name the layers a bare address opens with |
-| worldmonitor | 2026-11-20 | 4,373 | "Orbital Watch": watched ground sites, the satellites covering each, imagery before and after an event date, reservoir water extent; alerts when airline departures collapse in six countries |
-| keeptrack.space | 2026-11-20 | 1,078 | a Most Tracked menu, ISS and Tiangong modules merged into their host, visiting vehicles hidden while docked |
-| satvis | 2026-11-17 | 663 | an iOS app, ground stations added from a menu on the globe, a 24-hour sun-synchronous crossing chart |
-| Shadowbroker | 2026-11-20 | 301 | an OSM basemap behind a tile proxy |
-| osiris | 2026-11-20 | 39 | at least 2,148 more keyless road cameras (Italy 967, Idaho 416, France 405, Delaware 360, plus Virginia, Maryland, South Carolina and Bizkaia), keyless wind and rain, "AI Analyze" on camera frames, Shodan port scans |
+| gods-eye-view | 2026-11-20 | 4,553 | camera viewshed (`src/data/cctvViewshed.js`) now with a monitor plane at the far end of each cone (`src/data/cctvFootprint.js`); Anime, Retro and Surveillance looks (`src/styles/`); live transit vehicles in about 50 cities and trains from 30 operator feeds; fire perimeters, restricted airspace, lightning, wildlife sightings and shipwrecks (`src/layers/`) |
+| worldmonitor | 2026-11-20 | 4,373 | "Orbital Watch" (`server/worldmonitor/orbital/v1/`, `shared/orbital/`): imaging passes over any point from 33 sensor profiles with a modelled swath each, scenes from five archives, watched sites and reservoirs; built but off unless the build sets `VITE_ENABLE_ORBITAL_WATCH` |
+| keeptrack.space | 2026-11-20 | 1,078 | a Most Tracked menu; proximity operations in the RIC frame with all-pairs GEO and LEO surveys and a Pc per pair (`src/plugins/proximity-ops/`); a "scenario" that is a named time window the clock stays inside (`src/plugins/scenario-management/`) |
+| satvis | 2026-11-17 | 663 | an iOS app; an installable PWA with offline tiles (`vite.config.ts`); several ground stations picked on the globe; pass notifications while the page is open; a sky view aimed by the phone's compass (`src/modules/DeviceAim.ts`); the 24-hour sun-synchronous crossing chart; imagery of past passes from NASA CMR and GIBS (`src/modules/overpassReplay.ts`) |
+| Shadowbroker | 2026-11-20 | 301 | an OSM basemap behind a cached tile proxy (`backend/routers/osm_tiles.py`); public SDR receivers, APRS and Meshtastic; Amtrak and Digitraffic trains; Sentinel-1 passes and ground change; a replay of every live layer |
+| osiris | 2026-11-20 | 39 | cameras from Italy, Idaho, France, Delaware, Virginia, Maryland, South Carolina and Bizkaia, then Scotland, Ireland and South Africa (`src/app/api/cctv/`); all but Traffic Scotland and Mississippi DOT's live streams are already in this application's import, Autostrade and SANRAL kept as links by their terms; keyless wind and rain; "AI Analyze" on camera frames; Shodan port scans |
 | satlas | 2026-09-10 | | quiet |
 | satguard | 2026-03-23 | | quiet |
 | worldview (shawn14) | 2026-03-03 | | quiet |
@@ -682,7 +687,8 @@ plan in 12.6.
 
 worldmonitor's Orbital Watch is the first rival move onto this application's
 ground: which satellites see a place, and what they saw. It is AGPL, so it is an
-idea source only.
+idea source only, and it ships switched off. satvis (MIT) has the copyable half:
+the scenes a satellite took on a past pass over a ground station.
 
 ### 12.2 Closed since section 9
 
@@ -706,16 +712,21 @@ idea source only.
 | OrbitVoyage | conjunction events pushed to the page as they are found | 1 |
 | satguard | conjunction heatmap | 2 |
 | spacetech-ssa | CZML export | 3 |
-| keeptrack.space | saved scenarios | 4 |
-| satguard, keeptrack.space | Clohessy-Wiltshire tradespace, proximity operations (RPO) | 5 |
+| keeptrack.space | saved scenarios (theirs is a named time window; task 4 saves every module's settings) | 4 |
+| satguard, keeptrack.space | Clohessy-Wiltshire tradespace (satguard), proximity operations with all-pairs GEO and LEO surveys and a Pc per pair (keeptrack) | 5 |
 | ARGOS ATLAS | drawn front lines in the 13 theatres shown as towns | 6 |
 | gods-eye-view | camera viewshed | 7 |
 | satvis | the PWA on the live app (ours installs only from the static build) | 8 |
 | satvis | pass notifications | 9 |
 | satvis | a sky view that follows the phone | 10 |
-| osiris, ARGOS ATLAS | more keyless road cameras; a count of live-video feeds to set beside ARGOS's 18,838 | 11 |
-| worldmonitor | which satellites image a place, and when | 12 |
+| osiris, ARGOS ATLAS | live video: 7,061 playable streams here against ARGOS's 18,838, with 12,692 HLS rows held but not played; Traffic Scotland and Mississippi DOT's live streams, which osiris has and we lack (its other new cameras are already in our import) | 11 |
+| worldmonitor, satvis | which satellites image a place, and when (worldmonitor, switched off in its builds); the scenes a past pass took (satvis) | 12 |
 | gods-eye-view | Anime style | 13 |
+| gods-eye-view | Retro and Surveillance looks | not yet planned (task 0 gap list) |
+| gods-eye-view, Shadowbroker | live transit vehicles and trains | not yet planned (task 0 gap list) |
+| gods-eye-view | fire perimeters, lightning, prohibited and restricted airspace | not yet planned (task 0 gap list) |
+| satvis | several ground stations picked on the globe; sun-synchronous crossing and orbit charts over the catalog | not yet planned (task 0 gap list) |
+| Shadowbroker | public SDR receivers and APRS; Sentinel-1 passes and ground change; replay of every live layer | not yet planned (task 0 gap list) |
 | keeptrack.space | renderer scale | measured in task 14 before it is claimed either way |
 | keeptrack.space | stereographic map | dropped: 2D mode with ground tracks and the polar plot already show what it shows |
 | keeptrack.space | Most Tracked | not planned: it ranks keeptrack's own usage, which no one else has |
