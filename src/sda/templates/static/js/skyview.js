@@ -79,6 +79,16 @@
   var AU_KM = 149597870.7;
   var LIGHT_MIN_PER_AU = 8.3167;
 
+  /** Phone pointing: low-pass share per reading, and how long to wait for a first one. */
+  var FOLLOW_SMOOTH = 0.2;
+  var FOLLOW_WAIT_MS = 4000;
+  var FOLLOW_ON = 'Following the phone: hold it up and point it at the sky.';
+  var FOLLOW_REFUSED = 'Motion access was refused; the view stays where you put it.';
+  var FOLLOW_SILENT = 'No compass or tilt readings came from this device (phones send them ' +
+    'only to https pages); the view stays where you put it.';
+  var FOLLOW_RELATIVE = 'This browser gives tilt but no compass north: up and down follow ' +
+    'the phone, the heading may be off.';
+
   var COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
                  'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
@@ -270,6 +280,85 @@
     return isFinite(n) ? n.toFixed(digits) : '--';
   }
 
+  /**
+   * Where the back of a phone points, from a W3C deviceorientation reading.
+   * The device frame is x right, y up the screen, z out of the screen; the
+   * reading rotates it into east-north-up as R = Rz(alpha) Rx(beta) Ry(gamma).
+   * The back of the device is -z, so the aim is R (0, 0, -1):
+   *   east  = -sin g cos a - cos g sin b sin a
+   *   north = -sin g sin a + cos g sin b cos a
+   *   up    = -cos b cos g
+   * az is null when the phone points straight up or down (no heading there).
+   * The screen's own orientation (portrait or landscape) does not move the
+   * back of the device, so it is not an input.
+   */
+  function lookFromOrientation(alphaDeg, betaDeg, gammaDeg) {
+    var a = alphaDeg * D2R;
+    var b = betaDeg * D2R;
+    var g = gammaDeg * D2R;
+    var sa = Math.sin(a);
+    var ca = Math.cos(a);
+    var sb = Math.sin(b);
+    var cb = Math.cos(b);
+    var sg = Math.sin(g);
+    var cg = Math.cos(g);
+    var east = -sg * ca - cg * sb * sa;
+    var north = -sg * sa + cg * sb * ca;
+    var up = -cb * cg;
+    var el = Math.asin(Math.max(-1, Math.min(1, up))) * R2D;
+    if (Math.sqrt(east * east + north * north) < 1e-9) return { az: null, el: el };
+    var az = Math.atan2(east, north) * R2D;
+    if (az < 0) az += 360;
+    if (az >= 360) az -= 360;
+    return { az: az + 0, el: el };
+  }
+
+  /**
+   * The compass angle alpha of a deviceorientation event, or null. iOS Safari
+   * gives a relative alpha and the true heading as webkitCompassHeading
+   * (clockwise from north), so alpha = 360 - heading there.
+   */
+  function orientationAlpha(ev) {
+    if (!ev) return null;
+    var h = ev.webkitCompassHeading;
+    if (typeof h === 'number' && isFinite(h) && h >= 0) return (360 - h) % 360;
+    return typeof ev.alpha === 'number' && isFinite(ev.alpha) ? ev.alpha : null;
+  }
+
+  /** True when the event's alpha is measured from north rather than an arbitrary start. */
+  function orientationIsNorth(ev) {
+    if (!ev) return false;
+    var h = ev.webkitCompassHeading;
+    return (typeof h === 'number' && isFinite(h) && h >= 0) || ev.absolute === true ||
+      ev.type === 'deviceorientationabsolute';
+  }
+
+  /**
+   * One low-pass step from prev towards next ({az, el}), k of the way, the short
+   * way round in azimuth. A null azimuth (straight up) keeps the previous one.
+   */
+  function smoothLook(prev, next, k) {
+    if (!next || !isFinite(next.el)) return prev;
+    if (!prev) return { az: next.az == null ? 0 : next.az, el: next.el };
+    var az = prev.az;
+    if (next.az != null && isFinite(next.az)) {
+      var d = ((((next.az - prev.az) % 360) + 540) % 360) - 180;
+      az = (((prev.az + k * d) % 360) + 360) % 360;
+    }
+    return { az: az, el: prev.el + k * (next.el - prev.el) };
+  }
+
+  /** A touch device whose browser has the orientation API (a desktop has the API, no sensor). */
+  function canFollow() {
+    try {
+      if (!('DeviceOrientationEvent' in global)) return false;
+      var nav = global.navigator;
+      return !!((nav && nav.maxTouchPoints > 0) || 'ontouchstart' in global);
+    } catch (e) {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------------
   // Loading
   // ---------------------------------------------------------------------
@@ -348,7 +437,24 @@
     '.sky-card .sky-card-act { margin-top: 6px; width: 100%; background: none; font: inherit;',
     '  border: 1px solid rgba(255,176,0,0.4); color: var(--hud-color, #ffb000); padding: 3px;',
     '  cursor: pointer; font-size: 9px; letter-spacing: 1px; }',
-    'body.sky-active #cesiumContainer canvas { cursor: grab; }'
+    'body.sky-active #cesiumContainer canvas { cursor: grab; }',
+    // The globe's own cursor readout, zoom column and 2D/3D switch do nothing
+    // while the sky view owns the camera, and on a phone they sat over the HUD.
+    'body.sky-active .mt-readout, body.sky-active .mt-nav, body.sky-active .vm-float {',
+    '  display: none !important; }',
+    '.sky-msg { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%);',
+    '  z-index: 45; display: none; max-width: min(420px, calc(100vw - 24px)); padding: 5px 9px;',
+    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(255,176,0,0.35); border-radius: 4px;',
+    '  font-size: 10px; line-height: 1.4; color: var(--hud-color, #ffb000); text-align: center; }',
+    '@media (max-width: 700px) {',
+    '  .sky-hud { flex-wrap: wrap; justify-content: center; gap: 5px 8px; bottom: 96px;',
+    '    max-width: calc(100vw - 16px); width: max-content; padding: 6px 8px;',
+    '    background: rgba(0,0,0,0.88); }',
+    '  .sky-hud .sky-read { flex-basis: 100%; text-align: center; }',
+    '  .sky-hud .sky-target:empty { display: none; }',
+    '  .sky-hud button { font-size: 10px; padding: 6px 9px; }',
+    '  .sky-msg { bottom: 196px; }',
+    '}'
   ].join('\n');
 
   function injectStyle() {
@@ -387,7 +493,9 @@
       fovy: DEFAULT_FOVY, saved: null, sky: null, astro: null, layers: null,
       noDaylight: false, showLines: true, showLabels: true, limit: null,
       targets: [], lastSkyUpdate: 0, picking: false, pickHandler: null, drag: null,
-      listeners: [], removePreRender: null, enuRot: null
+      listeners: [], removePreRender: null, enuRot: null,
+      follow: { on: false, asking: false, type: null, fn: null, started: 0, got: false,
+                warned: false }
     };
 
     function note(msg) { try { ctx.addIntelItem(msg); } catch (e) { /* keep going */ } }
@@ -436,10 +544,23 @@
     m.labelsBtn = button(null, 'LABELS', 'Names of stars, constellations and satellites');
     m.labelsBtn.classList.add('on');
     m.exitBtn = button(null, 'EXIT [ESC]', 'Back to the globe');
-    [m.read, m.target, m.sunRead, m.dayBtn, m.linesBtn, m.labelsBtn, m.exitBtn].forEach(
-      function (n) { m.hud.appendChild(n); });
+    // Only a touch device with an orientation API can aim the sky by pointing.
+    m.followBtn = canFollow() ? button(null, 'FOLLOW PHONE',
+      'Aim the sky by pointing the phone (compass and tilt)') : null;
+    [m.read, m.target, m.sunRead, m.dayBtn, m.linesBtn, m.labelsBtn, m.followBtn, m.exitBtn]
+      .forEach(function (n) { if (n) m.hud.appendChild(n); });
+    m.msg = el('div', 'sky-msg');
+    m.msg.setAttribute('role', 'status');
     global.document.body.appendChild(m.reticle);
     global.document.body.appendChild(m.hud);
+    global.document.body.appendChild(m.msg);
+
+    /** A sentence over the HUD (and in the panel), or nothing for an empty one. */
+    function say(text) {
+      m.msg.textContent = text || '';
+      m.msg.style.display = text ? 'block' : 'none';
+      if (text) setStatus(text);
+    }
 
     // -- card for whatever a click lands on ---------------------------------
 
@@ -880,8 +1001,96 @@
       m.target.textContent = hit ? hit.name : '';
     }
 
+    // -- following the phone ---------------------------------------------
+
+    function onOrientation(ev) {
+      var f = m.follow;
+      if (!m.active || !f.on) return;
+      var alpha = orientationAlpha(ev);
+      if (alpha === null || !isFinite(ev.beta) || !isFinite(ev.gamma) ||
+          ev.beta === null || ev.gamma === null) return;
+      var look = lookFromOrientation(alpha, ev.beta, ev.gamma);
+      var target = { az: look.az, el: Math.max(-20, Math.min(90, look.el)) };
+      if (!f.got) {
+        // The first reading jumps straight there; smoothing starts after it.
+        f.got = true;
+        m.aim = { az: target.az == null ? m.aim.az : target.az, el: target.el };
+        say('');
+      } else {
+        m.aim = smoothLook(m.aim, target, FOLLOW_SMOOTH);
+      }
+      if (!f.warned && !orientationIsNorth(ev)) {
+        f.warned = true;
+        say(FOLLOW_RELATIVE);
+      }
+    }
+
+    function attachFollow() {
+      var f = m.follow;
+      f.asking = false;
+      if (!m.active) return;
+      f.type = ('ondeviceorientationabsolute' in global) ? 'deviceorientationabsolute' :
+        'deviceorientation';
+      f.fn = onOrientation;
+      global.addEventListener(f.type, f.fn);
+      f.on = true;
+      f.got = false;
+      f.warned = false;
+      f.started = Date.now();
+      if (m.followBtn) m.followBtn.classList.add('on');
+      say(FOLLOW_ON);
+    }
+
+    function stopFollow(text) {
+      var f = m.follow;
+      if (f.fn && f.type) {
+        try { global.removeEventListener(f.type, f.fn); } catch (e) { /* keep going */ }
+      }
+      f.on = false;
+      f.fn = null;
+      f.type = null;
+      if (m.followBtn) m.followBtn.classList.remove('on');
+      say(text || '');
+    }
+
+    function startFollow() {
+      var f = m.follow;
+      if (f.on || f.asking) return Promise.resolve(f.on);
+      var DOE = global.DeviceOrientationEvent;
+      if (DOE && typeof DOE.requestPermission === 'function') {
+        // iOS asks once, and only from a tap: this runs inside the click.
+        f.asking = true;
+        var asked;
+        try { asked = Promise.resolve(DOE.requestPermission()); } catch (e) { asked = Promise.reject(e); }
+        return asked.then(function (state) {
+          if (state === 'granted') { attachFollow(); return true; }
+          f.asking = false;
+          say(FOLLOW_REFUSED);
+          return false;
+        }, function () {
+          f.asking = false;
+          say(FOLLOW_REFUSED);
+          return false;
+        });
+      }
+      attachFollow();
+      return Promise.resolve(true);
+    }
+
+    function checkFollow() {
+      var f = m.follow;
+      if (f.on && !f.got && Date.now() - f.started > FOLLOW_WAIT_MS) stopFollow(FOLLOW_SILENT);
+    }
+
+    if (m.followBtn) {
+      m.followBtn.addEventListener('click', function () {
+        if (m.follow.on) stopFollow(''); else startFollow();
+      });
+    }
+
     function onPreRender() {
       if (!m.active) return;
+      checkFollow();
       applyCamera();
       updateSky(false);
       updateSatLabels();
@@ -916,6 +1125,8 @@
       });
       listen(global, 'pointermove', function (e) {
         if (!m.drag) return;
+        // While the phone aims the view a drag would fight it; a tap still names things.
+        if (m.follow.on && m.follow.got) { m.drag = { x: e.clientX, y: e.clientY }; return; }
         var k = degPerPixel();
         look(-(e.clientX - m.drag.x) * k, (e.clientY - m.drag.y) * k);
         m.drag = { x: e.clientX, y: e.clientY };
@@ -1079,6 +1290,7 @@
       m.drag = null;
       m.press = null;
       hideCard();
+      stopFollow('');
       if (m.removePreRender) { m.removePreRender(); m.removePreRender = null; }
       m.listeners.forEach(function (off) { try { off(); } catch (e) { /* keep going */ } });
       m.listeners = [];
@@ -1187,6 +1399,7 @@
     m.enter = enter;
     m.exit = exit;
     m.identifyAt = identifyAt;
+    m.isFollowing = function () { return m.follow.on; };
     return m;
   }
 
@@ -1332,6 +1545,15 @@
     exit: function () { if (current) current.exit(); },
     isActive: function () { return !!(current && current.active); },
     identifyAt: function (x, y) { return current ? current.identifyAt(x, y) : null; },
+    isFollowing: function () { return !!(current && current.isFollowing()); },
+    lookFromOrientation: lookFromOrientation,
+    orientationAlpha: orientationAlpha,
+    orientationIsNorth: orientationIsNorth,
+    smoothLook: smoothLook,
+    canFollow: canFollow,
+    FOLLOW_REFUSED: FOLLOW_REFUSED,
+    FOLLOW_SILENT: FOLLOW_SILENT,
+    FOLLOW_RELATIVE: FOLLOW_RELATIVE,
     ASTRO_SRC: ASTRO_SRC,
     ASTRO_SRI: ASTRO_SRI,
     SKY_DATA_PATH: SKY_DATA_PATH,
