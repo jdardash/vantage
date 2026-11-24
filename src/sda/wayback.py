@@ -18,9 +18,15 @@ changes whose tiles have the same byte size are taken as one picture published
 twice and only the oldest (when it first appeared) is kept. A walk makes at most
 40 requests.
 
-Release dates are publication dates of the mosaic, not capture dates. Each
-release also names its metadata layer (``metadata_url``), where capture dates,
-resolution and provider live; the imagery-date readout reads those.
+Release dates are publication dates of the mosaic, not capture dates. The
+capture date, resolution and provider of the picture at a point come from Esri's
+keyless metadata: for today's World Imagery, the Citations layer (4) of the
+World_Imagery MapServer, one polygon per zoom range; for a Wayback release, the
+release's own metadata service (``metadata_url``), one sublayer per zoom from 23
+(layer 0) to 10 (layer 13), as Esri's wayback-core ``getMetadata`` reads it.
+Fields: SRC_DATE (YYYYMMDD) or SRC_DATE2 (ms), SRC_RES (metres), NICE_DESC
+(provider), NICE_NAME or SRC_DESC (the product). Answers are cached for a week
+per 0.01 degree cell, asked at the cell's centre.
 
 Requests to Esri's CDN go through ``hostthrottle`` with a 0.1 s gap (it is a
 commercial CDN, not a volunteer server, and a walk is up to 40 small JSON
@@ -35,8 +41,9 @@ import re
 import time
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -281,16 +288,227 @@ def local_changes(
     return list(result.changes)
 
 
+# ---------------------------------------------------------------- imagery dates
+
+CITATIONS_URL = (
+    "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/4/query"
+)
+CITATIONS_HOST = "services.arcgisonline.com"
+METADATA_HOST = "metadata.maptiles.arcgis.com"
+METADATA_FIELDS = (
+    "SRC_DATE,SRC_DATE2,SRC_RES,SRC_ACC,SRC_DESC,NICE_NAME,NICE_DESC,MinMapLevel,"
+    "MaxMapLevel,DrawOrder"
+)
+META_MAX_ZOOM = 23
+META_MIN_ZOOM = 10
+DATE_DEFAULT_ZOOM = 18
+CELL_DEG = 0.01
+DATE_TTL_S = 7 * 24 * 3600.0
+DATE_CACHE_MAX = 2048
+DATE_DOWN = (
+    "Esri's imagery metadata did not answer (busy or offline), so the capture date "
+    "is unknown for now."
+)
+DATE_NONE = "Esri lists no capture record for the imagery here."
+DATE_ATTRIBUTION = (
+    "Esri World Imagery metadata (Esri, Vantor, Earthstar Geographics, and the GIS User "
+    "Community)"
+)
+DATE_NOTE = (
+    "Capture date of the imagery at the view centre (0.01 degree cell), from Esri's "
+    "World Imagery metadata."
+)
+
+
+@dataclass(frozen=True)
+class ImageryDate:
+    """When and how the imagery at a point was captured (one metadata polygon)."""
+
+    date: date | None
+    resolution_m: float | None
+    source: str
+    name: str
+    accuracy_m: float | None = None
+    min_zoom: int | None = None
+    max_zoom: int | None = None
+    draw_order: int = 0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "date": self.date.isoformat() if self.date else None,
+            "resolution_m": self.resolution_m,
+            "source": self.source,
+            "name": self.name,
+            "accuracy_m": self.accuracy_m,
+        }
+
+
+def _num(raw: Any) -> float | None:
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _level(raw: Any) -> int | None:
+    value = _num(raw)
+    if value is None and raw in (0, "0"):
+        return 0
+    return int(value) if value is not None and value <= 99 else None
+
+
+def _capture_date(attrs: Mapping[str, Any]) -> date | None:
+    """SRC_DATE as YYYYMMDD, else SRC_DATE2 in ms since 1970; None when neither is sane."""
+    raw = attrs.get("SRC_DATE")
+    text = str(raw).strip() if isinstance(raw, (int, str)) and not isinstance(raw, bool) else ""
+    if len(text) == 8 and text.isdigit():
+        try:
+            when = date(int(text[:4]), int(text[4:6]), int(text[6:]))
+        except ValueError:
+            when = None
+        if when is not None and 1900 <= when.year <= 2100:
+            return when
+    ms = attrs.get("SRC_DATE2")
+    if isinstance(ms, (int, float)) and not isinstance(ms, bool) and math.isfinite(ms):
+        try:
+            day = datetime.fromtimestamp(ms / 1000.0, tz=UTC).date()
+        except (OverflowError, OSError, ValueError):
+            return None
+        if 1900 <= day.year <= 2100:
+            return day
+    return None
+
+
+def _text(raw: Any) -> str:
+    text = raw.strip() if isinstance(raw, str) else ""
+    return "" if text.lower() == "null" else text[:80]
+
+
+def parse_imagery_metadata(answer: Mapping[str, Any]) -> list[ImageryDate]:
+    """Every metadata polygon in an ArcGIS ``query`` answer (``{"features": [...]}``)."""
+    out: list[ImageryDate] = []
+    if not isinstance(answer, Mapping):
+        return out
+    for feature in answer.get("features") or []:
+        attrs = feature.get("attributes") if isinstance(feature, Mapping) else None
+        if not isinstance(attrs, Mapping):
+            continue
+        res = _num(attrs.get("SRC_RES"))
+        acc = _num(attrs.get("SRC_ACC"))
+        out.append(ImageryDate(
+            date=_capture_date(attrs),
+            resolution_m=round(res, 3) if res is not None else None,
+            source=_text(attrs.get("NICE_DESC")),
+            name=_text(attrs.get("NICE_NAME")) or _text(attrs.get("SRC_DESC")),
+            accuracy_m=round(acc, 2) if acc is not None else None,
+            min_zoom=_level(attrs.get("MinMapLevel")),
+            max_zoom=_level(attrs.get("MaxMapLevel")),
+            draw_order=_level(attrs.get("DrawOrder")) or 0,
+        ))
+    return out
+
+
+def pick_for_zoom(records: list[ImageryDate], zoom: int | None) -> ImageryDate | None:
+    """The polygon drawn at ``zoom``: in its zoom range, highest draw order, sharpest.
+
+    With no zoom, or none whose range holds it, every polygon competes, so the
+    answer is the sharpest imagery Esri has at the point.
+    """
+    if not records:
+        return None
+    fits = [
+        r for r in records
+        if zoom is not None
+        and (r.min_zoom is None or r.min_zoom <= zoom)
+        and (r.max_zoom is None or zoom <= r.max_zoom)
+    ]
+    pool = fits or records
+    return max(pool, key=lambda r: (
+        r.draw_order,
+        -(r.resolution_m if r.resolution_m is not None else math.inf),
+        r.date is not None,
+    ))
+
+
+def metadata_layer(zoom: int) -> int:
+    """The Wayback metadata sublayer for a zoom: 23 is layer 0, 10 and below layer 13."""
+    z = max(META_MIN_ZOOM, min(META_MAX_ZOOM, int(zoom)))
+    return META_MAX_ZOOM - z
+
+
+def date_cell(lat: float, lon: float) -> tuple[int, int, float, float]:
+    """(row, col, centre lat, centre lon) of the 0.01 degree cell holding the point."""
+    lon = ((lon + 180.0) % 360.0) - 180.0
+    i = math.floor(lat / CELL_DEG + 1e-9)
+    j = math.floor(lon / CELL_DEG + 1e-9)
+    clat = max(-89.995, min(89.995, round((i + 0.5) * CELL_DEG, 5)))
+    clon = max(-179.995, min(179.995, round((j + 0.5) * CELL_DEG, 5)))
+    return i, j, clat, clon
+
+
+def imagery_query_url(lat: float, lon: float, release: Release | None, zoom: int) -> str:
+    """The metadata ``query`` URL for a point: today's Citations layer, or a release's."""
+    if release is None or not release.metadata_url:
+        base = CITATIONS_URL
+    else:
+        base = f"{release.metadata_url.rstrip('/')}/{metadata_layer(zoom)}/query"
+    params = {
+        "f": "json",
+        "where": "1=1",
+        "outFields": METADATA_FIELDS,
+        "geometry": f"{lon:.5f},{lat:.5f}",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "returnGeometry": "false",
+    }
+    return base + "?" + urlencode(params)
+
+
+def _metadata_answer(answer: Any) -> list[ImageryDate] | None:
+    """Parsed polygons, or None when the answer is a failure (missing or an ArcGIS error)."""
+    if not isinstance(answer, Mapping) or "error" in answer:
+        return None
+    if not isinstance(answer.get("features"), list):
+        return None
+    return parse_imagery_metadata(answer)
+
+
+def imagery_date(
+    lat: float,
+    lon: float,
+    zoom: int | None = None,
+    fetch: Callable[[str], Any] = fetch_json,
+    release: Release | None = None,
+) -> ImageryDate | None:
+    """The capture record of the imagery at the point's cell (blocking; scripts and tests).
+
+    Raises ``LookupError`` with a sentence when the metadata service gives no usable answer.
+    """
+    _, _, clat, clon = date_cell(lat, lon)
+    z = zoom if zoom is not None else DATE_DEFAULT_ZOOM
+    records = _metadata_answer(fetch(imagery_query_url(clat, clon, release, z)))
+    if records is None:
+        raise LookupError(DATE_DOWN)
+    return pick_for_zoom(records, zoom if release is None else None)
+
+
 # ---------------------------------------------------------------- server side
 
 _releases_cache: list[Any] = []  # [monotonic time, list[Release]] once loaded
 _changes_cache: dict[tuple[int, int, int], tuple[float, dict[str, Any]]] = {}
+# (release or 0, metadata layer or -1, cell row, cell col) -> (time, polygons)
+_dates_cache: dict[tuple[int, int, int, int], tuple[float, list[ImageryDate]]] = {}
 
 
 def clear_cache() -> None:
     """Forget the release list and every tile's changes (tests)."""
     _releases_cache.clear()
     _changes_cache.clear()
+    _dates_cache.clear()
 
 
 async def get_json(url: str, host: str, gap_s: float = GAP_S) -> Any:
@@ -382,3 +600,59 @@ async def changes_payload(lat: float, lon: float, zoom: int = DEFAULT_ZOOM) -> d
         _changes_cache.pop(next(iter(_changes_cache)))
     _changes_cache[key] = (now, body)
     return {**base, **body}
+
+
+async def imagery_date_payload(
+    lat: float, lon: float, zoom: int | None = None, release: int | None = None,
+) -> dict[str, Any]:
+    """The capture date, resolution and provider of the imagery at a point.
+
+    ``release`` names a Wayback release (its own metadata is asked); without it,
+    today's World Imagery. Cached a week per 0.01 degree cell (and per zoom
+    layer for a release); a failure is a sentence in ``error`` and never cached.
+    """
+    row, col, clat, clon = date_cell(lat, lon)
+    base: dict[str, Any] = {
+        "lat": lat,
+        "lon": lon,
+        "cell": {"lat": clat, "lon": clon, "deg": CELL_DEG},
+        "zoom": zoom,
+        "release": None,
+        "release_date": None,
+        "date": None,
+        "resolution_m": None,
+        "source": "",
+        "name": "",
+        "accuracy_m": None,
+        "attribution": ATTRIBUTION if release is not None else DATE_ATTRIBUTION,
+        "note": DATE_NOTE,
+    }
+    rel: Release | None = None
+    if release is not None:
+        rels, error = await releases()
+        if error:
+            return {**base, "error": error}
+        rel = next((r for r in rels if r.num == release), None)
+        if rel is None or not rel.metadata_url:
+            return {**base, "error": f"Wayback release {release} has no metadata layer."}
+        base["release"] = rel.num
+        base["release_date"] = rel.date.isoformat()
+    z = zoom if zoom is not None else DATE_DEFAULT_ZOOM
+    key = (rel.num if rel else 0, metadata_layer(z) if rel else -1, row, col)
+    now = time.monotonic()
+    hit = _dates_cache.get(key)
+    if hit is not None and now - hit[0] < DATE_TTL_S:
+        records = hit[1]
+    else:
+        host = METADATA_HOST if rel else CITATIONS_HOST
+        got = _metadata_answer(await get_json(imagery_query_url(clat, clon, rel, z), host))
+        if got is None:
+            return {**base, "error": DATE_DOWN}
+        records = got
+        if len(_dates_cache) >= DATE_CACHE_MAX:
+            _dates_cache.pop(next(iter(_dates_cache)))
+        _dates_cache[key] = (now, records)
+    best = pick_for_zoom(records, zoom if rel is None else None)
+    if best is None:
+        return {**base, "message": DATE_NONE}
+    return {**base, **best.as_dict()}

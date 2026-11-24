@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,9 +46,11 @@ class FakeSource:
         self.answer = answer
         self.boxes: list[tuple[float, float, float, float]] = []
         self.tokens: list[str] = []
+        self.windows: list[Any] = []
 
-    async def __call__(self, box, token: str | None = None):
+    async def __call__(self, box, token: str | None = None, window: Any = None):
         self.boxes.append(box)
+        self.windows.append(window)
         if token is not None:
             self.tokens.append(token)
         if isinstance(self.answer, Exception):
@@ -350,3 +353,103 @@ def test_route_registered_in_app():
     r = TestClient(app).get("/api/streetlevel",
                             params={"south": 48.0, "west": 2.0, "north": 48.5, "east": 2.5})
     assert r.status_code == 400 and r.json()["detail"] == "Zoom in to see street-level imagery"
+
+
+# ---------------------------------------------------------------- back in time (P7)
+#
+# tests/data/panoramax_captures.json: eight real Panoramax pictures captured
+# 2026-11-23 round one spot in central Paris (2.3482279, 48.8584329), one per
+# capture month: six within 15 m (2023-04 to 2025-12) and two 29 m and 33 m away.
+
+SPOT = (2.3482279, 48.8584329)
+INSIDE_MONTHS = ["2023-04", "2024-10", "2025-05", "2025-07", "2025-08", "2025-12"]
+
+
+def test_capture_dates_within_15m():
+    imgs = parse_panoramax(load("panoramax_captures.json"))
+    assert len(imgs) == 8
+    got = streetlevel.captures_by_month(imgs, *SPOT)
+    assert [streetlevel.capture_month(i) for i in got] == INSIDE_MONTHS
+    assert all(streetlevel.distance_m(*SPOT, i.lon, i.lat) <= 15.0 for i in got)
+    # a second 2023-04 picture further off loses to the nearer one; undated ones never count
+    first = next(i for i in imgs if streetlevel.capture_month(i) == "2023-04")
+    far = replace(first, id="far", lon=SPOT[0] + 0.00012)          # about 9 m east
+    undated = replace(first, id="undated", captured=None, lon=SPOT[0])
+    again = streetlevel.captures_by_month([far, *imgs, undated], *SPOT)
+    assert [i.id for i in again if streetlevel.capture_month(i) == "2023-04"] == [first.id]
+    assert "undated" not in [i.id for i in again]
+    # a wider radius takes in the two further months
+    assert len(streetlevel.captures_by_month(imgs, *SPOT, radius_m=40.0)) == 8
+
+
+def test_before_after_filter(client, monkeypatch):
+    fake = FakeSource(load("panoramax_captures.json"))
+    monkeypatch.setattr(streetlevel, "fetch_panoramax", fake)
+    monkeypatch.delenv("MAPILLARY_TOKEN", raising=False)
+    params = {**SMALL_BOX, "after": "2024-01-01", "before": "2025-06-30"}
+    body = client.get("/api/streetlevel", params=params).json()
+    months = sorted(i["captured"][:7] for i in body["images"])
+    assert months == ["2024-07", "2024-10", "2025-05"]
+    assert body["after"] == "2024-01-01" and body["before"] == "2025-06-30"
+    assert fake.windows == [(date(2024, 1, 1), date(2025, 6, 30))]   # asked upstream too
+    only_old = client.get("/api/streetlevel", params={**SMALL_BOX, "before": "2023-12-31"}).json()
+    assert [i["captured"][:7] for i in only_old["images"]] == ["2023-04"]
+    assert "after" in only_old and only_old["after"] is None
+    plain = client.get("/api/streetlevel", params=SMALL_BOX).json()
+    assert plain["count"] == 8 and "after" not in plain
+    assert fake.windows[-1] is None          # no window, no extra argument
+    assert len(fake.windows) == 3            # each window is its own cache entry
+
+
+def test_before_after_refused_when_reversed_or_malformed(client, fake_panoramax):
+    bad = client.get("/api/streetlevel",
+                     params={**SMALL_BOX, "after": "2025-01-01", "before": "2024-01-01"})
+    assert bad.status_code == 400 and bad.json()["detail"] == "'after' is later than 'before'"
+    assert client.get("/api/streetlevel",
+                      params={**SMALL_BOX, "after": "June 2020"}).status_code == 422
+
+
+def test_date_window_goes_upstream(monkeypatch):
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        name = ("panoramax_captures.json" if request.url.host == "api.panoramax.xyz"
+                else "mapillary_images.json")
+        return httpx.Response(200, json=load(name))
+
+    box = (48.858, 2.347, 48.859, 2.349)
+
+    async def both():
+        await streetlevel.fetch_panoramax(box, window=(date(2019, 1, 1), date(2021, 12, 31)))
+        await streetlevel.fetch_panoramax(box, window=(None, date(2021, 12, 31)))
+        await streetlevel.fetch_mapillary(box, TOKEN, window=(date(2019, 1, 1), None))
+
+    _run_with(monkeypatch, handler, both)
+    assert seen[0].url.params["datetime"] == "2019-01-01T00:00:00Z/2021-12-31T23:59:59Z"
+    assert seen[1].url.params["datetime"] == "../2021-12-31T23:59:59Z"
+    assert seen[2].url.params["start_captured_at"] == "2019-01-01T00:00:00Z"
+    assert "end_captured_at" not in seen[2].url.params
+
+
+def test_captures_route(client, monkeypatch):
+    fake = FakeSource(load("panoramax_captures.json"))
+    monkeypatch.setattr(streetlevel, "fetch_panoramax", fake)
+    monkeypatch.delenv("MAPILLARY_TOKEN", raising=False)
+    body = client.get("/api/streetlevel/captures",
+                      params={"lat": SPOT[1], "lon": SPOT[0]}).json()
+    assert body["months"] == INSIDE_MONTHS and body["count"] == 6
+    assert body["captures"][0]["month"] == "2023-04" and body["captures"][0]["page_url"]
+    assert body["radius_m"] == 15.0 and body["sources"] == ["panoramax"]
+    s, w, n, e = fake.boxes[0]
+    assert n - s <= 0.0021 and e - w <= 0.0021              # a box just round the spot
+    assert client.get("/api/streetlevel/captures",
+                      params={"lat": 1, "lon": 1, "radius": 500}).status_code == 422
+
+
+def test_captures_route_source_down_is_a_sentence(client, monkeypatch):
+    monkeypatch.setattr(streetlevel, "fetch_panoramax",
+                        FakeSource(streetlevel.SourceDown(streetlevel.PANORAMAX_BUSY)))
+    monkeypatch.delenv("MAPILLARY_TOKEN", raising=False)
+    body = client.get("/api/streetlevel/captures", params={"lat": 48.85, "lon": 2.35}).json()
+    assert body["error"] == streetlevel.PANORAMAX_BUSY and body["captures"] == []

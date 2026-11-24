@@ -63,7 +63,7 @@ var ANSWER = { images: [
     "Mapillary's images to Panoramax's." };
 route('/api/streetlevel', ANSWER);
 function calls() {
-  return REQUESTS.filter(function (u) { return u.indexOf('/api/streetlevel') === 0; });
+  return REQUESTS.filter(function (u) { return u.indexOf('/api/streetlevel?') === 0; });
 }
 function ents() {
   var ds = v.dataSources.list.filter(function (d) { return d.name === 'sda-streetlevel'; })[0];
@@ -586,3 +586,91 @@ def test_page_registers_module():
 
 def test_module_never_uses_innerhtml():
     assert "innerHTML" not in MODULE.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- back in time (P7)
+
+PAST = r"""
+var X1 = img('x1', 5, 0, { captured: '2019-06-02T10:00:00Z', sequence: 's19' });
+var X2 = img('x2', 12, 0, { captured: '2019-06-20T10:00:00Z', sequence: 's19' });
+var X3 = img('x3', 0, 14, { captured: '2021-09-09T10:00:00Z', sequence: 's21' });
+var X4 = img('x4', 30, 0, { captured: '2020-01-01T10:00:00Z', sequence: 's20' });
+var X5 = img('x5', 2, 0, { captured: null, sequence: 'sx' });
+"""
+
+scenario("also_seen_pure", PAST + r"""
+var got = SDAStreetLevel.alsoSeen([A, X1, X2, X3, X4, X5], A);
+return { got: got.map(function (c) { return [c.month, c.image.id]; }),
+  wide: SDAStreetLevel.alsoSeen([A, X1, X2, X3, X4, X5], A, 40).map(function (c) {
+    return c.month; }),
+  month: SDAStreetLevel.monthOf(A), none: SDAStreetLevel.alsoSeen([X1], null).length };
+""")
+
+
+def test_also_seen_lists_other_months_within_15m(ran):
+    got = value(ran, "also_seen_pure")
+    # one stop per month, the nearest picture of it; 30 m away and undated left out
+    assert got["got"] == [["2019-06", "x1"], ["2021-09", "x3"]]
+    assert got["wide"] == ["2019-06", "2020-01", "2021-09"]
+    assert got["month"] == "2024-08" and got["none"] == 0
+
+
+scenario("also_seen_card", PAST + r"""
+route('/api/streetlevel/captures', { captures: [X1, X3, A], months: ['2019-06', '2021-09',
+  '2024-08'], count: 3, sources: ['panoramax'], failed: [], attribution: [] });
+setCamera(v, 2.35, 0, 450);
+SDAStreetLevel.init(ctx);
+SDAStreetLevel.open(A);
+await settle();
+var asked = REQUESTS.filter(function (u) { return u.indexOf('/api/streetlevel/captures') === 0; });
+var row = byClass(document.body, 'sl-also')[0];
+var first = byClass(row, 'sl-when').map(function (b) { return b.textContent; });
+var title = byClass(row, 'sl-when')[0].title;
+byClass(row, 'sl-when')[0].fire('click');
+await settle();
+var after = byClass(row, 'sl-when').map(function (b) { return b.textContent; });
+return { asked: asked[0], first: first, title: text({ textContent: title }),
+  shown: row.style.display, open: SDAStreetLevel.state().open, after: after,
+  head: text(byClass(document.body, 'sl-title')[0]) };
+""")
+
+
+def test_card_steps_between_capture_dates(ran):
+    got = value(ran, "also_seen_card")
+    assert got["asked"] == "/api/streetlevel/captures?lat=0.000000&lon=2.350000"
+    assert got["first"] == ["2019-06", "2021-09"] and got["shown"] == ""
+    assert got["title"].startswith("Open the 2019-06 capture, 5 m away, by Britzz on Panoramax")
+    assert got["open"] == "panoramax:x1"
+    assert got["head"].endswith("2019-06-02")
+    assert got["after"] == ["2021-09", "2024-08"]   # from 2019 the other dates, now 2024 too
+
+
+scenario("date_window", r"""
+setCamera(v, 2.35, 0, 450);
+SDAStreetLevel.init(ctx);
+await SDAStreetLevel.setEnabled(true);
+await settle();
+var before = calls().length;
+await SDAStreetLevel.setDates('2019-01-01', '2021-12-31');
+await settle();
+var url = calls()[calls().length - 1];
+var reversed = SDAStreetLevel.setDates('2022-01-01', '2020-01-01');
+var status = SDAStreetLevel.state().status;
+var inputs = byTag(mount, 'INPUT').filter(function (i) { return i.type === 'date'; });
+await SDAStreetLevel.setDates('', '');
+await settle();
+return { before: before, url: url, status: status, inputs: inputs.length,
+  values: inputs.map(function (i) { return i.value; }), cleared: calls()[calls().length - 1],
+  intel: INTEL.filter(function (t) { return t.indexOf('Street level:') === 0; }) };
+""")
+
+
+def test_capture_date_window_asks_the_server(ran):
+    got = value(ran, "date_window")
+    assert got["before"] == 1
+    assert got["url"].endswith("&after=2019-01-01&before=2021-12-31")
+    assert got["status"] == 'The "from" date is after the "to" date.'
+    assert got["inputs"] == 2 and got["values"] == ["", ""]
+    assert "after=" not in got["cleared"]
+    assert got["intel"] == ["Street level: pictures captured from 2019-01-01 to 2021-12-31",
+                            "Street level: all capture dates"]

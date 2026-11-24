@@ -21,6 +21,13 @@
 //
 //   SDAStreetLevel.nearest(images, lon, lat)            -> image | null
 //   SDAStreetLevel.nextAlong(images, current, heading)  -> image | null
+//   SDAStreetLevel.alsoSeen(images, current)            -> [{month, image}], oldest first
+//
+// Back in time (Google's "see more dates"): the viewer's "Also seen" row lists the
+// other months the spot was captured within 15 m (GET /api/streetlevel/captures asks
+// both sources for every date there) and opens the nearest picture of the month
+// clicked. The panel's "Captured from / to" dates limit the coverage to a period
+// (GET /api/streetlevel after= and before=, applied by both sources upstream).
 
 (function (global) {
   'use strict';
@@ -37,6 +44,8 @@
   var NEXT_MAX_M = 40;
   var NEXT_CONE_DEG = 60;
   var LINK_MAX_M = 40;            // pictures further apart are not joined into one line
+  var CAPTURE_RADIUS_M = 15;      // "Also seen": other captures of the same spot
+  var PAST_MAX = 600;
   var STORE_MAX = 3000;
   var MOVE_DEBOUNCE_MS = 300;
   var R_EARTH_M = 6371008.8;
@@ -210,6 +219,44 @@
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
+  // "2021-09", or '' for an undated picture.
+  function monthOf(img) {
+    var t = capturedMs(img);
+    if (!isNum(t)) return '';
+    var d = new Date(t);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1);
+  }
+
+  // The nearest dated picture of each month within radiusM of a point, oldest first.
+  function capturesByMonth(images, lon, lat, radiusM) {
+    var r = isNum(radiusM) ? radiusM : CAPTURE_RADIUS_M;
+    var here = { lon: lon, lat: lat };
+    var best = {};
+    (images || []).forEach(function (img) {
+      var month = usable(img) ? monthOf(img) : '';
+      if (!month) return;
+      var d = distanceM(here, img);
+      if (d > r) return;
+      if (!best[month] || d < best[month].d) best[month] = { d: d, image: img };
+    });
+    return Object.keys(best).sort().map(function (month) {
+      return { month: month, image: best[month].image };
+    });
+  }
+
+  // The other months the spot of `current` was captured: [{month, image}], oldest first.
+  function alsoSeen(images, current, radiusM) {
+    if (!usable(current)) return [];
+    var own = monthOf(current);
+    return capturesByMonth(images, current.lon, current.lat, radiusM).filter(function (c) {
+      return c.month !== own;
+    });
+  }
+
+  function validDay(s) {
+    return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  }
+
   // "2024-08-06 05:58 UTC", or "date unknown".
   function formatDate(iso) {
     var t = iso ? Date.parse(iso) : NaN;
@@ -298,7 +345,15 @@
     '.sl-foot { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;',
     '  padding: 5px 8px; border-top: 1px solid rgba(255,176,0,0.15); }',
     '.sl-foot a { color: var(--hud-color, #ffb000); }',
-    '.sl-meta { color: var(--hud-dim, #c08a1a); }'
+    '.sl-meta { color: var(--hud-dim, #c08a1a); }',
+    '.sl-also { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;',
+    '  padding: 4px 8px; border-top: 1px solid rgba(255,176,0,0.15); }',
+    '.sl-also .sl-btn { font-size: 10px; padding: 1px 7px; }',
+    '.sl-dates { display: flex; gap: 4px; align-items: center; font-size: 9px;',
+    '  margin-bottom: 5px; flex-wrap: wrap; }',
+    '.sl-dates input { background: rgba(0,0,0,0.5); color: var(--hud-color, #ffb000);',
+    '  border: 1px solid rgba(255,176,0,0.4); font-family: inherit; font-size: 9px;',
+    '  padding: 1px 2px; color-scheme: dark; }'
   ].join('\n');
 
   // ---------------------------------------------------------------------
@@ -370,7 +425,7 @@
     var base = typeof ctx.api === 'string' ? ctx.api : '';
     var m = { on: false, store: {}, order: [], box: null, gen: 0, ds: null, status: '',
       sources: [], open: null, timer: null, psv: null, lastNote: '', destroyed: false,
-      nearBox: null, nearPending: null };
+      nearBox: null, nearPending: null, after: '', before: '', past: {}, pastCount: 0 };
     var ui = {};
     var view = {};
     var unhook = [];
@@ -441,6 +496,20 @@
       ui.nearest.disabled = !!ctx.isStatic;
       row.appendChild(ui.nearest);
       body.appendChild(row);
+      var dates = el('div', 'sl-dates');
+      dates.appendChild(el('span', null, 'Captured from'));
+      ui.after = el('input');
+      ui.after.type = 'date';
+      ui.after.title = 'Only pictures captured on or after this day (UTC)';
+      dates.appendChild(ui.after);
+      dates.appendChild(el('span', null, 'to'));
+      ui.before = el('input');
+      ui.before.type = 'date';
+      ui.before.title = 'Only pictures captured on or before this day (UTC)';
+      dates.appendChild(ui.before);
+      ui.after.addEventListener('change', function () { setDates(ui.after.value, ui.before.value); });
+      ui.before.addEventListener('change', function () { setDates(ui.after.value, ui.before.value); });
+      body.appendChild(dates);
       ui.status = el('div', 'sl-status', ctx.isStatic ? TEXT.staticMode : TEXT.off);
       m.status = ui.status.textContent;
       body.appendChild(ui.status);
@@ -526,7 +595,63 @@
 
     function query(box) {
       return '?south=' + box.south + '&west=' + box.west + '&north=' + box.north +
-        '&east=' + box.east;
+        '&east=' + box.east + (m.after ? '&after=' + m.after : '') +
+        (m.before ? '&before=' + m.before : '');
+    }
+
+    // Limit the coverage to a period (either end may be ''): the pictures held so far
+    // are dropped and the view asked for again with the dates.
+    function setDates(after, before) {
+      after = validDay(after) ? after : '';
+      before = validDay(before) ? before : '';
+      if (after && before && after > before) {
+        setStatus('The "from" date is after the "to" date.');
+        return Promise.resolve(null);
+      }
+      if (after === m.after && before === m.before) return Promise.resolve(null);
+      m.after = after;
+      m.before = before;
+      if (ui.after && ui.after.value !== after) ui.after.value = after;
+      if (ui.before && ui.before.value !== before) ui.before.value = before;
+      m.store = {};
+      m.order = [];
+      m.box = null;
+      m.nearBox = null;
+      m.gen++;
+      if (m.on) draw();
+      intel('Street level: ' + (after || before
+        ? 'pictures captured ' + (after ? 'from ' + after + ' ' : '') + (before ? 'to ' + before : '')
+        : 'all capture dates'));
+      return refresh();
+    }
+
+    // Every month the spot round an open picture was captured (all dates, whatever the
+    // panel's period), kept apart from the coverage so the map still shows the period.
+    function rememberPast(list) {
+      if (m.pastCount > PAST_MAX) { m.past = {}; m.pastCount = 0; }
+      (list || []).forEach(function (img) {
+        if (!usable(img) || !img.id) return;
+        if (!m.past[key(img)]) m.pastCount++;
+        m.past[key(img)] = img;
+      });
+    }
+
+    function pastImages() {
+      return Object.keys(m.past).map(function (k) { return m.past[k]; });
+    }
+
+    function loadCaptures(img) {
+      if (ctx.isStatic || !usable(img)) return Promise.resolve(null);
+      var url = base + '/api/streetlevel/captures?lat=' + img.lat.toFixed(6) + '&lon=' +
+        img.lon.toFixed(6);
+      return global.fetch(url).then(function (resp) {
+        return resp.ok ? resp.json() : null;
+      }).then(function (body) {
+        if (m.destroyed || !body) return null;
+        rememberPast(body.captures);
+        if (m.open) fillAlso(m.open);
+        return body;
+      }, function () { return null; });
     }
 
     // Ask the server for the pictures around a point. Resolves to the answer, or
@@ -576,7 +701,7 @@
           if (!r.ok) m.nearBox = null;
           if (m.open && r.body.error) say(r.body.error);
         }
-        if (r.ok) { remember(r.body.images); if (m.on) draw(); }
+        if (r.ok) { remember(r.body.images); if (m.on) draw(); if (m.open) fillAlso(m.open); }
         return r.body;
       }).then(null, function () {
         m.nearBox = null;
@@ -795,6 +920,9 @@
       [view.date, view.kind, view.author, view.license, view.privacy].forEach(function (n) {
         view.foot.appendChild(n);
       });
+      view.also = el('div', 'sl-also');
+      view.also.style.display = 'none';
+      root.appendChild(view.also);
       root.appendChild(view.foot);
       doc.body.appendChild(root);
       view.root = root;
@@ -903,6 +1031,26 @@
       view.link.textContent = 'Report or open on ' + sourceName(img.source);
     }
 
+    // "Also seen 2019-06 2021-09": the other months this spot was captured, each a
+    // button that opens the nearest picture of that month.
+    function fillAlso(img) {
+      if (!view.also) return [];
+      var list = alsoSeen(images().concat(pastImages()), img, CAPTURE_RADIUS_M);
+      view.also.textContent = '';
+      view.also.style.display = list.length ? '' : 'none';
+      if (!list.length) return list;
+      view.also.appendChild(el('span', 'sl-meta', 'Also seen'));
+      list.forEach(function (c) {
+        var b = el('button', 'sl-btn sl-when', c.month);
+        b.title = 'Open the ' + c.month + ' capture, ' + Math.round(distanceM(img, c.image)) +
+          ' m away, by ' + (c.image.author || 'unknown') + ' on ' + sourceName(c.image.source);
+        b.setAttribute('data-month', c.month);
+        b.addEventListener('click', function () { openImage(c.image); });
+        view.also.appendChild(b);
+      });
+      return list;
+    }
+
     function openImage(img) {
       if (!usable(img)) return null;
       buildViewer();
@@ -919,7 +1067,9 @@
             (img.author || 'unknown'), type: 'street-image', rows: detailRows(img) });
         } catch (err) { /* the info card is optional */ }
       }
+      fillAlso(img);
       loadNear(img);
+      loadCaptures(img);
       return img;
     }
 
@@ -964,6 +1114,7 @@
       refresh: refresh,
       openImage: openImage,
       openNearest: openNearest,
+      setDates: setDates,
       step: step,
       close: closeViewer,
       images: images,
@@ -990,6 +1141,12 @@
     isEnabled: function () { return wanted; },
     nearest: nearest,
     nextAlong: nextAlong,
+    alsoSeen: alsoSeen,
+    capturesByMonth: capturesByMonth,
+    monthOf: monthOf,
+    setDates: function (after, before) {
+      return current ? current.setDates(after, before) : Promise.resolve(null);
+    },
     visibleAt: visibleAt,
     boxAround: boxAround,
     sequences: sequences,
