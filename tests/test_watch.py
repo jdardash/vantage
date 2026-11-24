@@ -52,8 +52,8 @@ def _clean(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def ac(hex_id: str, lat: float, lon: float, **extra: Any) -> dict[str, Any]:
     rec = {"hex": hex_id, "callsign": "TEST1", "registration": "G-TEST", "type": "A320",
-           "operator": "", "military": False, "private": False, "lat": lat, "lon": lon,
-           "squawk": "1000"}
+           "operator": "", "military": False, "private": False, "privacy": "public",
+           "lat": lat, "lon": lon, "squawk": "1000"}
     rec.update(extra)
     return rec
 
@@ -173,7 +173,8 @@ def test_private_aircraft_never_matched():
 
 def client(monkeypatch: pytest.MonkeyPatch, snapshot: dict[str, Any] | None = None
            ) -> TestClient:
-    async def fake_snapshot(rules: Any, now: float | None = None) -> dict[str, Any]:
+    async def fake_snapshot(rules: Any, now: float | None = None,
+                            anon_salt: str = "") -> dict[str, Any]:
         return snapshot if snapshot is not None else snap()
 
     monkeypatch.setattr(watch, "build_snapshot", fake_snapshot)
@@ -439,7 +440,8 @@ def test_run_once_posts_only_asked_rules(monkeypatch):
     monkeypatch.setenv(alerts.WEBHOOK_ENV, "https://hooks.example.test/x")
     alerts.reset_state()
 
-    async def fake_snapshot(rules: Any, now: float | None = None) -> dict[str, Any]:
+    async def fake_snapshot(rules: Any, now: float | None = None,
+                            anon_salt: str = "") -> dict[str, Any]:
         return snap(aircraft=[ac("abc123", 51.5, 1.0)])
 
     monkeypatch.setattr(watch, "build_snapshot", fake_snapshot)
@@ -455,6 +457,43 @@ def test_run_once_posts_only_asked_rules(monkeypatch):
 # ---------------------------------------------------------------------------
 # Snapshot builder (layer caches; upstream calls replaced)
 # ---------------------------------------------------------------------------
+
+
+def test_opensky_only_ladd_never_identified(monkeypatch):
+    """A LADD aircraft seen only through OpenSky: adsb.lol has not confirmed its flags,
+    so no identity rule fires for it and an area rule counts it with no address or
+    callsign. Once adsb.lol reports it as LADD it stays out of every rule."""
+    import asyncio
+    import time
+
+    now = time.time()
+    monkeypatch.setattr(worldview, "_FLIGHTS_CACHE", (time.monotonic(), {"flights": [
+        {"icao24": "a1b2c3", "callsign": "LADD1", "lat": 51.4, "lon": 1.1}]}))
+    rules = [watch.make_rule({"kind": "aircraft", "field": f, "value": v}, now=NOW)
+             for f, v in (("hex", "a1b2c3"), ("callsign", "LADD1"),
+                          ("registration", "N123AB"), ("operator", "LADD"))]
+    rules.append(area_rule())
+    store = watch.WatchStore(None)
+    s = asyncio.run(watch.build_snapshot(rules, now, store.anon_salt))
+    assert [r["privacy"] for r in s["aircraft"]] == ["unknown"]
+    assert not any(watch.aircraft_matches(r, s["aircraft"][0]) for r in rules[:4])
+    events, state = watch.evaluate(rules, s, {})
+    assert [e["rule_id"] for e in events] == [rules[4]["id"]]
+    ev = events[0]
+    assert ev["key"].startswith("ac:anon-") and ev["label"] == watch.ANON_LABEL
+    dumped = json.dumps([events, state]).lower()
+    assert "a1b2c3" not in dumped and "ladd1" not in dumped
+    # The same address keeps the same stand-in, so it enters once and not again.
+    again, _ = watch.evaluate(rules, asyncio.run(
+        watch.build_snapshot(rules, now, store.anon_salt)), state)
+    assert again == []
+    # adsb.lol then reports it with the LADD flag: still no identity, and out of areas.
+    aviation.ingest({"ac": [{"hex": "a1b2c3", "dbFlags": 8, "flight": "LADD1",
+                             "lat": 51.4, "lon": 1.1, "seen_pos": 1}]}, now_s=now)
+    s2 = asyncio.run(watch.build_snapshot(rules, now, store.anon_salt))
+    assert [r["privacy"] for r in s2["aircraft"]] == ["private"]
+    assert not any(watch.aircraft_matches(r, s2["aircraft"][0]) for r in rules[:4])
+    assert watch._area_matches(rules[4], s2) == {}
 
 
 def test_snapshot_reads_layer_caches(monkeypatch):
@@ -483,14 +522,16 @@ def test_snapshot_reads_layer_caches(monkeypatch):
              watch.make_rule({"kind": "weather", "lat": 51.0, "lon": 1.0, "threshold": 20})]
     s = asyncio.run(watch.build_snapshot(rules, now))
     by_hex = {r["hex"]: r for r in s["aircraft"]}
-    assert set(by_hex) == {"abc123", "a1b2c3", "def456"}
+    anon = watch.anon_id("def456", watch._PROCESS_SALT)
+    assert set(by_hex) == {"abc123", "a1b2c3", anon}
     assert by_hex["a1b2c3"]["private"] is True  # known private from adsb.lol, so never watched
+    assert by_hex[anon]["privacy"] == "unknown" and by_hex[anon]["callsign"] == ""
     assert s["sources"]["aircraft"]["ok"] is True
     assert s["sources"]["vessels"] == {"ok": False, "note": watch_key_missing()}
     assert s["weather"][watch.point_key(51.0, 1.0)]["gust"] == [27.0]
     assert "wind_gusts_10m" in calls[0] and "wind_speed_unit=ms" in calls[0]
     events, _ = watch.evaluate(rules, s, {})
-    assert sorted(e["key"] for e in events) == ["ac:abc123", "ac:def456", "wx:gust"]
+    assert sorted(e["key"] for e in events) == ["ac:abc123", f"ac:{anon}", "wx:gust"]
     # A second build inside 30 minutes reuses the weather answer.
     asyncio.run(watch.build_snapshot(rules, now))
     assert len(calls) == 1
