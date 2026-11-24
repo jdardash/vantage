@@ -250,3 +250,16 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Our file | Donor | Donor path | Commit read | License | What was taken |
 | --- | --- | --- | --- | --- | --- |
 | `src/sda/templates/static/js/conjheat.js` | cesabici-bit/satguard | `web/src/utils/heatmap.ts` (`makeKernel`, `heatColor`, `renderHeatmapCanvas`) | 07a86ce | MIT, Copyright (c) 2026 Genius Lab | The Gaussian kernel (radius 40 px, sigma radius / 2.5), the five-stop colour ramp, the 1024x512 equirectangular accumulator wrapped across the antimeridian, normalisation to the hottest texel with a 0.05 transparency floor, and the Pc weight max(0.3, min(1, (log10 Pc + 8) / 5)). Ported to ES5. Ours: the risk-class weight for events with no Pc, the 1 / cos(latitude) east-west widening that keeps each splat round on the globe, the clickable Rectangle entity and its 500 km card, and the redraw on a new event signature |
+
+## Keyless road cameras and live video (close-the-gaps task 11)
+
+| Our file | Donor | Donor path | Commit read | License | What was taken |
+| --- | --- | --- | --- | --- | --- |
+| `src/sda/camera_sources.py` | simplifaisoul/osiris | `src/app/api/cctv/scotland.ts` (`mapScotlandSite`), `mississippi.ts`, `stream/route.ts` (`locateMississippi`, the 30 min found and 1 min failed cache), `tools/generate-mississippi-catalogue.mjs` (the `LoadCameraData` page method), `idaho.ts` and `ibi511.ts` (`buildQuery`, `parseWkt`, `cameraLabel`, the agency exclusions and the 95 percent short-read guard) | 231881e | MIT, Copyright (c) 2026 simplifaisoul | The three source endpoints, their field names, the Scotland and Idaho bounding boxes, the MDOT stream-server pattern and the redirect-on-open design, the IBI 511 paging and labelling rules. Rewritten in Python. Ours: every row goes through `cameras.normalize_feature` (the same ethics filters as the Argus rows), Traffic Scotland kept link-only, one MDOT pin per site located at open time, the HLS CORS probe (playlist plus first child, every redirect hop re-checked) and the `live_video` count |
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Traffic Scotland trunk road cameras (names, positions, region) | Transport Scotland, `https://www.traffic.gov.scot/tsis/cameras`, keyless, read at import only | Camera images are Crown copyright (Scottish Government) and its copyright page forbids linking to them, so the cameras are links to traffic.gov.scot and the images are never fetched or shown |
+| Mississippi DOT camera sites and live HLS | MDOTtraffic, `https://www.mdottraffic.com/default.aspx/LoadCameraData` at import; the site page `mapbubbles/camerasite.aspx?site=N` when a camera is opened (`GET /api/cameras/{rid}/stream`); streams play from MDOT's Wowza servers, which send `Access-Control-Allow-Origin: *` | Public agency feed, keyless, no licence stated; credited as Mississippi Department of Transportation |
+| Idaho 511 cameras | Idaho Transportation Department, `https://511.idaho.gov/List/GetData/Cameras` (IBI 511), keyless, at import; stills load from 511.idaho.gov | Public agency feed, keyless, no licence stated; credited as Idaho Transportation Department |
+| Hosts whose HLS streams send CORS headers (`CORS_HLS_HOSTS`) | Our own probe of the Argus catalog's HLS hosts on 2026-11-23 (93 of 127 hosts) | Measurement, ours |

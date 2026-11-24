@@ -1,6 +1,6 @@
 """Camera routes: the public camera catalog behind the globe's CCTV layer.
 
-Eight endpoints, all reads:
+Nine endpoints, all reads:
 
 * GET /api/cameras/summary        what the catalog holds, or how to import it
 * GET /api/cameras/density        camera counts per grid cell for a view
@@ -10,21 +10,25 @@ Eight endpoints, all reads:
 * GET /api/cameras/search         cameras by name or city
 * GET /api/cameras/{rid}          one camera with its feed
 * GET /api/cameras/{rid}/snapshot the current TxDOT snapshot for a TxDOT camera
+* GET /api/cameras/{rid}/stream   a redirect to where a Mississippi DOT stream is now
 
 The catalog lives in sda.cameras and is built by ``python -m sda.cameras import``.
 Coordinates are geodetic degrees. Feeds are played by the browser straight from
-their operators; the server fetches nothing except the TxDOT snapshot, whose URL
-it reads from the catalog.
+their operators; the server fetches nothing except the TxDOT snapshot and the
+Mississippi DOT site page that names a stream's current server, both at URLs it
+reads from the catalog.
 """
 
 from __future__ import annotations
 
 import time
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from sda.camera_sources import locate_mdot_stream, served_feed_path
 from sda.cameras import (
     DENSITY_CELLS,
     GROUPS,
@@ -73,6 +77,9 @@ class CameraDetail(BaseModel):
     source: str
     playable: bool
     refresh_s: int
+    feed_path: str = Field(
+        "", description="App path that plays the feed when the server must locate it"
+        " (a Mississippi DOT stream); empty when feed_url plays directly")
 
 
 class CountryCount(BaseModel):
@@ -84,6 +91,8 @@ class CameraSummary(BaseModel):
     available: bool
     count: int
     playable: int = 0
+    live_video: int = Field(0, description="Playable mjpeg, hls, mp4 and youtube feeds")
+    extra_sources: list[str] = Field(default_factory=list)
     groups: dict[str, int]
     feeds: dict[str, int]
     countries: list[CountryCount]
@@ -126,6 +135,10 @@ class NearestResponse(BaseModel):
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
+
+
+def _detail(row: dict[str, Any]) -> CameraDetail:
+    return CameraDetail(**row, feed_path=served_feed_path(row))
 
 
 def _groups(raw: str | None) -> list[str] | None:
@@ -196,7 +209,7 @@ def cameras_random(
     row = get_catalog().random(_groups(groups), playable_only)
     if row is None:
         raise HTTPException(status_code=404, detail="No camera matches")
-    return CameraDetail(**row)
+    return _detail(row)
 
 
 @router.get("/api/cameras/search", response_model=NearestResponse,
@@ -237,7 +250,7 @@ def camera_detail(rid: int) -> CameraDetail:
     row = get_catalog().get(rid)
     if row is None:
         raise HTTPException(status_code=404, detail="Unknown camera")
-    return CameraDetail(**row)
+    return _detail(row)
 
 
 #: Last snapshot per camera, so several open viewers cost TxDOT one request a
@@ -275,4 +288,34 @@ async def camera_snapshot(rid: int) -> Response:
         content=data,
         media_type="image/jpeg",
         headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/api/cameras/{rid}/stream",
+    summary="Redirect to a Mississippi DOT camera's live stream (or a frame of it)",
+    response_class=RedirectResponse,
+    status_code=302,
+)
+async def camera_stream(rid: int, still: bool = Query(False)) -> RedirectResponse:
+    """MDOT moves streams between its servers, so the catalog keeps the camera's site.
+
+    This reads that site's page (the URL comes from the catalog, never the
+    request), finds the server that has the stream now and redirects there;
+    hls.js follows the redirect and resolves segments against where it ended.
+    """
+    row = get_catalog().get(rid)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Unknown camera")
+    if not served_feed_path(row):
+        raise HTTPException(status_code=400, detail="This camera's feed is played directly")
+    found = await locate_mdot_stream(row["feed_url"])
+    if found is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Mississippi DOT lists no live stream for this camera site right now",
+        )
+    return RedirectResponse(
+        found[1] if still else found[0], status_code=302,
+        headers={"Cache-Control": "private, max-age=60"},
     )

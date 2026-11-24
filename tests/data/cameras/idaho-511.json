@@ -1,0 +1,169 @@
+{
+ "draw": 0,
+ "recordsTotal": 456,
+ "recordsFiltered": 456,
+ "data": [
+  {
+   "DT_RowId": "16",
+   "tooltipUrl": "/tooltip/Cameras/16?lang=%7Blang%7D&noCss=true",
+   "agencyLogoEnabled": false,
+   "visible": true,
+   "isDefault": false,
+   "images": [
+    {
+     "id": 1051,
+     "cameraSiteId": 16,
+     "sortOrder": 0,
+     "description": "D3 I-84 37.9 Garrity 538",
+     "imageUrl": "/map/Cctv/1051",
+     "imageType": 0,
+     "isVideoAuthRequired": false,
+     "videoDisabled": false,
+     "disabled": false,
+     "blocked": false,
+     "language": "en"
+    }
+   ],
+   "id": 16,
+   "sourceId": "1012",
+   "source": "ITDNET",
+   "type": null,
+   "areaId": "ID",
+   "area": null,
+   "sortOrder": 0,
+   "roadway": "I-84",
+   "direction": "Westbound",
+   "location": "D3 I-84 37.9 Garrity 538",
+   "latLng": {
+    "geography": {
+     "coordinateSystemId": 4326,
+     "wellKnownText": "POINT (-116.51544 43.599537)"
+    }
+   },
+   "linkId1": "967692950T",
+   "linkId2": "101595802F",
+   "created": "2024-06-05T15:15:15.5566667+00:00",
+   "lastUpdated": "2024-06-05T15:15:15.5566667+00:00",
+   "lastEditedBy": null,
+   "defaultCameraSite": false,
+   "nickname": null,
+   "language": "en",
+   "jsonData": {},
+   "jsonDataSerialized": "{}",
+   "region": null,
+   "state": "Idaho",
+   "county": null,
+   "city": null,
+   "dotDistrict": null,
+   "country": "United States"
+  },
+  {
+   "DT_RowId": "20",
+   "tooltipUrl": "/tooltip/Cameras/20?lang=%7Blang%7D&noCss=true",
+   "agencyLogoEnabled": false,
+   "visible": true,
+   "isDefault": false,
+   "images": [
+    {
+     "id": 1055,
+     "cameraSiteId": 20,
+     "sortOrder": 0,
+     "description": "D3 I-84 42.0 Ten Mile 542",
+     "imageUrl": "/map/Cctv/1055",
+     "imageType": 0,
+     "isVideoAuthRequired": false,
+     "videoDisabled": false,
+     "disabled": false,
+     "blocked": false,
+     "language": "en"
+    }
+   ],
+   "id": 20,
+   "sourceId": "1016",
+   "source": "ITDNET",
+   "type": null,
+   "areaId": "ID",
+   "area": null,
+   "sortOrder": 0,
+   "roadway": "I-84",
+   "direction": "Westbound",
+   "location": "I-84 TenMile",
+   "latLng": {
+    "geography": {
+     "coordinateSystemId": 4326,
+     "wellKnownText": "POINT (-116.43432 43.593906)"
+    }
+   },
+   "linkId1": "1212014019T",
+   "linkId2": null,
+   "created": "2024-06-05T15:15:15.5566667+00:00",
+   "lastUpdated": "2024-06-05T15:15:15.5566667+00:00",
+   "lastEditedBy": null,
+   "defaultCameraSite": false,
+   "nickname": null,
+   "language": "en",
+   "jsonData": {},
+   "jsonDataSerialized": "{}",
+   "region": null,
+   "state": "Idaho",
+   "county": null,
+   "city": null,
+   "dotDistrict": null,
+   "country": "United States"
+  },
+  {
+   "DT_RowId": "436",
+   "tooltipUrl": "/tooltip/Cameras/436?lang=%7Blang%7D&noCss=true",
+   "agencyLogoEnabled": false,
+   "visible": true,
+   "isDefault": false,
+   "images": [
+    {
+     "id": 631,
+     "cameraSiteId": 436,
+     "sortOrder": 0,
+     "imageUrl": "/map/Cctv/631",
+     "imageType": 0,
+     "refreshRateMs": 15000,
+     "isVideoAuthRequired": false,
+     "videoDisabled": false,
+     "disabled": false,
+     "blocked": false,
+     "language": "en"
+    }
+   ],
+   "id": 436,
+   "sourceId": "4001",
+   "source": "ACHD",
+   "type": "ACHD",
+   "areaId": "16069",
+   "area": null,
+   "sortOrder": 0,
+   "roadway": "Local Boise",
+   "direction": "Unknown",
+   "location": "Park Parkcenter Front Clearwater",
+   "latLng": {
+    "geography": {
+     "coordinateSystemId": 4326,
+     "wellKnownText": "POINT (-116.18841 43.60304)"
+    }
+   },
+   "linkId1": null,
+   "linkId2": null,
+   "created": "2024-06-05T00:00:00+00:00",
+   "lastUpdated": "2024-06-05T00:00:00+00:00",
+   "lastEditedBy": null,
+   "defaultCameraSite": false,
+   "nickname": null,
+   "language": "en",
+   "jsonData": {},
+   "jsonDataSerialized": null,
+   "region": "Idaho Falls/Pocatello",
+   "state": "Idaho",
+   "county": "Nez Perce",
+   "city": null,
+   "dotDistrict": null,
+   "country": "United States"
+  }
+ ]
+}

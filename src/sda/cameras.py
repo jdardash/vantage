@@ -24,7 +24,9 @@ file once (about 100 MB, keyless, from raw.githubusercontent.com) or reads a
 local copy (``--from``), and writes ``cameras.sqlite`` under ``SDA_CAMERA_DIR``
 (default: ``%LOCALAPPDATA%/sda/cameras`` on Windows, ``~/.cache/sda/cameras``
 elsewhere). Until that has run the endpoints answer with an empty catalog and
-say how to import it.
+say how to import it. ``--extra all`` adds keyless camera lists read straight
+from public agencies (sda.camera_sources), and every import marks playable the
+HLS streams whose hosts send CORS headers (``--probe-hls`` measures that afresh).
 
 Coordinates are geodetic degrees as the camera operators publish them. Nothing
 here touches an inertial frame.
@@ -49,7 +51,7 @@ import sys
 import threading
 import time
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -457,12 +459,32 @@ class BuildReport:
     dropped: int = 0
     duplicates: int = 0
     copies: int = 0
+    extra: int = 0
+    hls_opened: int = 0
+
+
+#: Feed kinds that are moving pictures, counted as ``live_video`` in the summary.
+LIVE_VIDEO_KINDS: tuple[str, ...] = ("mjpeg", "hls", "mp4", "youtube")
+
+#: How build_database decides which unplayable HLS hosts send CORS headers:
+#: a set of hosts, or a probe given ``{host: [sample playlist URLs]}``.
+HlsHosts = Iterable[str] | Callable[[dict[str, list[str]]], Iterable[str]]
 
 
 def build_database(
-    features: Iterable[Any], dest: Path, meta: dict[str, str] | None = None
+    features: Iterable[Any],
+    dest: Path,
+    meta: dict[str, str] | None = None,
+    extra_rows: Iterable[CameraRow] = (),
+    hls_hosts: HlsHosts | None = None,
 ) -> BuildReport:
     """Write a fresh catalog to *dest* from Argus GeoJSON features.
+
+    *extra_rows* (sda.camera_sources, already through normalize_feature) go in
+    first, so an agency's own listing wins over an Argus copy of the same feed.
+    HLS rows Argus marks not embeddable are marked playable when their host is
+    in *hls_hosts* (default: camera_sources.CORS_HLS_HOSTS, the hosts that sent
+    CORS headers when probed), or passes it when it is a probe.
 
     The file is written beside *dest* and renamed over it at the end. On Windows
     a running server holds *dest* open and the rename fails; the new file is
@@ -478,6 +500,12 @@ def build_database(
         conn.executescript(_SCHEMA)
         seen: set[str] = set()
         batch: list[CameraRow] = []
+        for extra in extra_rows:
+            if extra.id in seen or extra.source in EXCLUDED_SOURCES:
+                continue
+            seen.add(extra.id)
+            batch.append(extra)
+            report.extra += 1
         for feature in features:
             report.read += 1
             row = normalize_feature(feature)
@@ -494,6 +522,7 @@ def build_database(
                 batch.clear()
         if batch:
             _insert(conn, batch)
+        report.hls_opened = _open_cors_hls(conn, hls_hosts)
         report.copies = _dedupe(conn)
         report.kept = conn.execute("SELECT count(*) FROM cameras").fetchone()[0]
         conn.executescript(_INDEXES)
@@ -515,6 +544,35 @@ def build_database(
     except PermissionError:
         os.replace(tmp, dest.with_name(dest.name + ".new"))
     return report
+
+
+def _open_cors_hls(conn: sqlite3.Connection, hls_hosts: HlsHosts | None) -> int:
+    """Mark unplayable HLS rows playable where their host sends CORS headers."""
+    from sda.camera_sources import CORS_HLS_HOSTS, hls_host
+
+    by_host: dict[str, list[int]] = {}
+    samples: dict[str, list[str]] = {}
+    for rid, url in conn.execute(
+        "SELECT rid, feed_url FROM cameras WHERE feed_kind = 'hls' AND playable = 0 ORDER BY rank"
+    ):
+        host = hls_host(url)
+        if not host:
+            continue
+        by_host.setdefault(host, []).append(rid)
+        if len(samples.setdefault(host, [])) < 3:
+            samples[host].append(url)
+    if not by_host:
+        return 0
+    source = CORS_HLS_HOSTS if hls_hosts is None else hls_hosts
+    allowed = set(source(samples)) if callable(source) else set(source)
+    rids = [rid for host, ids in by_host.items() if host in allowed for rid in ids]
+    for i in range(0, len(rids), 500):
+        chunk = rids[i:i + 500]
+        conn.execute(
+            "UPDATE cameras SET playable = 1 WHERE rid IN (" + ",".join("?" * len(chunk)) + ")",
+            chunk,
+        )
+    return len(rids)
 
 
 def _dedupe(conn: sqlite3.Connection) -> int:
@@ -680,6 +738,7 @@ class CameraCatalog:
                 return {
                     "available": False,
                     "count": 0,
+                    "live_video": 0,
                     "hint": "Run: python -m sda.cameras import",
                     "groups": {},
                     "feeds": {},
@@ -691,6 +750,11 @@ class CameraCatalog:
             total, playable = conn.execute(
                 "SELECT count(*), coalesce(sum(playable), 0) FROM cameras"
             ).fetchone()
+            live_video = conn.execute(
+                "SELECT count(*) FROM cameras WHERE playable = 1 AND feed_kind IN ("
+                + ",".join("?" * len(LIVE_VIDEO_KINDS)) + ")",
+                LIVE_VIDEO_KINDS,
+            ).fetchone()[0]
             groups = dict(conn.execute(
                 "SELECT grp, count(*) FROM cameras GROUP BY grp ORDER BY 2 DESC"
             ).fetchall())
@@ -706,6 +770,7 @@ class CameraCatalog:
                 "available": True,
                 "count": int(total),
                 "playable": int(playable),
+                "live_video": int(live_video),
                 "groups": groups,
                 "feeds": feeds,
                 "countries": [{"code": c, "count": n} for c, n in countries],
@@ -715,8 +780,12 @@ class CameraCatalog:
                 "generated": meta.get("generated", ""),
                 "origin": meta.get("origin", ""),
                 "origin_ref": meta.get("origin_ref", ""),
-                "attribution": "Camera catalog from Argus (GoSlowPoke168/Argus, MIT); "
-                               "each feed belongs to its operator.",
+                "extra_sources": [x for x in meta.get("extra_sources", "").split(",") if x],
+                "attribution": "Camera catalog from Argus (GoSlowPoke168/Argus, MIT)"
+                               + (", plus camera lists published by "
+                                  + meta["extra_publishers"] if meta.get("extra_publishers")
+                                  else "")
+                               + "; each feed belongs to its operator.",
             }
             return self._summary
 
@@ -1025,8 +1094,55 @@ def download(ref: str, dest: Path) -> None:
     print(f"  downloaded {done / 1e6:.1f} MB from {url}", flush=True)
 
 
+def _load_extras(spec: str) -> tuple[list[CameraRow], set[str], list[str], list[str]]:
+    """Rows from the named agency sources: (rows, superseded Argus sources, names, publishers).
+
+    A source that cannot be read is reported and skipped; the import goes on.
+    """
+    from sda.camera_sources import USER_AGENT, fetch_extra, select_sources
+
+    sources = select_sources(spec)
+    rows: list[CameraRow] = []
+    superseded: set[str] = set()
+    names: list[str] = []
+    publishers: list[str] = []
+    if not sources:
+        return rows, superseded, names, publishers
+    import httpx
+
+    with httpx.Client(timeout=30.0, headers={"User-Agent": USER_AGENT},
+                      follow_redirects=True) as client:
+        for src in sources:
+            try:
+                got = fetch_extra(src, client)
+            except Exception as exc:  # one agency down must not stop the import
+                print(f"  {src.name}: not read ({type(exc).__name__}: {exc})", flush=True)
+                continue
+            print(f"  {src.name}: {len(got)} cameras from {src.publisher}", flush=True)
+            if not got:
+                continue
+            rows.extend(got)
+            superseded.update(src.supersedes)
+            names.append(src.name)
+            publishers.append(src.publisher)
+    return rows, superseded, names, publishers
+
+
+def _without_sources(features: Iterable[Any], sources: set[str]) -> Iterator[Any]:
+    for feat in features:
+        props = feat.get("properties") if isinstance(feat, dict) else None
+        if isinstance(props, dict) and props.get("source") in sources:
+            continue
+        yield feat
+
+
 def _cmd_import(args: argparse.Namespace) -> int:
     dest = Path(args.db) if args.db else db_path()
+    try:
+        extra_rows, superseded, extra_names, publishers = _load_extras(args.extra or "")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if args.source:
         src = Path(args.source)
         origin = str(src)
@@ -1039,11 +1155,22 @@ def _cmd_import(args: argparse.Namespace) -> int:
         keep = args.keep
     print(f"Importing {src} ...", flush=True)
     started = time.monotonic()
+    hls_hosts: HlsHosts | None = None
+    if args.probe_hls:
+        from sda.camera_sources import probe_hls_hosts
+
+        def hls_hosts(samples: dict[str, list[str]]) -> set[str]:
+            print(f"  probing {len(samples)} HLS hosts for CORS headers ...", flush=True)
+            return probe_hls_hosts(samples)
+
     report = build_database(
-        iter_features(src),
+        _without_sources(iter_features(src), superseded),
         dest,
         {"origin": origin, "origin_ref": args.ref if not args.source else "",
-         "generated": read_generated(src)},
+         "generated": read_generated(src), "extra_sources": ",".join(extra_names),
+         "extra_publishers": ", ".join(publishers)},
+        extra_rows=extra_rows,
+        hls_hosts=hls_hosts,
     )
     if not keep:
         src.unlink(missing_ok=True)
@@ -1051,7 +1178,8 @@ def _cmd_import(args: argparse.Namespace) -> int:
         f"Done in {time.monotonic() - started:.1f} s: {report.kept} cameras kept, "
         f"{report.dropped} unusable, {report.duplicates} duplicate ids, "
         f"{report.copies} copies of one camera under two sources, from "
-        f"{report.read} features. Catalog: {dest}",
+        f"{report.read} features and {report.extra} agency cameras; "
+        f"{report.hls_opened} HLS streams opened by CORS. Catalog: {dest}",
         flush=True,
     )
     return 0
@@ -1068,7 +1196,8 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print(f"No camera catalog at {path}. Run: python -m sda.cameras import")
         return 1
     print(f"Catalog: {path}")
-    print(f"Cameras: {s['count']} ({s['playable']} play in the browser), "
+    print(f"Cameras: {s['count']} ({s['playable']} play in the browser, "
+          f"{s['live_video']} of them live video), "
           f"{s['country_count']} countries, {s['source_count']} sources")
     print("Groups: " + ", ".join(f"{k} {v}" for k, v in s["groups"].items()))
     print("Feeds: " + ", ".join(f"{k} {v}" for k, v in s["feeds"].items()))
@@ -1087,6 +1216,12 @@ def main(argv: list[str] | None = None) -> int:
                           " 'master' for the newest export)")
     imp.add_argument("--db", help=f"catalog file (default: {db_path()})")
     imp.add_argument("--keep", action="store_true", help="keep the downloaded GeoJSON")
+    imp.add_argument("--extra", default="",
+                     help="also read keyless agency camera lists: 'all' or a comma list of"
+                          " traffic-scotland, mdot-mississippi, idaho-511")
+    imp.add_argument("--probe-hls", action="store_true",
+                     help="ask each HLS host for CORS headers now instead of using the"
+                          " hosts measured on 2026-11-23")
     imp.set_defaults(func=_cmd_import)
     st = sub.add_parser("status", help="show what the catalog holds")
     st.add_argument("--db", help=f"catalog file (default: {db_path()})")
