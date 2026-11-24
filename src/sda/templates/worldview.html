@@ -947,6 +947,8 @@
       <div id="conj-results" style="margin-top:8px;max-height:200px;overflow-y:auto;"></div>
     </div>
   </div>
+  <!-- Conjunction heatmap: where the screened approaches happen, weighted by Pc (conjheat.js) -->
+  <div id="ext-conjheat"></div>
 
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
@@ -1259,6 +1261,7 @@
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
 <script src="static/js/scenarios.js"></script>
+<script src="static/js/conjheat.js"></script>
 
 <script>
 // ============================================================
@@ -1638,6 +1641,7 @@ var EXTENSIONS = [
   { global: 'SDAConflict', mount: 'ext-conflict' },
   { global: 'SDAScenarios', mount: 'ext-scenarios' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAConjHeat', mount: 'ext-conjheat' },
   { global: 'SDARefLayers', mount: 'ext-reflayers' }
 ];
 
