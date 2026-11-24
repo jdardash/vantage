@@ -1002,6 +1002,8 @@
   <div id="ext-tour"></div>
   <!-- Presentation: settled first frame, SHARE VIEW PNG (presentation.js) -->
   <div id="ext-presentation"></div>
+  <!-- Movie maker and high-resolution capture: PNG at up to 4x, WebM movies, record the tour (capture.js) -->
+  <div id="ext-capture"></div>
   <!-- Armed conflict: front lines, control, verified events, UCDP history (conflict.js) -->
   <div id="ext-conflict"></div>
   <!-- Saved scenarios: name, save, open, rename, export and import whole views (scenarios.js) -->
@@ -1284,6 +1286,7 @@
 <script src="static/js/clouds.js"></script>
 <script src="static/js/tour.js"></script>
 <script src="static/js/presentation.js"></script>
+<script src="static/js/capture.js"></script>
 <script src="static/js/reflayers.js"></script>
 <script src="static/js/directions.js"></script>
 <script src="static/js/conflict.js"></script>
@@ -1674,6 +1677,7 @@ var EXTENSIONS = [
   { global: 'SDAClouds', mount: 'ext-clouds' },
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
+  { global: 'SDACapture', mount: 'ext-capture' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
   { global: 'SDAScenarios', mount: 'ext-scenarios' },
   { global: 'SDABuildings3D', mount: 'ext-buildings3d' },

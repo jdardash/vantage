@@ -266,3 +266,10 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Temperature and rain forecast grid (`src/sda/forecastgrid.py`, `GET /api/weather/forecast`, `static/js/forecast.js`) | Open-Meteo forecast API (`api.open-meteo.com/v1/forecast`), keyless, one request per grid of at most 96 points, cached an hour, one call a second through `hostthrottle`, at most 30 uncached grids a UTC day; the test fixture `tests/data/open_meteo_forecast_grid.json` is one live answer for three points captured 2026-11-23 | CC BY 4.0, free for non-commercial use; credited on screen ("Weather data by Open-Meteo.com") |
 | Temperature colour scale in `static/js/forecast.js` | Turbo colormap, Anton Mikhailov (Google LLC), the published polynomial approximation sampled at eleven stops between 0.1 and 0.95 | Apache-2.0; credited in the panel |
 | Donor search | gods-eye-view `server/providers/regional/weather.js` at fca2c81 reads Open-Meteo current conditions for one point; no reference project draws a forecast grid with a time slider, so the grid, steps and drawing are ours, following this repo's `routes/weather.py` wind grid (multi-point Open-Meteo request) | Ours |
+
+## Movie maker and high-resolution capture (task P4)
+
+| Our file | Donor | License | What was taken |
+| --- | --- | --- | --- |
+| `static/js/capture.js` `webmWithDuration` | keeptrack.space `src/plugins/screen-recorder/webm-duration.ts` at 575a8da | AGPL-3.0; idea only, rewritten in ES5, no code copied | Writing the missing Segment Info Duration into the head of a MediaRecorder WebM so players can seek it, and refusing when a SeekHead, Cues or Cluster comes before Info |
+| `static/js/capture.js` postRender read, credit strip | Our own `static/js/maptools.js` `screenshot()` and `static/js/presentation.js` `shareParts()` | Ours | The canvas copy inside `scene.postRender` (the WebGL buffer is not preserved), and the share card's attribution line for the credits along the bottom edge |
