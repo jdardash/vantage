@@ -644,6 +644,8 @@
   <div id="ext-streetlevel"></div>
   <!-- Solar site check: roof yield from PVGIS (static/js/solar.js) -->
   <div id="ext-solar"></div>
+  <!-- Classify land from your own example points: Sentinel-2 random forest (static/js/landclassify.js) -->
+  <div id="ext-landclassify"></div>
 
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
@@ -1306,6 +1308,7 @@
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
 <script src="static/js/solar.js"></script>
+<script src="static/js/landclassify.js"></script>
 <script src="static/js/scenarios.js"></script>
 <script src="static/js/sitewatch.js"></script>
 <script src="static/js/places.js"></script>
@@ -1713,6 +1716,8 @@ var EXTENSIONS = [
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
   { global: 'SDACamView', mount: 'ext-camview' }
+  { global: 'SDALandClassify', mount: 'ext-landclassify' },
+  { global: 'SDASolar', mount: 'ext-solar' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -1830,6 +1835,7 @@ function initCesium() {
     // While a map tool is drawing, clicks place points, not select satellites.
     if (window.SDAMapTools && SDAMapTools.isActive()) return;
     if (window.SDASolar && SDASolar.isActive()) return; // a roof is being drawn
+    if (window.SDALandClassify && SDALandClassify.isActive()) return; // training points are being dropped
     var picked = scene.pick(click.position);
     // A field drawn over everything (the aurora oval at 110 km) only answers a
     // click when nothing of its own lies under the cursor.
