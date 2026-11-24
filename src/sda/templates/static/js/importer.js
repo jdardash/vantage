@@ -9,7 +9,9 @@
 //
 // KML goes through static/js/maptools.js's XML reader (SDAMapTools.parseXml)
 // and its placemark description reader; GPX files are handed to Map tools'
-// own import. Zipped shapefiles use shpjs, GeoTIFF uses geotiff.js and KMZ uses
+// own import, and so is KML or KMZ with a NetworkLink, TimeSpan, TimeStamp,
+// gx:Track or PhotoOverlay (SDAMapTools.loadKml, a Cesium.KmlDataSource layer
+// the time bar plays). Zipped shapefiles use shpjs, GeoTIFF uses geotiff.js and KMZ uses
 // JSZip, all MIT and vendored under static/js/vendor/ (NOTICE.txt there), each
 // loaded only when a file of its kind arrives.
 //
@@ -1201,8 +1203,30 @@
 
     // -------- readers per kind
 
+    // KML with a NetworkLink, a time element or a PhotoOverlay plays through
+    // Map tools' Cesium.KmlDataSource layer with the page clock; plain KML
+    // stays here as a data table. Null when it is plain or Map tools is absent.
+    function liveKml(name, text, source) {
+      var mt = global.SDAMapTools;
+      if (!mt || typeof mt.kmlNeedsDataSource !== 'function' || typeof mt.loadKml !== 'function') return null;
+      if (typeof mt.instance === 'function' && !mt.instance()) return null;
+      var live = mt.kmlNeedsDataSource(text);
+      if (!live.needs) return null;
+      setStatus(name + ' has ' + live.reasons.join(', ') + ': it opens in Map tools as a live KML layer on the time bar.');
+      return Promise.resolve(mt.loadKml(source, name)).then(function (res) {
+        if (!res) return { error: name + ' could not be opened as a live KML layer.', handedTo: 'maptools' };
+        setStatus(name + ' went to Map tools as a live KML layer (' + live.reasons.join(', ') + ').');
+        return { handedTo: 'maptools', live: live.reasons, layer: res, status: m.status };
+      });
+    }
+
     function readVector(name, kind, bytes) {
       var res;
+      if (kind === 'kml') {
+        var kmlText = decodeText(bytes);
+        var handed = liveKml(name, kmlText, kmlText);
+        if (handed) return handed;
+      }
       if (kind === 'geojson') res = geojsonToFeatures(decodeText(bytes));
       else if (kind === 'kml') res = kmlToFeatures(decodeText(bytes));
       else res = delimitedToFeatures(decodeText(bytes), kind === 'tsv' ? '\t' : null);
@@ -1219,6 +1243,10 @@
         var pick = names.filter(function (n) { return /(^|\/)doc\.kml$/i.test(n); })[0] || names[0];
         return zip.file(pick).async('string');
       }).then(function (text) {
+        var BlobCtor = global.Blob;
+        var handed = typeof BlobCtor === 'function' ?
+          liveKml(name, text, new BlobCtor([arrayBufferOf(bytes)], { type: 'application/vnd.google-earth.kmz' })) : null;
+        if (handed) return handed;
         var res = kmlToFeatures(text);
         return finishVectorLayer(newLayer(name, 'kmz'), res);
       });

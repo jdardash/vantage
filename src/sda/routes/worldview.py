@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
+import hashlib
 import json
 import math
 import os
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,7 +26,11 @@ import httpx
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import Response as PlainResponse
+from starlette.requests import Request
+from starlette.responses import Response
 
+from sda import __version__ as SDA_VERSION
 from sda import spaceweather
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
@@ -148,6 +155,90 @@ def worldview_static(asset_path: str) -> FileResponse:
             "Service-Worker-Allowed": "/",
             "Cache-Control": "no-cache",
         },
+    )
+
+
+# --- PWA on the live app: the service worker at the root, and its manifest ---
+
+SERVICE_WORKER_PATH: Path = STATIC_DIR / "sw.js"
+_WORLDVIEW_TEMPLATE: Path = STATIC_DIR.parent / "worldview.html"
+_SW_VERSION_LINE = re.compile(r"^(var CACHE_VERSION = ')([^']+)(';)$", re.MULTILINE)
+_SW_GLOBE_LINE = re.compile(r"^var GLOBE_PAGE = '\./';$", re.MULTILINE)
+
+
+def static_tree_stamp() -> str:
+    """A short hash of the app version and every static file's size and mtime.
+
+    Stamped onto the worker's cache name, so any changed asset makes the browser
+    see a new worker, which deletes the old cache when it activates.
+    """
+    digest = hashlib.sha256(SDA_VERSION.encode("ascii"))
+    files = [p for p in STATIC_DIR.rglob("*") if p.is_file()] + [_WORLDVIEW_TEMPLATE]
+    for path in sorted(files):
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        rel = path.relative_to(STATIC_DIR.parent).as_posix()
+        digest.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    return digest.hexdigest()[:12]
+
+
+def live_service_worker() -> str:
+    """templates/static/sw.js as the live app serves it from the origin root.
+
+    Two lines change: the cache name gains the static tree stamp, and the globe
+    page (where a notification click lands) becomes ./worldview, since the live
+    scope is / and / is the dashboard. The demo build copies the file unchanged.
+    """
+    source = SERVICE_WORKER_PATH.read_text(encoding="utf-8")
+    stamp = static_tree_stamp()
+    source = _SW_VERSION_LINE.sub(
+        lambda m: f"{m.group(1)}{m.group(2)}-{stamp}{m.group(3)}", source, count=1
+    )
+    return _SW_GLOBE_LINE.sub("var GLOBE_PAGE = './worldview';", source, count=1)
+
+
+@router.get("/sw.js", include_in_schema=False)
+def service_worker() -> PlainResponse:
+    """The globe's service worker, served from the root so its scope covers /worldview."""
+    return PlainResponse(
+        content=live_service_worker(),
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+def live_manifest() -> dict[str, Any]:
+    """The demo's web manifest with the live app's start page, scope and icon paths."""
+    manifest: dict[str, Any] = json.loads(
+        (STATIC_DIR / "manifest.webmanifest").read_text(encoding="utf-8")
+    )
+    manifest.update(
+        {
+            "id": "/worldview",
+            "start_url": "/worldview",
+            "scope": "/",
+            "description": (
+                "Space-domain awareness on a live 3D globe: the satellite catalog, "
+                "conjunction screening, pass alerts and live OSINT layers."
+            ),
+        }
+    )
+    for icon in manifest.get("icons", []):
+        src = str(icon.get("src", ""))
+        if src and not src.startswith("/"):
+            icon["src"] = "/static/" + src
+    return manifest
+
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest() -> PlainResponse:
+    """The live app's web manifest: installs /worldview, not the dashboard at /."""
+    return PlainResponse(
+        content=json.dumps(live_manifest(), indent=2),
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -673,20 +764,116 @@ def reset_flights_cache() -> None:
 async def _fetch_opensky_states(token: str | None) -> tuple[int, Any]:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
-        resp = await client.get(OPENSKY_STATES_URL)
+        resp = await client.get(OPENSKY_STATES_URL, params={"extended": 1})
         return resp.status_code, (resp.json() if resp.status_code == 200 else None)
 
 
-@router.get("/api/flights", tags=["WorldView"], summary="Live flight data from OpenSky Network")
-async def proxy_flights():
-    """Proxy live aircraft positions from OpenSky Network for globe display.
+#: Column order of the packed /api/flights rows. Units: degrees, metres, m/s
+#: (vertical_rate positive up), degrees true. ``source`` is adsb, mlat or other;
+#: ``category`` the ADS-B emitter category (A1 to A7, B1 to B7, C1 to C5) or null;
+#: ``type`` the ICAO type designator from the local aircraft registry, or "".
+FLIGHT_FIELDS = (
+    "icao24", "callsign", "country", "lat", "lon", "alt_m", "on_ground", "velocity",
+    "heading", "vertical_rate", "squawk", "source", "category", "type", "military",
+)
 
-    Authenticated when OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET are set,
-    anonymous otherwise. The anonymous path stays the default so a fresh
-    checkout still shows aircraft. Answers are held for FLIGHTS_TTL_S, and a
-    fetch that fails or runs past FLIGHTS_DEADLINE_S falls back to the last
-    good answer (marked ``stale``) when there is one under five minutes old.
+#: OpenSky's extended category index (state vector field 17) as ADS-B codes.
+_OPENSKY_CATEGORY = {
+    2: "A1", 3: "A2", 4: "A3", 5: "A4", 6: "A5", 7: "A6", 8: "A7",
+    9: "B1", 10: "B2", 11: "B3", 12: "B4", 14: "B6", 15: "B7",
+    16: "C1", 17: "C2", 18: "C3", 19: "C4", 20: "C5",
+}
+#: OpenSky position_source (field 16): 0 ADS-B, 1 ASTERIX, 2 MLAT, 3 FLARM.
+_OPENSKY_SOURCE = {0: "adsb", 2: "mlat"}
+
+#: (payload, gzip bytes) of the last compressed answer. The payload itself is held
+#: (not its id) so the identity test can never match a different, newer dict.
+_FLIGHTS_GZ: tuple[dict[str, Any], bytes] | None = None
+
+
+def _round(v: Any, nd: int) -> float | None:
+    return round(float(v), nd) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def pack_states(states: list[Any]) -> list[list[Any]]:
+    """Every OpenSky state with a position as one packed row (FLIGHT_FIELDS order).
+
+    No cap: the globe draws every aircraft. The aircraft type comes from the
+    local registry when it is imported (sda.aircraftdb), and the military flag
+    and privacy blanking from what adsb.lol has told this process.
     """
+    from sda import aircraftdb, aviation
+
+    hexes = [s[0] for s in states if isinstance(s, list) and len(s) > 6 and isinstance(s[0], str)]
+    types = aircraftdb.types_for(hexes)
+    store = aviation.state().store
+    rows: list[list[Any]] = []
+    for s in states:
+        if not isinstance(s, list) or len(s) < 17 or s[5] is None or s[6] is None:
+            continue
+        hex_id = str(s[0] or "").strip().lower()
+        if not hex_id:
+            continue
+        known = store.get(hex_id)
+        private = bool(known and known.get("private"))
+        on_ground = bool(s[8])
+        alt = 0.0 if on_ground else (s[7] if s[7] is not None else s[13])
+        cat = s[17] if len(s) > 17 else None
+        rows.append([
+            hex_id,
+            "" if private else (s[1] or "").strip(),
+            s[2] or "",
+            _round(s[6], 4),
+            _round(s[5], 4),
+            _round(alt, 0),
+            on_ground,
+            _round(s[9], 1),
+            _round(s[10], 0),
+            _round(s[11], 1),
+            s[14] if isinstance(s[14], str) else "",
+            _OPENSKY_SOURCE.get(s[16], "other") if isinstance(s[16], int) else "other",
+            _OPENSKY_CATEGORY.get(cat) if isinstance(cat, int) else None,
+            types.get(hex_id, ""),
+            bool(known and known.get("military")),
+        ])
+    return rows
+
+
+def _flights_response(payload: dict[str, Any], request: Request | None) -> Response:
+    """The JSON answer, gzipped once per payload when the client accepts it.
+
+    Every aircraft is about 1 MB of JSON; gzip takes it to a fifth of that.
+    """
+    global _FLIGHTS_GZ
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    accepts = request is not None and "gzip" in (request.headers.get("accept-encoding") or "")
+    if not accepts or len(body) < 1024:
+        return Response(content=body, media_type="application/json")
+    if _FLIGHTS_GZ is not None and _FLIGHTS_GZ[0] is payload:
+        packed = _FLIGHTS_GZ[1]
+    else:
+        packed = gzip.compress(body, compresslevel=5)
+        _FLIGHTS_GZ = (payload, packed)
+    return Response(content=packed, media_type="application/json",
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+
+
+@router.get("/api/flights", tags=["WorldView"], summary="Live flight data from OpenSky Network")
+async def proxy_flights(request: Request) -> Response:
+    """Every live aircraft from OpenSky Network, as packed rows for the globe.
+
+    Answers ``{"time", "fields", "rows", "count", "stale", "authenticated"}``,
+    one row per aircraft in FLIGHT_FIELDS order; nothing is capped. Authenticated
+    when OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET are set, anonymous otherwise.
+    Answers are held for FLIGHTS_TTL_S, and a fetch that fails or runs past
+    FLIGHTS_DEADLINE_S falls back to the last good answer (``stale`` true) when
+    there is one under five minutes old.
+    """
+    return _flights_response(await flights_payload(), request)
+
+
+async def flights_payload() -> dict[str, Any]:
+    """The /api/flights answer as a dict (cached FLIGHTS_TTL_S)."""
     global _FLIGHTS_CACHE
     now = time.monotonic()
     if _FLIGHTS_CACHE is not None and now - _FLIGHTS_CACHE[0] < FLIGHTS_TTL_S:
@@ -705,35 +892,26 @@ async def proxy_flights():
         if _FLIGHTS_CACHE is not None and now - _FLIGHTS_CACHE[0] < FLIGHTS_STALE_MAX_S:
             return {**_FLIGHTS_CACHE[1], "stale": True}
         return {
-            "flights": [],
+            "time": None,
+            "fields": list(FLIGHT_FIELDS),
+            "rows": [],
             "count": 0,
+            "stale": False,
             "authenticated": bool(token),
             "error": error or "OpenSky request failed",
         }
 
-    flights = []
-    states = data.get("states") or []
-    for s in states[:2000]:
-        if s[5] is None or s[6] is None:
-            continue
-        flights.append({
-            "icao24": s[0],
-            "callsign": (s[1] or "").strip(),
-            "origin_country": s[2] or "",
-            "lon": s[5],
-            "lat": s[6],
-            "alt_m": s[7] or s[13] or 10000,
-            "on_ground": s[8],
-            "velocity": s[9],
-            "heading": s[10],
-            "is_military": False,
-        })
-
+    # Off the event loop: the first registry read after a cold start can take
+    # seconds on a cold disk cache, and nothing else should wait on it.
+    rows = await asyncio.to_thread(pack_states, data.get("states") or [])
     result = {
-        "flights": flights,
-        "count": len(flights),
+        "time": data.get("time"),
+        "fields": list(FLIGHT_FIELDS),
+        "rows": rows,
+        "count": len(rows),
+        "stale": False,
         "authenticated": bool(token),
-        "timestamp": data.get("time"),
+        "source": "OpenSky Network",
     }
     _FLIGHTS_CACHE = (time.monotonic(), result)
     return result

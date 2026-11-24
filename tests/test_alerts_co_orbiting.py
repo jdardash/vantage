@@ -98,3 +98,19 @@ def test_the_substitute_reason_follows_the_pc_rule_and_the_miss():
     # An ordinary event with no Pc (not computed) is not given the co-orbiting reason.
     plain = event.model_copy(update={"co_orbiting": None, "pc_note": None})
     assert alerts.evaluate_event(plain, alerts.AlertRules(min_risk=None)) == []
+
+
+def test_the_screen_threshold_reaches_the_co_orbiting_rule():
+    event, _ = reviewer_case()
+    rules = alerts.AlertRules(min_risk=None)
+    low_at_20 = event.model_copy(update={"miss_distance_km": 20.0, "risk": RiskLevel.NEGLIGIBLE})
+    # No threshold passed: the 10 km floor, so a 20 km co-orbiting pair is quiet ...
+    assert alerts.evaluate_event(low_at_20, rules) == []
+    # ... and inside a 25 km screen it alerts, through dispatch_alerts as well.
+    assert alerts.evaluate_event(low_at_20, rules, screen_threshold_km=25.0)
+    sent = alerts.dispatch_alerts([low_at_20], alerts.AlertConfig(rules=rules),
+                                  now=event.tca, screen_threshold_km=25.0)
+    assert len(sent) == 1 and sent[0].reasons[0].startswith("Pc not applicable")
+    # A screen tighter than the floor narrows it (MODERATE and up still alert).
+    at_7 = event.model_copy(update={"miss_distance_km": 7.0, "risk": RiskLevel.LOW})
+    assert alerts.evaluate_event(at_7, rules, screen_threshold_km=5.0) == []

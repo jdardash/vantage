@@ -1,7 +1,7 @@
 """Tests for the SGP4 propagation engine."""
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from sda.models import TLERecord
 from sda.propagator import (
@@ -77,3 +77,14 @@ def test_jd_roundtrip():
     dt2 = jd_to_datetime(jd, fr)
     delta = abs((dt - dt2).total_seconds())
     assert delta < 1.0, f"JD roundtrip error: {delta}s"
+
+
+def test_datetime_to_jd_reads_an_offset_datetime_as_its_instant():
+    """The same instant at +05:00 and in UTC gives the identical (jd, fr) pair."""
+    utc = datetime(2024, 6, 15, 0, 0, 0, tzinfo=UTC)
+    plus5 = datetime(2024, 6, 15, 5, 0, 0, tzinfo=timezone(timedelta(hours=5)))
+    assert plus5 == utc
+    assert datetime_to_jd(plus5) == datetime_to_jd(utc)
+    assert datetime_to_jd(utc)[1] == 0.0
+    # Naive stays UTC.
+    assert datetime_to_jd(datetime(2024, 6, 15)) == datetime_to_jd(utc)

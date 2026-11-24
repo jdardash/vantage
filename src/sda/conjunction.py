@@ -394,8 +394,11 @@ def _instant_jd_pairs(start: datetime, seconds: np.ndarray) -> tuple[np.ndarray,
     about one instant in thirteen, enough to flip SGP4's error code at the edge
     of a gap (safety review, 2026-11-20). Whole-second offsets are converted
     with integer microseconds in ``jday``'s own order of operations; any other
-    offset goes through ``datetime_to_jd`` one instant at a time.
+    offset goes through ``datetime_to_jd`` one instant at a time. A non-UTC start
+    is converted to UTC first, as ``datetime_to_jd`` converts each instant (naive
+    is taken as UTC), so the wall-clock fields read below are UTC ones.
     """
+    start = start.replace(tzinfo=UTC) if start.tzinfo is None else start.astimezone(UTC)
     seconds = np.asarray(seconds, dtype=np.float64).reshape(-1)
     if seconds.size == 0 or not bool(
         np.all((seconds == np.floor(seconds)) & (np.abs(seconds) < 2.0**40))

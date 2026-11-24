@@ -175,3 +175,40 @@ def test_pc_history_keeps_numbers_for_a_fast_crossing(monkeypatch):
     at_tca = min(body["history"], key=lambda s: s["hours_before_tca"])
     assert at_tca["hours_before_tca"] == 0.0
     assert isinstance(at_tca["pc"], float)
+
+
+def test_swapping_primary_and_secondary_leaves_the_flag_unchanged():
+    """The period is the shorter of the two (CARA min(Period1, Period2)), so the
+    flag and its sentence never depend on which object the catalog lists first."""
+    from sda.conjunction import _orbital_period_s, co_orbit_flag
+
+    store = _store_with()
+    iss, css = store.get(25544), store.get(48274)
+    assert iss is not None and css is not None
+    assert _orbital_period_s(css) < _orbital_period_s(iss)
+    sigma_iss, sigma_css = 0.3, 0.4
+    combined = math.hypot(sigma_iss, sigma_css)
+    # A speed whose fraction is over the cutoff on the shorter period only.
+    speed = 6.0 * combined / EXTENDED_DURATION_FRACTION / (
+        0.5 * (_orbital_period_s(iss) + _orbital_period_s(css)))
+    assert extended_encounter_fraction(speed, combined, _orbital_period_s(iss)) \
+        < EXTENDED_DURATION_FRACTION < \
+        extended_encounter_fraction(speed, combined, _orbital_period_s(css))
+    forward = co_orbit_flag(iss, css, speed, sigma_iss, sigma_css)
+    backward = co_orbit_flag(css, iss, speed, sigma_css, sigma_iss)
+    assert forward == backward
+    assert forward[0] == "co-orbiting" and forward[1]
+
+    # The pipeline too: the slow co-orbiting pair screened with either first.
+    copy = _iss_copy(99002, anomaly_shift=-0.01)
+    flags = []
+    for order in (("ISS", copy), (copy, "ISS")):
+        lone = TLEStore()
+        for item in order:
+            if item == "ISS":
+                lone.load_from_text(f"{iss.name}\n{iss.line1}\n{iss.line2}\n")
+            else:
+                lone.load_from_text(f"{item[0]}\n{item[1]}\n{item[2]}\n")
+        event = find_conjunctions(lone, hours=0.5, start=START)[0]
+        flags.append((event.co_orbiting, event.pc_note))
+    assert flags[0] == flags[1] and flags[0][0] == "co-orbiting"

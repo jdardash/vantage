@@ -1,0 +1,9 @@
+{"ac":[
+{"hex":"43c91e","type":"adsb_icao","flight":"@@@@@@@@","r":"ZP807","t":"P8","dbFlags":1,"alt_baro":20325,"alt_geom":20275,"gs":336.0,"ias":250,"tas":336,"mach":0.552,"wd":257,"ws":25,"oat":-29,"tat":-14,"track":164.64,"track_rate":-0.03,"roll":-0.35,"mag_heading":168.93,"true_heading":168.97,"baro_rate":-960,"geom_rate":-992,"squawk":"6101","emergency":"none","nav_qnh":1012.8,"nav_altitude_mcp":10000,"nav_altitude_fms":10016,"nav_heading":170.16,"nav_modes":["autopilot","vnav","lnav","tcas"],"lat":56.049088,"lon":-2.273005,"nic":8,"rc":186,"seen_pos":0.318,"version":2,"nic_baro":1,"nac_p":11,"nac_v":4,"sil":3,"sil_type":"perhour","gva":2,"sda":2,"alert":0,"spi":0,"mlat":[],"tisb":[],"messages":26773,"seen":0.0,"rssi":-20.3}
+]
+,"msg": "No error"
+,"now": 1795504822000
+,"total": 1
+,"ctime": 1795504822000
+,"ptime": 0
+}

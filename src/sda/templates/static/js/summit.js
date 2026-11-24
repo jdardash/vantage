@@ -1,8 +1,10 @@
 // Summit conditions on the WorldView globe: PeakWatch's day-by-day screen for any
-// mountain on Earth. A drawer shows seven days of GO / MARG / NO over the summit
-// hours (10:00 to 14:00 local), the reasons and numbers behind each day, a
-// meteogram, and how old every source is. It is a screen, not a go/no-go, and the
-// drawer says so on every open.
+// mountain on Earth. A drawer shows sixteen days: seven of GO / MARG / NO over the
+// summit hours (10:00 to 14:00 local), then nine of trend with no verdict (forecast
+// skill is low that far out, and the strip draws them dashed). Under the day it has
+// the reasons and numbers, a table of base, mid and summit (temperature, wind,
+// freezing level, cloud base), a meteogram, and how old every source is. It is a
+// screen, not a go/no-go, and the drawer says so on every open.
 //
 // Data: GET /api/summit/conditions for one point and POST /api/summit/verdicts for
 // up to 50 (sda/routes/summit.py, engine sda/summit.py, ported from PeakWatch in
@@ -32,12 +34,15 @@
   var STYLE_ID = 'summit-style';
   var MAX_BATCH = 50;
   var VERDICT_TTL_MS = 10 * 60 * 1000;
-  var DAYS = 7;
+  var DAYS = 16;
+  var VERDICT_DAYS = 7;
   var SCREEN_LINE = 'A screen, not a go/no-go: which peak, which day, and what the risk ' +
     'is. Read the forecasts it names and judge the mountain yourself before any attempt.';
   var STATIC_LINE = 'Summit conditions need the live server.';
-  var VERDICT_COLORS = { GO: '#3ddc84', MARG: '#ffb000', NO: '#ff4d4d', '?': '#888888' };
-  var VERDICT_WORDS = { GO: 'GO', MARG: 'MARG', NO: 'NO', '?': '?' };
+  var VERDICT_COLORS = { GO: '#3ddc84', MARG: '#ffb000', NO: '#ff4d4d', '?': '#888888',
+                         TREND: '#8fa3b8' };
+  var VERDICT_WORDS = { GO: 'GO', MARG: 'MARG', NO: 'NO', '?': '?', TREND: 'trend' };
+  var TREND_LINE = 'Trend only, no verdict: forecast skill is low past day 7.';
   var LEVEL_TAGS = { fail: 'NO', warn: 'MARG', info: 'note' };
   var LAYOUT = { left: 262, top: 60, right: 322, bottom: 72 };
   var CANVAS_W = 480;
@@ -82,6 +87,8 @@
   function conditionsUrl(api, p, days) {
     var q = 'lat=' + round(p.lat, 5) + '&lon=' + round(p.lon, 5);
     if (p.elev_m !== null && p.elev_m !== undefined) q += '&elev_m=' + Math.round(p.elev_m);
+    var prom = num(p.prom_m);
+    if (prom !== null && prom >= 0 && prom <= 9000) q += '&prom_m=' + Math.round(prom);
     if (p.name) q += '&name=' + encodeURIComponent(p.name);
     var d = num(days);
     q += '&days=' + (d === null ? DAYS : Math.max(1, Math.min(DAYS, Math.round(d))));
@@ -159,10 +166,64 @@
   function stripDays(data) {
     var days = data && Array.isArray(data.days) ? data.days : [];
     return days.map(function (d) {
-      var v = d && typeof d.verdict === 'string' && VERDICT_COLORS[d.verdict] ? d.verdict : '?';
+      var trend = !!(d && d.trend === true);
+      var v = trend ? 'TREND'
+        : d && typeof d.verdict === 'string' && d.verdict !== 'TREND' && VERDICT_COLORS[d.verdict]
+          ? d.verdict : '?';
       return { date: String((d && d.date) || ''), label: String((d && d.label) || ''),
-               verdict: v, color: verdictColor(v), top: String((d && d.top_reason) || '') };
+               verdict: v, color: verdictColor(v), top: String((d && d.top_reason) || ''),
+               trend: trend };
     });
+  }
+
+  function metres(v) {
+    var n = num(v);
+    return n === null ? null : withCommas(n) + ' m';
+  }
+
+  // The three-elevation table as plain strings, highest level first (the summit
+  // row of Mountain-Forecast's table): a header, one row per day, and the notes
+  // that say where the base came from and which cells are estimates.
+  function levelTable(data) {
+    var lv = data && Array.isArray(data.levels_m) ? data.levels_m : [];
+    var days = data && Array.isArray(data.days) ? data.days : [];
+    if (lv.length === 0 || !days.some(function (d) { return d && d.elevations; })) return null;
+    var order = lv.map(function (x, i) { return i; }).reverse();
+    var head = ['Day'].concat(order.map(function (i) {
+      var x = lv[i] || {};
+      return String(x.name || x.id || 'level') + ' ' + (metres(x.elev_m) || '?') +
+        (x.estimate ? ' (est.)' : '');
+    })).concat(['Freezing', 'Cloud base']);
+    var rows = days.map(function (d, di) {
+      var e = (d && d.elevations) || {};
+      var at = Array.isArray(e.levels) ? e.levels : [];
+      var cb = num(e.cloud_base_m);
+      var cells = order.map(function (i) {
+        var c = at[i] || {};
+        var lo = fmt(c.temp_min_f, 0, '');
+        var hi = fmt(c.temp_max_f, 0, '');
+        var w = fmt(c.wind_mph, 0, 'mph');
+        var z = num(lv[i] && lv[i].elev_m);
+        var t = lo === null && hi === null ? '-' : (lo === null ? '?' : lo) + '/' +
+          (hi === null ? '?' : hi) + 'F';
+        var cloud = cb !== null && z !== null && z >= cb ? ' cloud' : '';
+        return t + ' ' + (w === null ? '-' : w) + cloud;
+      });
+      var cloudText = cb !== null ? metres(cb) : e.clear === true ? 'clear' : '-';
+      return { day: di, label: String((d && d.label) || ''), trend: !!(d && d.trend),
+               cells: cells.concat([metres(e.freezing_level_m) || '-', cloudText]) };
+    });
+    var notes = [];
+    var base = lv[0] || {};
+    if (base.basis) notes.push('Base: ' + String(base.basis) + '.');
+    notes.push('Day hours 06:00-18:00 local: low/high temperature and strongest wind, the ' +
+      'median of the models; "cloud" marks a level inside the cloud base.');
+    if (lv.some(function (x) { return x && x.estimate; })) {
+      notes.push('est.: under the pressure levels read, temperature follows the standard ' +
+        'lapse and wind holds the lowest level.');
+    }
+    if (rows.some(function (r) { return r.trend; })) notes.push('Days 8 on are a trend.');
+    return { head: head, rows: rows, notes: notes };
   }
 
   function fmt(v, nd, unit) {
@@ -311,17 +372,25 @@
     var days = data && Array.isArray(data.days) ? data.days : [];
     var shades = [];
     var ticks = [];
+    var trendFrom = null;
+    // past eight days the labels would overlap, so they keep the day of the month
+    var compact = days.length > 8;
     days.forEach(function (d, i) {
       var sh = d && d.summit_hours;
       var a = isoSeconds(sh && sh.start);
       var b = isoSeconds(sh && sh.end);
       if (a === null || b === null || b <= first || a >= last) return;
+      var trend = d.trend === true;
+      if (trend && trendFrom === null) trendFrom = Math.max(first, a - 10 * 3600);
       shades.push({ t0: Math.max(a, first), t1: Math.min(b, last), day: i,
-                    selected: i === selected, verdict: String(d.verdict || '?') });
-      ticks.push({ t: (a + b) / 2, label: String(d.label || '') });
+                    selected: i === selected, verdict: trend ? 'TREND' : String(d.verdict || '?'),
+                    trend: trend });
+      var label = String(d.label || '');
+      ticks.push({ t: (a + b) / 2, label: compact ? label.split(' ').slice(1, 2).join('') || label
+        : label });
     });
     return { width: W, height: H, left: left, right: right, t0: first, t1: last,
-             t: t, panels: panels, shades: shades, ticks: ticks };
+             t: t, panels: panels, shades: shades, ticks: ticks, trendFrom: trendFrom };
   }
 
   function xOf(model, t) {
@@ -334,7 +403,7 @@
   }
 
   function intelLine(data) {
-    var strip = stripDays(data).map(function (d) {
+    var strip = stripDays(data).filter(function (d) { return !d.trend; }).map(function (d) {
       return (d.label.split(' ')[0] || d.date) + ' ' + d.verdict;
     }).join(', ');
     var elev = num(data && data.elev_m);
@@ -369,11 +438,22 @@
     '.sumt-screen { border: 1px solid rgba(255,176,0,0.35); padding: 4px 6px; margin: 4px 0 6px;',
     '  font-size: 9px; line-height: 1.4; }',
     '.sumt-status { font-size: 9px; min-height: 11px; margin-bottom: 4px; }',
-    '.sumt-strip { display: flex; gap: 3px; margin-bottom: 6px; }',
-    '.sumt-day { flex: 1; min-width: 0; background: none; border: 1px solid rgba(255,176,0,0.2);',
+    '.sumt-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }',
+    '.sumt-day { flex: 1 0 11%; min-width: 0; background: none;',
+    '  border: 1px solid rgba(255,176,0,0.2);',
     '  color: inherit; font: inherit; font-size: 9px; padding: 3px 1px; cursor: pointer;',
     '  border-radius: 2px; text-align: center; }',
     '.sumt-day.sel { border-color: var(--hud-color, #ffb000); background: rgba(255,176,0,0.1); }',
+    '.sumt-day.trend { border-style: dashed; opacity: 0.8; }',
+    '.sumt-levelview { overflow-x: auto; }',
+    '.sumt-levels { width: 100%; border-collapse: collapse; font-size: 9px; margin: 2px 0 4px;',
+    '  letter-spacing: 0; }',
+    '.sumt-levels th, .sumt-levels td { padding: 1px 2px; text-align: left; white-space: nowrap;',
+    '  border-bottom: 1px solid rgba(255,176,0,0.12); }',
+    '.sumt-levels th { color: var(--hud-dim, #7a5500); font-weight: 700; }',
+    '.sumt-levels tr.trend td { color: #8fa3b8; font-style: italic; }',
+    '.sumt-levels tr.sel td { background: rgba(255,176,0,0.1); }',
+    '.sumt-levels tr { cursor: pointer; }',
     '.sumt-verdict { display: block; font-weight: 700; font-size: 11px; margin-top: 2px; }',
     '.sumt-reasons { margin: 0 0 6px; padding: 0; list-style: none; }',
     '.sumt-reasons li { font-size: 9px; line-height: 1.45; }',
@@ -430,7 +510,8 @@
     g.font = '9px monospace';
     model.panels.forEach(function (p) {
       model.shades.forEach(function (s) {
-        g.fillStyle = s.selected ? 'rgba(255,176,0,0.22)' : 'rgba(255,176,0,0.09)';
+        g.fillStyle = s.trend ? (s.selected ? 'rgba(143,163,184,0.25)' : 'rgba(143,163,184,0.1)')
+          : s.selected ? 'rgba(255,176,0,0.22)' : 'rgba(255,176,0,0.09)';
         var x0 = xOf(model, s.t0);
         g.fillRect(x0, p.top, Math.max(1, xOf(model, s.t1) - x0), p.bottom - p.top);
       });
@@ -496,7 +577,21 @@
         g.stroke();
       });
       g.setLineDash([]);
+      if (model.trendFrom !== null && model.trendFrom !== undefined) {
+        var xt = xOf(model, model.trendFrom);
+        g.strokeStyle = 'rgba(143,163,184,0.8)';
+        g.setLineDash([2, 3]);
+        g.beginPath();
+        g.moveTo(xt, p.top);
+        g.lineTo(xt, p.bottom);
+        g.stroke();
+        g.setLineDash([]);
+      }
     });
+    if (model.trendFrom !== null && model.trendFrom !== undefined) {
+      g.fillStyle = '#8fa3b8';
+      g.fillText('trend, no verdict ->', xOf(model, model.trendFrom) + 3, model.panels[0].top + 8);
+    }
     g.fillStyle = '#ffb000';
     model.ticks.forEach(function (tk) {
       g.fillText(tk.label, xOf(model, tk.t) - 12, model.height - 1);
@@ -615,8 +710,8 @@
       var root = el('div', 'panel');
       var body = el('div', 'panel-body');
       m.panelStatus = el('div', 'sumt-status', m.isStatic ? STATIC_LINE
-        : (m.rightClick ? 'Right-click the globe, or use the button, for the next seven days at that point.'
-          : 'Right-click the globe and press CONDITIONS, or use the button, for the next seven days at that point.'));
+        : (m.rightClick ? 'Right-click the globe, or use the button, for the next 16 days at that point.'
+          : 'Right-click the globe and press CONDITIONS, or use the button, for the next 16 days at that point.'));
       var row = el('div', 'sumt-panel-row');
       var here = button('mode-btn', 'Conditions at view centre',
         'Summit conditions for the point at the middle of the view');
@@ -675,9 +770,11 @@
       m.canvas = el('canvas', 'sumt-canvas');
       m.canvas.width = CANVAS_W;
       m.canvas.height = CANVAS_H;
+      m.levelsEl = el('div', 'sumt-levelview');
       m.srcEl = el('div', 'sumt-sources');
       m.metaEl = el('div', 'sumt-sub');
-      [m.subEl, m.screenEl, m.statusEl, m.stripEl, m.dayEl, m.canvas, m.srcEl, m.metaEl]
+      [m.subEl, m.screenEl, m.statusEl, m.stripEl, m.dayEl, m.canvas, m.levelsEl, m.srcEl,
+       m.metaEl]
         .forEach(function (x) { body.appendChild(x); });
       f.appendChild(head);
       f.appendChild(body);
@@ -691,6 +788,17 @@
       var d = m.data && m.data.days ? m.data.days[m.selected] : null;
       m.dayEl.textContent = '';
       if (!d) return;
+      if (d.trend === true) {
+        m.dayEl.appendChild(el('div', 'sumt-h', (d.label || d.date) + ': ' + TREND_LINE));
+        var tl = el('ul', 'sumt-reasons');
+        (Array.isArray(d.reasons) ? d.reasons : []).forEach(function (r) {
+          tl.appendChild(el('li', null, String(r.text || '')));
+        });
+        m.dayEl.appendChild(tl);
+        var tn = numberLines(d);
+        if (tn.length) m.dayEl.appendChild(el('div', 'sumt-nums', tn.join('; ')));
+        return;
+      }
       var head = el('div', 'sumt-h', (d.label || d.date) + ': ' +
         (VERDICT_WORDS[d.verdict] || '?') + ' over the summit hours ' +
         String(m.data.summit_hours_local || '10:00-14:00') + ' local' +
@@ -716,7 +824,8 @@
     function renderStrip() {
       m.stripEl.textContent = '';
       stripDays(m.data).forEach(function (d, i) {
-        var b = button('sumt-day' + (i === m.selected ? ' sel' : ''), null, d.top);
+        var b = button('sumt-day' + (d.trend ? ' trend' : '') + (i === m.selected ? ' sel' : ''),
+          null, d.top);
         b.appendChild(el('span', null, d.label));
         var v = el('span', 'sumt-verdict', VERDICT_WORDS[d.verdict]);
         v.style.color = d.color;
@@ -748,6 +857,26 @@
       m.metaEl.textContent = meta.join('; ');
     }
 
+    function renderLevels() {
+      m.levelsEl.textContent = '';
+      var tb = levelTable(m.data);
+      if (!tb) return;
+      m.levelsEl.appendChild(el('div', 'sumt-h', 'Three elevations'));
+      var table = el('table', 'sumt-levels');
+      var hr = el('tr');
+      tb.head.forEach(function (h) { hr.appendChild(el('th', null, h)); });
+      table.appendChild(hr);
+      tb.rows.forEach(function (r) {
+        var tr = el('tr', (r.trend ? 'trend' : '') + (r.day === m.selected ? ' sel' : ''));
+        tr.appendChild(el('td', null, r.label));
+        r.cells.forEach(function (c) { tr.appendChild(el('td', null, c)); });
+        tr.addEventListener('click', function () { selectDay(r.day); });
+        table.appendChild(tr);
+      });
+      m.levelsEl.appendChild(table);
+      m.levelsEl.appendChild(el('div', 'sumt-src', tb.notes.join(' ')));
+    }
+
     function draw() {
       drawMeteogram(m.canvas, meteogramModel(m.data, CANVAS_W, CANVAS_H, m.selected));
     }
@@ -757,6 +886,7 @@
       m.selected = i;
       renderStrip();
       renderDay();
+      renderLevels();
       draw();
     }
 
@@ -776,6 +906,7 @@
       setStatus(days.length ? '' : 'No days in the answer.');
       renderStrip();
       renderDay();
+      renderLevels();
       draw();
       renderSources();
     }
@@ -792,7 +923,7 @@
         if (!m.notedStatic) { m.notedStatic = true; note(STATIC_LINE); }
         return Promise.resolve(null);
       }
-      setStatus('Loading seven days of summit conditions...');
+      setStatus('Loading 16 days of summit conditions...');
       return fetchJson(conditionsUrl(m.api, p, DAYS)).then(function (data) {
         if (seq !== m.seq) return null;
         if (!data || typeof data !== 'object') throw new Error('empty answer');
@@ -910,6 +1041,10 @@
     setRightClick: function (on) { if (current) current.setRightClick(on); },
     viewCentre: function () { return current ? current.viewCentre() : null; },
     MAX_BATCH: MAX_BATCH,
+    DAYS: DAYS,
+    VERDICT_DAYS: VERDICT_DAYS,
+    TREND_LINE: TREND_LINE,
+    levelTable: levelTable,
     VERDICT_TTL_MS: VERDICT_TTL_MS,
     VERDICT_COLORS: VERDICT_COLORS,
     SCREEN_LINE: SCREEN_LINE,
