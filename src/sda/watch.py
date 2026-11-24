@@ -5,6 +5,8 @@ Rules come in six kinds:
 aircraft   by hex, registration, callsign prefix, type or operator. Aircraft whose
            owners asked not to be tracked (PIA and FAA LADD, ``aviation.is_private``)
            are never matched by any rule, and a rule naming one is refused.
+           An address adsb.lol has no flags for (seen only through OpenSky) counts
+           as private for identity rules; area rules count it with no address.
 vessel     by MMSI, IMO or name.
 area       a polygon plus a filter: any, military, emergency squawk, sanctioned, or
            a ship type, over aircraft, vessels or both.
@@ -41,11 +43,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
 import json
 import logging
 import math
 import os
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -89,6 +94,8 @@ SOURCE_TIMEOUT_S = 45.0
 EMERGENCY_SQUAWKS = {"7500": "hijack", "7600": "radio failure", "7700": "emergency"}
 
 PRIVATE_REFUSAL = "This aircraft's owner asked for it not to be tracked"
+ANON_LABEL = "Aircraft, identity withheld until its privacy flag is confirmed"
+_PROCESS_SALT = secrets.token_hex(16)  # only for snapshots built without a store
 MEMORY_NOTE = ("Rules last until the server stops. Set SDA_WATCH_FILE to a JSON file "
                "path to keep them, and what is inside them, across restarts.")
 FILE_NOTE = "Rules, state and the last 500 alerts are kept in SDA_WATCH_FILE."
@@ -250,9 +257,28 @@ def _is_private(rec: Mapping[str, Any]) -> bool:
     return rec.get("private") is True or aviation.is_private(rec)
 
 
+def privacy_confirmed(rec: Mapping[str, Any]) -> bool:
+    """True only when adsb.lol's flags say this aircraft is not private.
+
+    The rule B1 follows (``aircraftdb.privacy_of``): an address adsb.lol has no
+    record of, for example one seen only through OpenSky, may be a LADD or PIA
+    aircraft, so it counts as private for every identity rule. A record with no
+    ``privacy`` field fails closed.
+    """
+    return rec.get("privacy") == "public" and not _is_private(rec)
+
+
+def anon_id(hex_id: str, salt: str) -> str:
+    """A stable stand-in for an address whose privacy is unconfirmed. Keyed, so the
+    16.7 million possible addresses cannot be hashed back from it."""
+    mac = hmac.new(salt.encode(), str(hex_id).lower().encode(), hashlib.sha256)
+    return "anon-" + mac.hexdigest()[:12]
+
+
 def aircraft_matches(rule: Mapping[str, Any], rec: Mapping[str, Any]) -> bool:
-    """True when an aircraft record answers an identity rule. Never for a private one."""
-    if _is_private(rec):
+    """True when an aircraft record answers an identity rule. Never for a private one,
+    and never for one whose privacy adsb.lol has not confirmed."""
+    if not privacy_confirmed(rec):
         return False
     field, value = rule.get("field"), str(rule.get("value") or "")
     if not value:
@@ -384,6 +410,8 @@ def _source_ok(snapshot: Mapping[str, Any], name: str) -> bool:
 
 
 def _aircraft_label(rec: Mapping[str, Any]) -> str:
+    if rec.get("privacy") == "unknown":
+        return ANON_LABEL
     parts = [str(rec.get(k) or "").strip().strip("@") for k in ("callsign", "registration")]
     name = " ".join(p for p in parts if p) or f"hex {rec.get('hex')}"
     kind = str(rec.get("type") or "").strip()
@@ -802,6 +830,7 @@ class WatchStore:
         self.error = ""
         self.last_run: float | None = None
         self.sources: dict[str, Any] = {}
+        self.anon_salt = secrets.token_hex(16)
         self._load()
 
     def _load(self) -> None:
@@ -821,6 +850,9 @@ class WatchStore:
                           f"it was kept as {keep.name} and a new one started.")
             return
         self.rules = rules
+        salt = data.get("anon_salt")
+        if isinstance(salt, str) and len(salt) >= 16:
+            self.anon_salt = salt
         state = data.get("state")
         if isinstance(state, dict) and isinstance(state.get("inside"), dict):
             self.state = {"inside": state["inside"]}
@@ -833,7 +865,7 @@ class WatchStore:
         if self.path is None:
             return
         payload = {"version": 1, "rules": self.rules, "state": self.state,
-                   "events": self.events, "seq": self.seq}
+                   "events": self.events, "seq": self.seq, "anon_salt": self.anon_salt}
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(self.path.suffix + ".tmp")
@@ -1044,8 +1076,8 @@ async def _guard(name: str, sources: dict[str, Any], make: Callable[[], Awaitabl
         return None
 
 
-async def _aircraft(need: Mapping[str, Any], now: float, sources: dict[str, Any]
-                    ) -> list[dict[str, Any]]:
+async def _aircraft(need: Mapping[str, Any], now: float, sources: dict[str, Any],
+                    anon_salt: str = "") -> list[dict[str, Any]]:
     from sda import aviation
     from sda.routes import worldview
 
@@ -1054,13 +1086,13 @@ async def _aircraft(need: Mapping[str, Any], now: float, sources: dict[str, Any]
     if need["emergency"]:
         await _guard("emergency aircraft", sources, aviation.emergencies)
     merged: dict[str, dict[str, Any]] = {}
-    private_hexes: set[str] = set()
+    known: dict[str, bool] = {}  # hex -> private, for every address adsb.lol has flags for
     for rec in list(aviation.state().store.values()):
-        if rec.get("private"):
-            private_hexes.add(str(rec.get("hex")))
+        known[str(rec.get("hex"))] = _is_private(rec)
         if rec.get("lat") is None or now - float(rec.get("seen_at") or 0) > AIRCRAFT_MAX_AGE_S:
             continue
-        merged[str(rec["hex"])] = dict(rec)
+        merged[str(rec["hex"])] = {**rec, "privacy": "private" if _is_private(rec) else "public"}
+    salt = anon_salt or _PROCESS_SALT
     cache = worldview._FLIGHTS_CACHE
     flights_fresh = cache is not None and time.monotonic() - cache[0] < FLIGHTS_MAX_AGE_S
     if cache is not None and flights_fresh:
@@ -1068,10 +1100,23 @@ async def _aircraft(need: Mapping[str, Any], now: float, sources: dict[str, Any]
             hex_id = str(f.get("icao24") or "").lower()
             if not hex_id or hex_id in merged:
                 continue
+            if hex_id not in known:
+                # OpenSky only: adsb.lol has not confirmed the flags, so it may be LADD
+                # or PIA. Kept for anonymous area counts, with no address or callsign.
+                token = anon_id(hex_id, salt)
+                merged[token] = {
+                    "hex": token, "callsign": "", "registration": "", "type": "",
+                    "operator": "", "military": False, "private": False, "privacy": "unknown",
+                    "lat": f.get("lat"), "lon": f.get("lon"), "alt_m": f.get("alt_m"),
+                    "squawk": "", "on_ground": bool(f.get("on_ground")),
+                }
+                continue
+            private = known[hex_id]
             merged[hex_id] = {
-                "hex": hex_id, "callsign": str(f.get("callsign") or "").strip(),
+                "hex": hex_id, "callsign": "" if private else str(f.get("callsign") or "").strip(),
                 "registration": "", "type": "", "operator": "", "military": False,
-                "private": hex_id in private_hexes, "lat": f.get("lat"), "lon": f.get("lon"),
+                "private": private, "privacy": "private" if private else "public",
+                "lat": f.get("lat"), "lon": f.get("lon"),
                 "alt_m": f.get("alt_m"), "squawk": "", "on_ground": bool(f.get("on_ground")),
             }
     ok = bool(merged) or flights_fresh
@@ -1296,8 +1341,8 @@ async def _events(need: Mapping[str, Any], sources: dict[str, Any]
     return out, countries
 
 
-async def build_snapshot(rules: Sequence[Mapping[str, Any]], now: float | None = None
-                         ) -> dict[str, Any]:
+async def build_snapshot(rules: Sequence[Mapping[str, Any]], now: float | None = None,
+                         anon_salt: str = "") -> dict[str, Any]:
     """What the rules need, from caches first. Every source reports ok or a sentence."""
     moment = time.time() if now is None else now
     need = _needs(rules)
@@ -1306,7 +1351,7 @@ async def build_snapshot(rules: Sequence[Mapping[str, Any]], now: float | None =
                             "cyclones": [], "events": [], "point_country": {},
                             "sources": sources}
     if need["aircraft"]:
-        snap["aircraft"] = await _aircraft(need, moment, sources)
+        snap["aircraft"] = await _aircraft(need, moment, sources, anon_salt)
     if need["vessels"]:
         try:
             snap["vessels"] = await _vessels(need, moment, sources)
@@ -1350,7 +1395,7 @@ async def run_once(store: WatchStore | None = None, now: float | None = None,
             active.last_run = time.time() if now is None else now
             active.sources = {}
             return []
-        snapshot = await build_snapshot(rules, now)
+        snapshot = await build_snapshot(rules, now, active.anon_salt)
         events, state = evaluate(rules, snapshot, {"inside": dict(
             active.state.get("inside") or {})})
         kept = active.commit(events, state, [r["id"] for r in rules])
