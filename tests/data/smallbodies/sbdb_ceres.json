@@ -1,0 +1,170 @@
+{
+ "phys_par": [
+  {
+   "title": "absolute magnitude",
+   "ref": "MPO980521",
+   "notes": "IRAS observations used: 15",
+   "desc": "absolute magnitude (magnitude at 1 au from Sun and observer)",
+   "name": "H",
+   "sigma": null,
+   "units": null,
+   "value": "3.34"
+  },
+  {
+   "title": "magnitude slope",
+   "ref": "PDS3 (MPC 17257)",
+   "notes": "Fit",
+   "desc": "magnitude slope parameter used in the standard asteroid H/G magnitude law",
+   "name": "G",
+   "sigma": null,
+   "units": null,
+   "value": "0.12"
+  },
+  {
+   "sigma": "0.2",
+   "units": "km",
+   "value": "939.4",
+   "name": "diameter",
+   "notes": null,
+   "desc": "effective body diameter",
+   "ref": "Nature vol. 537, pp515-517 (22 September 2016)",
+   "title": "diameter"
+  }
+ ],
+ "signature": {
+  "version": "1.3",
+  "source": "NASA/JPL Small-Body Database (SBDB) API"
+ },
+ "orbit": {
+  "pe_used": "DE441",
+  "cov_epoch": "2458849.5",
+  "n_del_obs_used": 60,
+  "producer": "Davide Farnocchia",
+  "n_obs_used": 1075,
+  "rms": ".43153",
+  "elements": [
+   {
+    "units": null,
+    "value": ".07969229514816586",
+    "sigma": "4.7755E-12",
+    "label": "e",
+    "title": "eccentricity",
+    "name": "e"
+   },
+   {
+    "title": "semi-major axis",
+    "name": "a",
+    "label": "a",
+    "sigma": "1.0134E-11",
+    "units": "au",
+    "value": "2.765552595034094"
+   },
+   {
+    "title": "perihelion distance",
+    "name": "q",
+    "label": "q",
+    "value": "2.545159361382861",
+    "units": "au",
+    "sigma": "1.9113E-11"
+   },
+   {
+    "title": "inclination; angle with respect to x-y ecliptic plane",
+    "name": "i",
+    "label": "i",
+    "units": "deg",
+    "value": "10.58802780183462",
+    "sigma": "4.6124E-9"
+   },
+   {
+    "label": "node",
+    "title": "longitude of the ascending node",
+    "name": "om",
+    "sigma": "6.1807E-8",
+    "units": "deg",
+    "value": "80.24862682043221"
+   },
+   {
+    "units": "deg",
+    "value": "73.29421453021587",
+    "sigma": "6.6076E-8",
+    "name": "w",
+    "title": "argument of perihelion",
+    "label": "peri"
+   },
+   {
+    "sigma": "6.1728E-9",
+    "units": "deg",
+    "value": "274.4193463761342",
+    "name": "ma",
+    "title": "mean anomaly",
+    "label": "M"
+   },
+   {
+    "sigma": "2.8446E-8",
+    "value": "2461599.841466614066",
+    "units": "TDB",
+    "name": "tp",
+    "title": "time of perihelion passage",
+    "label": "tp"
+   },
+   {
+    "label": "period",
+    "title": "sidereal orbital period",
+    "name": "per",
+    "sigma": "9.2333E-9",
+    "value": "1679.853119758983",
+    "units": "d"
+   },
+   {
+    "title": "mean motion",
+    "name": "n",
+    "label": "n",
+    "sigma": "1.1779E-12",
+    "value": ".21430445064843",
+    "units": "deg/d"
+   },
+   {
+    "units": "au",
+    "value": "2.985945828685327",
+    "sigma": "1.0942E-11",
+    "name": "ad",
+    "title": "aphelion distance",
+    "label": "Q"
+   }
+  ],
+  "first_obs": "1995-01-05",
+  "equinox": "J2000",
+  "data_arc": "9520",
+  "condition_code": "0",
+  "sb_used": "SB441-N373",
+  "soln_date": "2021-04-13 11:04:44",
+  "t_jup": "3.310",
+  "moid_jup": "2.0967",
+  "not_valid_after": null,
+  "moid": "1.58107",
+  "epoch": "2461200.5",
+  "not_valid_before": null,
+  "source": "JPL",
+  "n_dop_obs_used": 0,
+  "model_pars": [],
+  "last_obs": "2021-01-28",
+  "two_body": null,
+  "comment": null,
+  "orbit_id": "48"
+ },
+ "object": {
+  "neo": false,
+  "prefix": null,
+  "kind": "an",
+  "pha": false,
+  "fullname": "1 Ceres (A801 AA)",
+  "des": "1",
+  "shortname": "1 Ceres",
+  "orbit_id": "48",
+  "spkid": "20000001",
+  "orbit_class": {
+   "code": "MBA",
+   "name": "Main-belt Asteroid"
+  }
+ }
+}

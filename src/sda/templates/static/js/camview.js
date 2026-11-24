@@ -23,6 +23,11 @@
 // tier of src/data/directionText.js directionToHeading. The terrain-clipped
 // ground footprint is ours. See THIRD_PARTY.md.
 //
+// The line-of-sight walk, the destination maths and the fixed-level terrain
+// sampler are the shared core of static/js/viewshed.js (SDAViewshed.core), so a
+// camera cone and a viewshed from any point read the ground the same way;
+// viewshed.js loads first.
+//
 // Loaded by worldview.html and started from EXTENSIONS with mount 'ext-camview';
 // static/js/cameras.js adds the "View cone" control to its camera card through
 // SDACamView.attach(cam, bar, frame).
@@ -34,10 +39,8 @@
   var MAX_CONES = 12;
   var SAMPLES_PER_RAY = 24;
   var STEP_DEG = 2;
-  var R_MEAN = 6371008.8;
-  // Standard refraction: the line of sight bends with the ground a little, as
-  // maptools.js assumes for its own line-of-sight check.
-  var REFRACTION_K = 0.13;
+  // Standard refraction (k = 0.13) and the mean radius come from the viewshed
+  // core, as maptools.js assumes for its own line-of-sight check.
   var ASPECT = 16 / 9;
   var GOLDEN_ANGLE_DEG = 137.50776405003785;
   var FILL_ALPHA_IDLE = 0.12;
@@ -45,6 +48,7 @@
   var LINE_ALPHA_IDLE = 0.85;
   var LINE_ALPHA_ACTIVE = 1.0;
   var TERRAIN_TIMEOUT_MS = 30000;
+  var NO_CORE = 'static/js/viewshed.js is not loaded (camview.js shares its terrain walk)';
   var REDRAW_DELAY_MS = 250;
   var TYPE = 'Camera view';
   var NO_TERRAIN = 'No terrain: the cone is not clipped';
@@ -85,7 +89,6 @@
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function toRad(d) { return d * Math.PI / 180; }
-  function toDeg(r) { return r * 180 / Math.PI; }
   function norm360(x) {
     var r = ((x % 360) + 360) % 360;
     r = Math.round(r * 1e9) / 1e9;
@@ -204,39 +207,20 @@
     return out;
   }
 
-  // Walking outward from the eye, a sample is seen while its elevation angle is
-  // at least the largest angle of every nearer sample. The answer is the
-  // distance of the last sample seen before the first hidden one.
-  function visibleRange(profile, eyeH) {
-    var best = -Infinity;
-    var seen = 0;
-    var eye = isNum(eyeH) ? eyeH : 0;
-    for (var i = 0; i < (profile || []).length; i++) {
-      var s = profile[i] || {};
-      var d = Number(s.d);
-      if (!(d > 0)) continue;
-      var h = isNum(s.h) ? s.h : 0;
-      var ang = Math.atan2(h - eye, d);
-      if (ang < best) break;
-      best = ang;
-      seen = d;
-    }
-    return seen;
+  // The shared core in static/js/viewshed.js, read at call time.
+  function core() {
+    var vs = global.SDAViewshed && global.SDAViewshed.core;
+    if (!vs) throw new Error(NO_CORE);
+    return vs;
   }
+
+  // Walking outward from the eye, a sample is seen while its elevation angle is
+  // at least the largest angle of every nearer sample (SDAViewshed.core).
+  function visibleRange(profile, eyeH) { return core().visibleRange(profile, eyeH); }
 
   // Destination point on a sphere of radius R_MEAN: [lon, lat] in degrees.
   function destination(lon, lat, bearingDeg, distM) {
-    if (!(distM > 0)) return [lon, lat];
-    var b = toRad(bearingDeg);
-    var la = toRad(lat);
-    var lo = toRad(lon);
-    var ad = distM / R_MEAN;
-    var la2 = Math.asin(Math.sin(la) * Math.cos(ad) + Math.cos(la) * Math.sin(ad) * Math.cos(b));
-    var lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(ad) * Math.cos(la),
-      Math.cos(ad) - Math.sin(la) * Math.sin(la2));
-    var lonOut = toDeg(lo2);
-    lonOut = ((lonOut + 540) % 360) - 180;
-    return [lonOut, toDeg(la2)];
+    return core().destination(lon, lat, bearingDeg, distM);
   }
 
   function gap(a, b) { return ((b - a) % 360 + 360) % 360; }
@@ -369,13 +353,7 @@
 
     function setStatus(msg) { if (m.statusEl) m.statusEl.textContent = msg || ''; }
 
-    function terrainProvider() {
-      var tp = viewer.terrainProvider;
-      if (!tp) return null;
-      if (typeof C.EllipsoidTerrainProvider === 'function' && tp instanceof C.EllipsoidTerrainProvider) return null;
-      if (typeof C.sampleTerrainMostDetailed !== 'function' && typeof C.sampleTerrain !== 'function') return null;
-      return tp;
-    }
+    function terrainProvider() { return core().usableTerrain(viewer); }
 
     // The height of the terrain tiles already on screen, 0 when none are.
     function loadedHeight(lon, lat) {
@@ -388,27 +366,10 @@
     // Heights at a fixed tile level matched to the ray spacing (range / 24):
     // sampleTerrainMostDetailed walks to the deepest level and took 119 s for
     // one 865-point cone on Esri World Elevation in a headless check, against
-    // 2 to 7 s at levels 13 to 15. The most detailed walk stays as the fallback
-    // for a provider that has no tiles at the chosen level.
+    // 2 to 7 s at levels 13 to 15. The shared sampler keeps the most detailed
+    // walk as the fallback for a provider with no tiles at the chosen level.
     function sampleHeights(provider, cartos, level) {
-      function strict(res) {
-        var list = res || cartos;
-        for (var i = 0; i < list.length; i++) {
-          if (!list[i] || !isNum(list[i].height)) throw new Error('no height at level ' + level);
-        }
-        return list;
-      }
-      var first;
-      try { first = Promise.resolve(C.sampleTerrain(provider, level, cartos)).then(strict); } catch (e) { first = Promise.reject(e); }
-      var sampled = first.catch(function () { return C.sampleTerrainMostDetailed(provider, cartos); });
-      var timer = null;
-      var timeout = new Promise(function (resolve, reject) {
-        timer = global.setTimeout(function () { reject(new Error('terrain timed out')); }, TERRAIN_TIMEOUT_MS);
-      });
-      return Promise.race([sampled, timeout]).then(function (res) {
-        global.clearTimeout(timer);
-        return (res || cartos).map(function (c) { return c && isNum(c.height) ? c.height : 0; });
-      }, function (err) { global.clearTimeout(timer); throw err; });
+      return core().sampleHeights(provider, cartos, level, TERRAIN_TIMEOUT_MS);
     }
 
     // Rays, the range each one reaches, and a sentence about the ground.
@@ -430,12 +391,12 @@
       return sampleHeights(provider, cartos, terrainLevel(pose.rangeM)).then(function (hs) {
         var ground = hs[0];
         var eye = ground + pose.mountM;
-        var rEff = R_MEAN / (1 - REFRACTION_K);
+        var vs = core();
         var ranges = bs.map(function (b, j) {
           var profile = [];
           for (var i = 1; i <= SAMPLES_PER_RAY; i++) {
             var d = pose.rangeM * i / SAMPLES_PER_RAY;
-            profile.push({ d: d, h: hs[j * SAMPLES_PER_RAY + i] - d * d / (2 * rEff) });
+            profile.push({ d: d, h: hs[j * SAMPLES_PER_RAY + i] - vs.curveDrop(d, vs.REFRACTION_K) });
           }
           return visibleRange(profile, eye);
         });
@@ -803,6 +764,7 @@
   function init(ctx) {
     try {
       if (!ctx || !ctx.viewer || !global.Cesium) return false;
+      core();
       injectStyle();
       current = createModule(ctx);
       if (ctx.mount && typeof ctx.mount.appendChild === 'function') ctx.mount.appendChild(current.root);

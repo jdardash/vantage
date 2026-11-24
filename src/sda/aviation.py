@@ -265,6 +265,29 @@ def integrity_state(ac: Mapping[str, Any]) -> str | None:
     return "bad" if (nic < NIC_LOW or nacp < NACP_LOW) else "good"
 
 
+#: Air data adsb.lol passes through from the aircraft's own reports, for the card
+#: (Flightradar24 sells these in its Silver and Gold tiers). Units as adsb.lol
+#: sends them: ft/min, ft, kt, Mach, deg C, deg true, hPa.
+AIR_FIELDS = (
+    "baro_rate", "geom_rate", "alt_geom", "ias", "tas", "mach", "oat", "tat",
+    "wd", "ws", "nav_altitude_mcp", "nav_qnh", "roll", "true_heading",
+)
+_NAV_MODES = ("autopilot", "vnav", "althold", "approach", "lnav", "tcas")
+
+
+def air_data(ac: Mapping[str, Any]) -> dict[str, Any]:
+    """The numeric air-data fields present in one adsb.lol record, plus nav_modes."""
+    out: dict[str, Any] = {}
+    for key in AIR_FIELDS:
+        v = _num(ac.get(key))
+        if v is not None:
+            out[key] = v
+    modes = ac.get("nav_modes")
+    if isinstance(modes, list):
+        out["nav_modes"] = [m for m in modes if m in _NAV_MODES]
+    return out
+
+
 def parse_aircraft(ac: object, now_s: float) -> dict[str, Any] | None:
     """One adsb.lol ``ac`` entry as a flat record, or None without an address.
 
@@ -331,6 +354,7 @@ def parse_aircraft(ac: object, now_s: float) -> dict[str, Any] | None:
             "last" if from_last else ("mlat" if _uses_ground_position(ac) else "adsb")
         ),
         "seen_at": round(now_s - max(0.0, age), 1),
+        "air": air_data(ac),
     }
     return rec
 
@@ -1153,6 +1177,7 @@ async def aircraft_card(
         out["nic"] = rec.get("nic")
         out["nac_p"] = rec.get("nac_p")
         out["emergency_status"] = rec.get("emergency_status", "")
+        out["air"] = dict(rec.get("air") or {})
         out["position"] = position_state(rec, now)
     else:
         out["position"] = {"state": "lost", "age_s": None}

@@ -149,14 +149,19 @@ def test_service_worker_sits_at_the_demo_root(tmp_path: Path):
     assert "self.location.origin" in source
 
 
-def test_index_registers_the_worker_and_manifest_only_in_static_mode(tmp_path: Path):
+def test_index_registers_the_worker_and_manifest(tmp_path: Path):
+    """The demo registers its root copy of sw.js and links its own manifest.
+
+    Registration is no longer gated on static mode (the live app installs too,
+    see tests/test_pwa_live.py), so the demo is told apart by the manifest it
+    links: static/manifest.webmanifest, whose start_url is the demo root.
+    """
     build_static_demo(tmp_path)
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
 
     assert "window.STATIC_DEMO = true;" in html
     assert "navigator.serviceWorker.register('sw.js')" in html
-    assert "static/manifest.webmanifest" in html
-    assert "if (!IS_STATIC) return;" in html, "registration must be gated on static mode"
+    assert "IS_STATIC ? 'static/manifest.webmanifest'" in html
 
 
 def test_baked_assets_stay_ascii(tmp_path: Path):
@@ -281,3 +286,12 @@ def test_static_shim_stubs_the_live_only_sensor_coverage_call(tmp_path: Path):
 
     assert '"coverage": []' in html
     assert 'nativeFetch("data/sensors.json")' in html
+
+
+def test_live_conjunctions_module_is_precached(tmp_path: Path):
+    """conjlive.js is tagged in the page, so the worker must hold it for offline starts."""
+    build_static_demo(tmp_path)
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    worker = (tmp_path / "sw.js").read_text(encoding="utf-8")
+    assert 'src="static/js/conjlive.js"' in html
+    assert "./static/js/conjlive.js" in worker

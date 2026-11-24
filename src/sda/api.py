@@ -35,11 +35,15 @@ from sda.ratelimit import (
     cors_origins,
 )
 from sda.routes.agent import router as agent_router
+from sda.routes.aircraftdb import router as aircraftdb_router
 from sda.routes.analysis import router as analysis_router
+from sda.routes.areasearch import router as areasearch_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
+from sda.routes.avwx import router as avwx_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
+from sda.routes.cadastre import router as cadastre_router
 from sda.routes.cameras import router as cameras_router
 from sda.routes.conflict import router as conflict_router
 from sda.routes.conjlive import router as conjlive_router
@@ -49,32 +53,40 @@ from sda.routes.directions import router as directions_router
 from sda.routes.eonet import router as eonet_router
 from sda.routes.forecast import router as forecast_router
 from sda.routes.history import router as history_router
+from sda.routes.importer import router as importer_router
 from sda.routes.infra import router as infra_router
 from sda.routes.intel import router as intel_router
 from sda.routes.landclassify import router as landclassify_router
+from sda.routes.backcountry import router as backcountry_router
+from sda.routes.transits import router as transits_router
 from sda.routes.mapsoverlays import router as mapsoverlays_router
 from sda.routes.knowledge import router as knowledge_router
 from sda.routes.lidar_roof import router as lidar_roof_router
 from sda.routes.maritime import router as maritime_router
+from sda.routes.observing import router as observing_router
 from sda.routes.ops import router as ops_router
 from sda.routes.orbitviz import router as orbitviz_router
 from sda.routes.passes import router as passes_router
 from sda.routes.pc import router as pc_router
+from sda.routes.peakfinder import router as peakfinder_router
 from sda.routes.peaks import router as peaks_router
 from sda.routes.places import router as places_router
 from sda.routes.pointforecast import router as pointforecast_router
+from sda.routes.radiosat import router as radiosat_router
 from sda.routes.relmotion import router as relmotion_router
 from sda.routes.sanctions import router as sanctions_router
 from sda.routes.satcat import router as satcat_router
 from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
 from sda.routes.sitewatch import router as sitewatch_router
+from sda.routes.smallbodies import router as smallbodies_router
 from sda.routes.solar import router as solar_router
 from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.trafficcounts import router as trafficcounts_router
+from sda.routes.vessels import router as vessels_router
 from sda.routes.wayback import router as wayback_router
 from sda.routes.weather import router as weather_router
 from sda.routes.worldview import router as worldview_router
@@ -1061,6 +1073,8 @@ app.include_router(cameras_router)
 app.include_router(space_router)
 app.include_router(eonet_router)
 app.include_router(summit_router)
+# before peaks_router: /api/peaks/visible must not fall into /api/peaks/{peak_id}
+app.include_router(peakfinder_router)
 app.include_router(peaks_router)
 app.include_router(satcat_router)
 app.include_router(weather_router)
@@ -1083,14 +1097,25 @@ app.include_router(knowledge_router)
 app.include_router(directions_router)
 app.include_router(streetlevel_router)
 app.include_router(conjlive_router)
+app.include_router(cadastre_router)
 app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
 app.include_router(pointforecast_router)
+app.include_router(radiosat_router)
 app.include_router(relmotion_router)
 app.include_router(trafficcounts_router)
 app.include_router(landclassify_router)
 app.include_router(lidar_roof_router)
+app.include_router(importer_router)
+app.include_router(areasearch_router)
+app.include_router(vessels_router)
+app.include_router(avwx_router)
+app.include_router(backcountry_router)
+app.include_router(aircraftdb_router)
+app.include_router(observing_router)
+app.include_router(smallbodies_router)
+app.include_router(transits_router)
 
 
 def run() -> None:

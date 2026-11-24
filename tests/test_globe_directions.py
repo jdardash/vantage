@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from sda.directions import parse_osrm, parse_transit
+from sda.directions import parse_brouter, parse_osrm, parse_transit
 from tests.globe_vm import JS_DIR, NODE, run_scenarios, value
 
 MODULE = JS_DIR / "directions.js"
@@ -87,7 +87,7 @@ SDADirections.init(ctx);
 var st = SDADirections._state();
 return {
   title: byTag(ctx.mount, 'H3')[0].textContent,
-  modes: ['Drive', 'Walk', 'Cycle', 'Transit'].map(function (t) {
+  modes: ['Drive', 'Walk', 'Cycle', 'Hike', 'Transit'].map(function (t) {
     return buttonNamed(ctx.mount, t).className; }),
   inputs: inputs().map(function (i) { return i.getAttribute('placeholder'); }),
   departShown: st.departRow.style.display,
@@ -237,6 +237,116 @@ return { noModule: noModule, asked: asked, withModule: withModule, calls: CALLS 
 """)
 
 
+# The hike runs with Map tools loaded: the panel takes profileStats and trackToGPX from it.
+HIKE_SCENARIOS: dict[str, str] = {}
+
+HIKE_SCENARIOS["hike"] = r"""
+route('/api/directions', HIKE);
+SDADirections.init(ctx);
+var st = SDADirections._state();
+var hiddenBefore = st.hikeRow.style.display;
+SDADirections.setMode('hike');
+inputs()[0].value = '46.5, 8.0';
+inputs()[1].value = '46.55, 8.05';
+st.fitnessEl.value = '15';
+st.profileEl.value = 'trekking';
+var r = await SDADirections.go();
+await settle();
+var line = ents().filter(function (e) { return e.polyline; })[0];
+st.chartEl.fire('click', { offsetX: 150 });
+var clicked = st.chartInfoEl.textContent;
+var mark = SDADirections.markAlong(3000);
+var dot = ents().filter(function (e) { return e.id === 'sdadir-elev'; })[0];
+var gpx = SDADirections.gpx();
+return {
+  ok: !!r, body: POSTS[0].body, hiddenBefore: hiddenBefore, hikeRow: st.hikeRow.style.display,
+  total: byClass(ctx.mount, 'sdadir-total')[0].textContent,
+  elev: st.elevEl.textContent, rule: st.ruleEl.textContent, shown: st.hikeEl.style.display,
+  chart: st.chartEl.style.display, gpxRow: st.gpxRow.style.display,
+  rows: line.properties.detail_rows, clicked: clicked, mark: [mark.d, mark.h],
+  dotType: dot.properties.type, dotRows: dot.properties.detail_rows, dotName: dot.name,
+  gpxHead: gpx.slice(0, 120), trkpts: (gpx.match(/<trkpt /g) || []).length,
+  eles: (gpx.match(/<ele>/g) || []).length, gpxName: /<name>([^<]*)<\/name>/.exec(gpx)[1],
+  credit: byClass(ctx.mount, 'sdadir-credit')[0].textContent,
+  steps: byClass(ctx.mount, 'sdadir-step').map(function (x) { return x.textContent; })
+};
+"""
+
+HIKE_SCENARIOS["gpx_writer"] = r"""
+var T = SDAMapTools;
+var g = T.trackToGPX('A & B', [[8, 46, 100.04], [8.1, 46.1], [200, 0]], { desc: 'x < y' });
+return { g: g, one: T.trackToGPX('x', [[8, 46]]), back: T.gpxToDrawings(g).drawings.length };
+"""
+
+HIKE_SCENARIOS["hike_back_to_drive"] = r"""
+route('/api/directions', HIKE);
+SDADirections.init(ctx);
+SDADirections.setMode('hike');
+inputs()[0].value = '46.5, 8.0';
+inputs()[1].value = '46.55, 8.05';
+await SDADirections.go();
+await settle();
+route('/api/directions', DRIVE);
+SDADirections.setMode('drive');
+await SDADirections.go();
+await settle();
+var st = SDADirections._state();
+return { shown: st.hikeEl.style.display, row: st.hikeRow.style.display,
+  body: POSTS[1].body, gpxRow: st.gpxRow.style.display };
+"""
+
+
+@pytest.fixture(scope="module")
+def ran_hike(tmp_path_factory):
+    extra = (EXTRA.replace("__DRIVE__", _route("osrm_car_kano.json", parse_osrm))
+             .replace("__TRANSIT__", _route("transitous_plan.json", parse_transit))
+             + "var HIKE = " + _route("brouter_hike_bernese.json", parse_brouter) + ";\n")
+    return run_scenarios(tmp_path_factory.mktemp("directions_hike"),
+                         ["maptools.js", "directions.js"], HIKE_SCENARIOS, extra)
+
+
+@needs_node
+def test_hike_panel_climb_rule_chart_and_gpx(ran_hike):
+    r = value(ran_hike, "hike")
+    assert r["ok"] and r["hiddenBefore"] == "none" and r["hikeRow"] == "flex"
+    assert r["body"]["mode"] == "hike" and r["body"]["profile"] == "trekking"
+    assert r["body"]["fitness"] == 15
+    assert r["total"].endswith("6.3 km on trails")
+    assert r["elev"].startswith(
+        "Ascent 941 m, descent 312 m; hardest grade alpine hiking (SAC T4)")
+    assert "Walking time" in r["elev"] and "Naismith alone" in r["elev"]
+    assert "Lowest 2,696 m, highest 3,623 m; steepest 34 deg" in r["elev"]
+    assert "Naismith's rule" in r["rule"] and "Tranter's correction" in r["rule"]
+    assert r["shown"] == "block" and r["chart"] == "block" and r["gpxRow"] == "flex"
+    rows = dict(r["rows"])
+    assert rows["ASCENT"] == "941 m" and rows["HARDEST"] == "alpine hiking (SAC T4)"
+    assert "Naismith" in rows["TIME RULE"] and "BRouter" in rows["SOURCE"]
+    assert "along:" in r["clicked"]
+    assert abs(r["mark"][0] - 3000) < 400
+    assert r["dotType"] == "Hike profile point" and r["dotName"].startswith("Hike point")
+    assert dict(r["dotRows"])["HEIGHT"].endswith(" m")
+    assert r["gpxHead"].startswith('<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1"')
+    assert r["trkpts"] == 37 and r["eles"] == 37
+    assert r["gpxName"] == "Route on trails, 6.3 km"
+    assert "BRouter" in r["credit"]
+    assert r["steps"][0].startswith("1Start on the path")
+
+
+@needs_node
+def test_gpx_writer_in_map_tools(ran_hike):
+    r = value(ran_hike, "gpx_writer")
+    assert "<name>A &amp; B</name>" in r["g"] and "<desc>x &lt; y</desc>" in r["g"]
+    assert r["g"].count("<trkpt ") == 2 and "<ele>100</ele>" in r["g"]
+    assert r["one"] is None and r["back"] == 1
+
+
+@needs_node
+def test_hike_parts_hide_for_other_modes(ran_hike):
+    r = value(ran_hike, "hike_back_to_drive")
+    assert r["shown"] == "none" and r["row"] == "none" and r["gpxRow"] == "flex"
+    assert "profile" not in r["body"] and "fitness" not in r["body"]
+
+
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
     extra = (EXTRA.replace("__DRIVE__", _route("osrm_car_kano.json", parse_osrm))
@@ -267,7 +377,7 @@ def test_pure_helpers(ran):
 def test_panel(ran):
     r = value(ran, "panel")
     assert r["title"] == "Directions" and r["go"]
-    assert r["modes"] == ["mode-btn active", "mode-btn", "mode-btn", "mode-btn"]
+    assert r["modes"] == ["mode-btn active", "mode-btn", "mode-btn", "mode-btn", "mode-btn"]
     assert r["inputs"] == ["From: place or lat, lon", "To: place or lat, lon"]
     assert r["departShown"] == "none"
     assert r["status"].startswith("Type a place")

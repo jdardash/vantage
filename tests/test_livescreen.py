@@ -84,6 +84,20 @@ def test_filter_for_puts_known_formations_last_without_touching_risk():
     assert top[1]["risk"] == "CRITICAL"
 
 
+def test_co_orbiting_event_with_no_pc_is_never_cut_off_behind_its_tier():
+    """Pc None on a co-orbiting event means no 2D Pc applies, not a small one."""
+    co = dict(ev(7, 8, risk="MODERATE", miss=1.1), co_orbiting="co-orbiting")
+    events = [ev(1, 2, risk="MODERATE", miss=2.0, pc=3e-4),
+              ev(3, 4, risk="MODERATE", miss=3.0, pc=2e-5), co,
+              ev(5, 6, risk="HIGH", miss=0.9, pc=1e-3)]
+    top = filter_for(events, None, limit=2)
+    # HIGH first (risk is never reordered), then the co-orbiting MODERATE event.
+    assert [e["primary_norad_id"] for e in top] == [5, 7]
+    # An ordinary event with no Pc (not computed) still sorts as before.
+    plain = ev(9, 10, risk="MODERATE", miss=1.0)
+    assert [e["primary_norad_id"] for e in filter_for([plain, events[0]], None)] == [1, 9]
+
+
 def test_run_once_refuses_overlap():
     calls = []
 
@@ -241,6 +255,8 @@ def test_live_screen_fn_matches_globe_request(monkeypatch):
     # has close pairs inside 50 km in two hours.
     monkeypatch.setenv("SDA_LIVE_SCREEN_HOURS", "2")
     monkeypatch.setenv("SDA_LIVE_SCREEN_KM", "50")
+    # In this process; tests/test_livescreen_windows.py runs the worker processes.
+    monkeypatch.setenv("SDA_LIVE_SCREEN_WORKERS", "0")
     from sda.demo_tles import DEMO_TLE_TEXT
     from sda.routes.conjlive import live_screen_fn
     from sda.tle_store import TLEStore

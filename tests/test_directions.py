@@ -4,8 +4,9 @@ Fixtures were captured once from the live servers on 2026-11-23 and trimmed
 (tests/data): a car route across Kano from FOSSGIS OSRM (step intersections and
 waypoint hints dropped), OSRM's NoRoute answer for Honolulu to Los Angeles by
 bicycle, a Transitous plan across Berlin (first two itineraries, debug output
-and alternatives dropped) and Transitous's empty plan for Kano, which no
-timetable covers. The routers themselves are replaced by a fake that records
+and alternatives dropped), Transitous's empty plan for Kano, which no
+timetable covers, and a BRouter hiking-mountain route in the Bernese Alps
+(brouter_hike_bernese.json, untrimmed). The routers themselves are replaced by a fake that records
 the URLs it was sent.
 """
 
@@ -21,12 +22,18 @@ from fastapi.testclient import TestClient
 
 from sda import directions
 from sda.directions import (
+    MODES,
     Route,
+    climb,
     decode_polyline,
     format_distance,
+    format_hours,
+    naismith_s,
     osrm_instruction,
+    parse_brouter,
     parse_osrm,
     parse_transit,
+    tranter_s,
 )
 from sda.routes.directions import router
 
@@ -316,3 +323,129 @@ def test_throttled_fetch_names_the_app(monkeypatch):
     assert status == 400 and body == {"code": "NoRoute"}
     assert seen == {"host": "routing.openstreetmap.de",
                     "ua": "vantage/0.2 (worldview directions)"}
+
+
+# ---------------------------------------------------------------- hiking (BRouter)
+
+BERNESE_FROM = [8.0, 46.5]
+BERNESE_TO = [8.05, 46.55]
+
+
+def test_hike_mode_listed():
+    assert "hike" in MODES
+    assert directions.HIKE_PROFILES == ("hiking-mountain", "trekking")
+
+
+def test_naismith_time():
+    """10 km with 600 m of ascent is 3 h by Naismith, and Tranter at fitness 25 agrees."""
+    assert naismith_s(10_000, 600) == pytest.approx(3 * 3600)
+    assert format_hours(naismith_s(10_000, 600)) == "3 h 0 min"
+    assert tranter_s(3 * 3600, 25) == pytest.approx(3 * 3600)
+    assert format_hours(naismith_s(2500, 0)) == "30 min"
+
+
+def test_tranter_table():
+    assert tranter_s(2 * 3600, 15) == pytest.approx(3600)  # very fit: 2 h becomes 1 h
+    assert tranter_s(2 * 3600, 50) == pytest.approx(3.25 * 3600)  # unfit: 3 h 15 min
+    assert tranter_s(3.5 * 3600, 25) == pytest.approx(3.625 * 3600)  # between columns
+    assert tranter_s(15 * 3600, 25) is None  # past the row: too much for one day
+    with pytest.raises(ValueError):
+        tranter_s(3600, 33)
+
+
+def test_climb_ignores_small_wiggles():
+    assert climb([100, 103, 100, 103, 100]) == (0.0, 0.0)
+    assert climb([100, 110, 107, 130, 120]) == (30.0, 10.0)
+    assert climb([]) == (0.0, 0.0)
+
+
+def test_parse_brouter_fixture():
+    r = parse_brouter(load("brouter_hike_bernese.json"), "hiking-mountain")
+    assert r is not None and r.mode == "hike"
+    assert r.distance_m == 6250.0
+    assert r.ascent_m == pytest.approx(941.2) and r.descent_m == pytest.approx(312.0)
+    assert len(r.geometry) == 37 and r.geometry[0] == [8.044615, 46.508177]
+    elev = r.extra["elevation"]
+    assert len(elev) == 37 and elev[0] == [0.0, 2695.5, 0] and elev[-1][1:] == [3325.2, 36]
+    assert elev[-1][0] == pytest.approx(6250, rel=0.02)
+    assert r.extra["hardest"] == "alpine hiking (SAC T4)"
+    assert r.extra["ways_m"] == {"path": 6250.0}
+    timing = r.extra["walking_time"]
+    assert "Naismith" in timing["rule"] and "Tranter" in timing["rule"]
+    assert timing["naismith_s"] == pytest.approx(naismith_s(6250, 941.2), abs=5)
+    assert r.duration_s == timing["tranter_s"]
+    assert r.steps[0].instruction.startswith(
+        "Start on the path for 6.2 km, alpine hiking (SAC T4)")
+    assert r.steps[-1].instruction == "Arrive at your destination"
+    assert "BRouter" in r.attribution and "OpenStreetMap" in r.attribution
+    d = r.to_dict()
+    json.dumps(d)
+    assert d["ascent_m"] == r.ascent_m
+
+
+def test_parse_brouter_rejects_junk():
+    assert parse_brouter(None) is None
+    assert parse_brouter({"features": []}) is None
+    assert parse_brouter({"features": [{"geometry": {"coordinates": [[8, 46, 1]]}}]}) is None
+
+
+def test_hike_route_asks_brouter(client, monkeypatch):
+    br = fake(monkeypatch, 200, load("brouter_hike_bernese.json"))
+    r = client.post("/api/directions", json={"mode": "hike",
+                                             "points": [BERNESE_FROM, BERNESE_TO]})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["mode"] == "hike" and body["ascent_m"] > 900 and body["cached"] is False
+    url = br.urls[0]
+    assert url.startswith("https://brouter.de/brouter?lonlats=8.000000,46.500000|8.050000,46.550000")
+    assert "profile=hiking-mountain" in url and "format=geojson" in url
+    trek = client.post("/api/directions", json={"mode": "hike", "profile": "trekking",
+                                                "points": [BERNESE_FROM, BERNESE_TO]})
+    assert trek.status_code == 200 and "profile=trekking" in br.urls[-1]
+
+
+def test_hike_fitness_retimes_the_cached_route(client, monkeypatch):
+    br = fake(monkeypatch, 200, load("brouter_hike_bernese.json"))
+    pts = [BERNESE_FROM, BERNESE_TO]
+    avg = client.post("/api/directions", json={"mode": "hike", "points": pts}).json()
+    fit = client.post("/api/directions",
+                      json={"mode": "hike", "points": pts, "fitness": 15}).json()
+    assert len(br.urls) == 1 and fit["cached"] is True
+    assert fit["duration_s"] < avg["duration_s"]
+    assert fit["extra"]["walking_time"]["fitness_min"] == 15
+    bad = client.post("/api/directions", json={"mode": "hike", "points": pts, "fitness": 33})
+    odd = client.post("/api/directions", json={"mode": "hike", "points": pts, "profile": "car"})
+    assert bad.status_code == odd.status_code == 422
+
+
+@pytest.mark.parametrize("status, text, code, words", [
+    (400, "datafile W30_N30.rd5 not found", 404, "no trail data"),
+    (400, "target island detected for section 0", 404, "no mapped path or trail"),
+    (400, "operation killed by thread-priority-watchdog after 60 seconds", 400, "too long"),
+    (403, "Please, retry later!", 503, "busy"),
+    (0, None, 503, "did not answer"),
+])
+def test_hike_failures_are_sentences(client, monkeypatch, status, text, code, words):
+    fake(monkeypatch, status, text)
+    r = client.post("/api/directions",
+                    json={"mode": "hike", "points": [[-30, 30], [-30.05, 30.05]]})
+    assert r.status_code == code and words in r.json()["detail"]
+
+
+def test_brouter_waits_two_seconds(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    seen: dict[str, object] = {}
+
+    async def wait_turn(host: str, gap_s: float = 1.0) -> None:
+        seen[host] = gap_s
+
+    monkeypatch.setattr(directions.hostthrottle, "wait_turn", wait_turn)
+    monkeypatch.setattr(directions, "_transport", httpx.MockTransport(
+        lambda request: httpx.Response(400, text="datafile E5_N45.rd5 not found")))
+    status, body = asyncio.run(directions.fetch_json(directions.brouter_url(
+        "trekking", [BERNESE_FROM, BERNESE_TO]), directions.BROUTER_HOST))
+    assert status == 400 and body == "datafile E5_N45.rd5 not found"
+    assert seen == {"brouter.de": 2.0}
