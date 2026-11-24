@@ -75,6 +75,10 @@ class ConjunctionEvent(BaseModel):
     formation_label: str | None = None    # which formation rule matched
     screening_method: str | None = None   # "allpairs" or "spatial"
     regime: str | None = None             # shared orbit regime, or "MIXED"
+    # "docked" (identical element sets) or "co-orbiting" (too slow for the
+    # short-encounter 2D Pc). Pc is then None, never 0, and pc_note says why.
+    co_orbiting: str | None = None
+    pc_note: str | None = None
 
 
 class ConjunctionRequest(BaseModel):

@@ -1237,7 +1237,8 @@ def _globe_event(event: ConjunctionEvent, store: TLEStore) -> dict | None:
 
     pc_model = event.collision_probability
     sigma_combined_km = pc_model.combined_sigma_km if pc_model else 0.0
-    pc_value = pc_model.probability if pc_model else 0.0
+    # No Pc (docked, co-orbiting, or not computed) stays None: a 0 would read as safe.
+    pc_value = pc_model.probability if pc_model else None
 
     age_p_hours = _tle_age_hours(primary_tle, tca_dt)
     age_s_hours = _tle_age_hours(secondary_tle, tca_dt)
@@ -1283,6 +1284,8 @@ def _globe_event(event: ConjunctionEvent, store: TLEStore) -> dict | None:
             "secondary_tle_age_hours": round(age_s_hours, 3),
         },
         "pc": pc_value,
+        "co_orbiting": event.co_orbiting,
+        "pc_note": event.pc_note,
     }
 
 
