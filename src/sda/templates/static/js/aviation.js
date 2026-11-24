@@ -13,9 +13,11 @@
 //     is carried along its last track at its last speed for up to 20 minutes,
 //     drawn hollow and labelled EST, never as a report. A civil aircraft whose
 //     card was opened gets the same treatment if it drops out of the page's
-//     Aircraft layer (only opened ones: that layer keeps an arbitrary 2,000 of
-//     the OpenSky states, so membership churns and a vanished aircraft there
-//     is usually not a lost one);
+//     Aircraft layer (only opened ones: aircraftcard.js keeps an entity for
+//     each opened aircraft in window.flightEntities while it is in the feed);
+//   - the extra card rows from aircraftcard.js (SDAAircraftCard.rows): air
+//     data, and the serial, age, country and photo from
+//     /api/aircraft/{hex}/details, fetched after the card is drawn;
 //   - GPS interference inferred from aircraft reports (GPSJam method: the share
 //     of aircraft with NIC below 7 or NACp below 8 per hex over the last hour),
 //     drawn as a coloured hex grid with a legend.
@@ -769,6 +771,38 @@
         : 'No position known';
     }
 
+    // Rows from aircraftcard.js: air data now, registry details once they load.
+    function fillExtra(card) {
+      var box = m.extraEl;
+      var mod = global.SDAAircraftCard;
+      if (!box || !mod || typeof mod.rows !== 'function') return;
+      box.replaceChildren();
+      mod.rows(card).forEach(function (kv) {
+        var r = el('div', 'avi-card-row');
+        r.appendChild(el('span', 'avi-k', kv[0]));
+        r.appendChild(el('span', 'avi-v', kv[1]));
+        box.appendChild(r);
+      });
+      var pic = typeof mod.photoNode === 'function' ? mod.photoNode(card) : null;
+      if (pic) box.appendChild(pic);
+    }
+
+    function loadDetails(card, seq) {
+      var mod = global.SDAAircraftCard;
+      if (!mod || typeof mod.details !== 'function' || !/^[0-9a-f]{6}$/.test(card.hex)) {
+        return Promise.resolve();
+      }
+      return mod.details(card.hex).then(function (d) {
+        if (seq !== m.cardSeq || !d) return;
+        card.details = d;
+        fillExtra(card);
+      }).catch(function () {
+        if (seq !== m.cardSeq) return;
+        card.details = { error: 'Aircraft details did not load.' };
+        fillExtra(card);
+      });
+    }
+
     function renderCard(card, hints) {
       m.card.replaceChildren();
       var title = trackName(card) || String(card.hex).toUpperCase();
@@ -799,6 +833,9 @@
       }
       cardRow('Position', positionText(card),
         card.position && card.position.state === 'estimated' ? 'avi-est' : null);
+      m.extraEl = el('div');
+      m.card.appendChild(m.extraEl);
+      fillExtra(card);
       if (isNum(card.nic) || isNum(card.nac_p)) {
         cardRow('GPS integrity', 'NIC ' + (isNum(card.nic) ? card.nic : '-') + ', NACp ' +
           (isNum(card.nac_p) ? card.nac_p : '-') +
@@ -899,7 +936,8 @@
         if (seq !== m.cardSeq) return;
         syncClock(card);
         renderCard(card, hints);
-        return Promise.all([checkSanctions(card, seq), nearestSite(card, seq)]);
+        return Promise.all([checkSanctions(card, seq), nearestSite(card, seq),
+          loadDetails(card, seq)]);
       }).catch(function () {
         if (seq !== m.cardSeq) return;
         m.card.replaceChildren();
