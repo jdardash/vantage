@@ -214,6 +214,29 @@ return { many: many, disabled: disabled, fewer: fewer, to: to,
 """)
 
 
+scenario("no_weather_module", r"""
+route('/api/directions', DRIVE);
+SDADirections.init(ctx);
+var btn = buttonNamed(ctx.mount, 'WEATHER ALONG THIS ROUTE');
+inputs()[0].value = '12.0, 8.52';
+inputs()[1].value = '11.98, 8.545';
+await SDADirections.go();
+await settle();
+var noModule = btn.style.display;
+var asked = await SDADirections.weatherAlongRoute();
+var CALLS = [];
+window.SDAPointForecast = { routeWeather: function (r, o) {
+  CALLS.push([r.distance_m, typeof o.mount.appendChild, o.depart]); return Promise.resolve(1); },
+  clearRoute: function () { CALLS.push('clear'); } };
+await SDADirections.go();
+await settle();
+var withModule = btn.style.display;
+btn.fire('click');
+delete window.SDAPointForecast;
+return { noModule: noModule, asked: asked, withModule: withModule, calls: CALLS };
+""")
+
+
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
     extra = (EXTRA.replace("__DRIVE__", _route("osrm_car_kano.json", parse_osrm))
@@ -331,3 +354,12 @@ def test_stops_limit_and_static(ran):
 def test_module_text_rules():
     text = MODULE.read_text(encoding="utf-8")
     assert text.isascii() and "innerHTML" not in text
+
+
+@needs_node
+def test_weather_along_the_route_button_needs_the_point_forecast(ran):
+    r = value(ran, "no_weather_module")
+    assert r["noModule"] == "none" and r["asked"] is None
+    assert r["withModule"] == ""
+    assert r["calls"][0] == "clear" and len(r["calls"]) == 2
+    assert r["calls"][1][0] > 5000 and r["calls"][1][1:] == ["function", None]

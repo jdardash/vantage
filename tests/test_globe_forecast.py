@@ -251,6 +251,117 @@ return { ok: ok, collapsed: root.has('collapsed'), title: root.children[0].textC
   removed: mount.children.length };
 """
 
+SCENARIOS["variable_legends"] = """
+return SDAForecast.VARIABLES.map(function (s) {
+  var lg = SDAForecast.legendFor(s.id, 3);
+  return { id: s.id, units: s.units, label: lg.label, gradient: lg.gradient, ticks: lg.ticks,
+    lo: SDAForecast.variableColour(s.id, s.min === undefined ? 0 : s.min),
+    hi: SDAForecast.variableColour(s.id, s.max === undefined ? 20 : s.max) };
+});
+"""
+
+SCENARIOS["isobar_lines"] = """
+// 3 by 3 cells of 1 degree; pressure rises west to east 1004, 1008, 1012.
+var data = { cols: 3, rows: 3, step_deg: 1, box: { south: 0, west: 10, north: 3, east: 13 },
+  variable: 'pressure_msl', points: [] };
+for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+  data.points.push({ lat: r + 0.5, lon: 10 + c + 0.5, v: [1004 + 4 * c] });
+}
+var lines = SDAForecast.isobarLines(data, 0, [1006, 1010, 1020]);
+var joined = SDAForecast.joinSegments([[[0, 0], [1, 0]], [[2, 0], [1, 0]], [[5, 5], [6, 6]]]);
+var uv = SDAForecast.windUV(36, 270);
+return { lines: lines, joined: joined, uv: [Math.round(uv[0] * 100) / 100,
+  Math.round(uv[1] * 100) / 100], none: SDAForecast.windUV(null, 90) };
+"""
+
+SCENARIOS["variable_urls_and_isobars"] = """
+function PolyColl() { this.list = []; }
+PolyColl.prototype.add = function (o) { this.list.push(o); return o; };
+Object.defineProperty(PolyColl.prototype, 'length', {
+  get: function () { return this.list.length; } });
+Cesium.PolylineCollection = PolyColl;
+var PBODY = JSON.parse(JSON.stringify(BODY));
+PBODY.variable = 'pressure_msl'; PBODY.cols = 2; PBODY.rows = 2; PBODY.step_hours = 3;
+PBODY.model = 'gfs_seamless'; PBODY.model_label = 'NOAA GFS';
+PBODY.model_run = '2026-11-24T00:00Z';
+PBODY.box = { south: 45, west: 5, north: 46, east: 6 };
+PBODY.isobar_levels = [1012];
+PBODY.points = [
+  { lat: 45.25, lon: 5.25, v: series(function () { return 1010; }) },
+  { lat: 45.25, lon: 5.75, v: series(function () { return 1014; }) },
+  { lat: 45.75, lon: 5.25, v: series(function () { return 1010; }) },
+  { lat: 45.75, lon: 5.75, v: series(function () { return 1014; }) }];
+route('/api/weather/forecast', PBODY);
+SDAForecast.init(ctx);
+SDAForecast.setVariable('pressure_msl');
+SDAForecast.setStepHours(3);
+SDAForecast.setModel('gfs_seamless');
+await SDAForecast.setEnabled(true);
+await settle();
+var urls = REQUESTS.filter(function (u) { return u.indexOf('/api/weather/forecast') === 0; });
+var coll = v.scene.primitives.list.filter(function (x) { return x instanceof PolyColl; })[0];
+var st = SDAForecast.state();
+var pick = coll.list[0].id;
+pick.sdaPick({ x: 1, y: 1 });
+var card = CARDS[CARDS.length - 1];
+var legend = byClass(mount, 'fcst-legend-label')[0].textContent;
+var status = st.status;
+SDAForecast.setVariable('temp');
+await settle();
+var back = SDAForecast.state();
+return { url: urls[urls.length - 2] || urls[0], all: urls, isobars: st.isobars,
+  level: pick.level, cardType: card.type, legend: legend, status: status,
+  afterIsobars: back.isobars, lastUrl: urls.length ? REQUESTS[REQUESTS.length - 1] : null,
+  polyLeft: v.scene.primitives.list.filter(function (x) {
+    return x instanceof PolyColl; }).length };
+"""
+
+SCENARIOS["flow_hand_off"] = """
+var GOT = [];
+var layers = { wind: false };
+window.SDAWeather = { useForecastWind: function (f) { GOT.push(f); },
+  setLayer: function (k, on) { layers[k] = on; },
+  isLayerOn: function (k) { return !!layers[k]; } };
+var WBODY = JSON.parse(JSON.stringify(BODY));
+WBODY.variable = 'wind_speed_500hPa'; WBODY.box = { south: 45, west: 5, north: 45.5, east: 6 };
+WBODY.points = [
+  { lat: 45.25, lon: 5.25, v: series(function () { return 36; }),
+    d: series(function () { return 270; }) },
+  { lat: 45.25, lon: 5.75, v: series(function () { return 72; }),
+    d: series(function () { return 180; }) }];
+route('/api/weather/forecast', WBODY);
+SDAForecast.init(ctx);
+SDAForecast.setVariable('wind_speed_500hPa');
+await SDAForecast.setEnabled(true);
+await settle();
+var before = GOT.length;
+var shown = buttonNamed(mount, 'PARTICLES').style.display;
+SDAForecast.setFlow(true);
+var field = GOT[GOT.length - 1];
+SDAForecast.setFlow(false);
+var cleared = GOT[GOT.length - 1];
+delete window.SDAWeather;
+return { before: before, shown: shown, cols: field.cols, rows: field.rows, west: field.west,
+  u: field.u.map(function (x) { return Math.round(x * 10) / 10; }),
+  v: field.v.map(function (x) { return Math.round(x * 10) / 10; }),
+  label: field.label, windOn: layers.wind, cleared: cleared };
+"""
+
+SCENARIOS["minute_retry"] = """
+route('/api/weather/forecast', { times: [], points: [], retry_after_s: 0.3,
+  error: 'Open-Meteo allows 600 calls a minute and this grid costs 439; ' +
+    'it loads by itself in 1 s.' });
+SDAForecast.init(ctx);
+await SDAForecast.setEnabled(true);
+await settle();
+var first = SDAForecast.state().status;
+route('/api/weather/forecast', BODY);
+await new Promise(function (r) { setTimeout(r, 450); });
+await settle();
+return { first: first, calls: REQUESTS.filter(function (u) {
+  return u.indexOf('/api/weather/forecast') === 0; }).length, cells: SDAForecast.state().cells };
+"""
+
 
 def _utf8(obj):
     """Undo a cp1252 reading of Node's UTF-8 output (the harness decodes with the locale)."""
@@ -358,11 +469,75 @@ def test_play_steps_and_off_removes_everything(ran):
 def test_panel(ran):
     r = value(ran, "panel")
     assert r["ok"] is True and r["collapsed"] is True and r["title"] == "16-day forecast"
-    assert r["buttons"] == ["SHOW FORECAST", "TEMPERATURE", "RAIN", "PLAY"]
+    assert r["buttons"] == ["SHOW FORECAST", "TEMPERATURE", "RAIN", "PLAY", "PARTICLES",
+                            "MODELS, ENSEMBLE, SKEW-T"]
     assert r["credit"] is True
     assert r["ticks"] == ["-30", "-15", "0", "15", "30", "45 " + DEG + "C"]
     assert r["rainTicks"][-1] == "20+ mm / 6 h"
     assert r["removed"] == 0
+
+
+def test_variable_legends(ran):
+    legends = value(ran, "variable_legends")
+    ids = [lg["id"] for lg in legends]
+    assert ids[:2] == ["temp", "rain"] and len(ids) == 17
+    for lg in legends:
+        assert lg["gradient"].startswith("linear-gradient(to right"), lg["id"]
+        assert len(lg["ticks"]) >= 3, lg["id"]
+        assert lg["label"], lg["id"]
+    by = {lg["id"]: lg for lg in legends}
+    assert by["rain"]["ticks"][-1] == "20+ mm / 3 h"
+    assert by["temp"]["ticks"][-1] == "45 " + DEG + "C"
+    for lg in legends[2:]:
+        nums = [float(x.split(" ")[0]) for x in lg["ticks"]]
+        assert nums == sorted(nums), lg["id"]
+        assert lg["ticks"][-1].endswith(" " + lg["units"]), lg["id"]
+        assert lg["hi"] is not None, lg["id"]
+    assert by["pressure_msl"]["ticks"][-1] == "1050 hPa"
+    assert by["wind_speed_250hPa"]["ticks"][-1].endswith(" km/h")
+    assert by["visibility"]["ticks"][-1] == "20 km"
+
+
+def test_isobar_lines_join_and_wind_components(ran):
+    r = value(ran, "isobar_lines")
+    levels = [ln["level"] for ln in r["lines"]]
+    assert levels == [1006, 1010]
+    for ln in r["lines"]:
+        lons = {round(c[0], 6) for c in ln["coords"]}
+        assert len(lons) == 1
+        assert ln["coords"][0][1] == pytest.approx(0.5)
+        assert ln["coords"][-1][1] == pytest.approx(2.5)
+    assert {round(ln["coords"][0][0], 6) for ln in r["lines"]} == {11.0, 12.0}
+    assert r["joined"] == [[[0, 0], [1, 0], [2, 0]], [[5, 5], [6, 6]]]
+    assert r["uv"] == [10.0, 0.0]
+    assert r["none"] is None
+
+
+def test_variable_step_and_model_reach_the_url_and_isobars_draw(ran):
+    r = value(ran, "variable_urls_and_isobars")
+    assert any("variable=pressure_msl" in u and "step_hours=3" in u and "model=gfs_seamless" in u
+               for u in r["all"])
+    assert r["isobars"] == 1 and r["level"] == 1012 and r["cardType"] == "Isobar"
+    assert r["legend"].startswith("Pressure at sea level")
+    assert "NOAA GFS" in r["status"] and "3-hour steps" in r["status"]
+    assert r["afterIsobars"] == 0 and r["polyLeft"] == 0
+    assert "variable=" not in r["lastUrl"]
+
+
+def test_forecast_wind_feeds_the_particles(ran):
+    r = value(ran, "flow_hand_off")
+    assert r["before"] == 0 and r["shown"] == ""
+    assert (r["cols"], r["rows"], r["west"]) == (2, 1, 5)
+    assert r["u"] == [10.0, -0.0] or r["u"] == [10.0, 0.0]
+    assert r["v"] == [0.0, 20.0] or r["v"] == [-0.0, 20.0]
+    assert r["label"].startswith("Wind at 500 hPa")
+    assert r["windOn"] is True and r["cleared"] is None
+
+
+def test_minute_limit_retries_by_itself(ran):
+    r = value(ran, "minute_retry")
+    assert r["first"].startswith("Open-Meteo allows 600 calls a minute")
+    assert r["calls"] == 2 and r["cells"] == 2
 
 
 def test_page_registers_the_module():
