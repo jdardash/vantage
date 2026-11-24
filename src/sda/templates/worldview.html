@@ -670,6 +670,7 @@
 
   <!-- Look up from any point on Earth (static/js/skyview.js) -->
   <div id="ext-skyview"></div>
+  <div id="ext-skyevents"></div>
 
   <!-- Camera -->
   <div class="panel">
@@ -1276,6 +1277,7 @@
 <script src="static/js/conjlive.js"></script>
 <script src="static/js/cameras.js"></script>
 <script src="static/js/skyview.js"></script>
+<script src="static/js/skyevents.js"></script>
 <script src="static/js/aurora.js"></script>
 <script src="static/js/nasaimagery.js"></script>
 <script src="static/js/imagehistory.js"></script>
@@ -1716,7 +1718,8 @@ var EXTENSIONS = [
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
   { global: 'SDACamView', mount: 'ext-camview' },
-  { global: 'SDALandClassify', mount: 'ext-landclassify' }
+  { global: 'SDALandClassify', mount: 'ext-landclassify' },
+  { global: 'SDASkyEvents', mount: 'ext-skyevents' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -1747,6 +1750,7 @@ function initExtensions() {
           return Object.keys(layerState).filter(function(k) { return layerState[k]; });
         },
         simNow: simNow,
+        setSimTime: function(dt) { timeState.live = false; setClockDate(dt); timeState.windowStart = new Date(dt.getTime() - 12 * 3600000); updateTimeDisplay(); },
         refreshSatVisibility: refreshSatVisibility,
         getConjunction: function() { return openConjunction; },
         getConjunctions: function() { return conjEvents.slice(); },

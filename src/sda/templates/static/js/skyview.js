@@ -1220,7 +1220,8 @@
         if (isFinite(gh) && gh > -500 && gh < 9000) ground = gh;
       } catch (e) { ground = 0; }
       m.eye = C.Cartesian3.fromDegrees(observer.lon, observer.lat, ground + EYE_HEIGHT_M);
-      m.aim = { az: observer.lat >= 0 ? 180 : 0, el: DEFAULT_PITCH };
+      m.aim = { az: isFinite(observer.az) ? observer.az : (observer.lat >= 0 ? 180 : 0),
+        el: isFinite(observer.el) ? Math.max(-20, Math.min(90, observer.el)) : DEFAULT_PITCH };
       m.fovy = DEFAULT_FOVY;
       m.limit = null;
       m.lastSkyUpdate = 0;
