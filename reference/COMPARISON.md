@@ -525,7 +525,7 @@ session.
 | Map tools | distance, area, pins, range rings, elevation profile and line of sight on keyless Esri terrain, MGRS, UTM and plus codes, GeoJSON, KML and GPX in and out, bookmarks, graticule, terminator with twilight bands, reverse geocoding | `static/js/maptools.js`, `routes/worldview.py` |
 | Aurora and space weather | OVATION oval, Kp, G/S/R scales and the 45-day outlook | `static/js/aurora.js`, `static/js/spaceweather.js` |
 | Sky view | 2,851 stars, constellation lines, planets and every satellite above the horizon from any point | `static/js/skyview.js` |
-| Public cameras | 193,190 cameras in 176 countries, private-device sources excluded at import | `cameras.py`, `static/js/cameras.js` |
+| Public cameras | 194,219 cameras in 170 countries, 19,447 of them live video, private-device sources excluded at import | `cameras.py`, `static/js/cameras.js` |
 | World peaks with conditions | 12,226,094 summits (11,866,713 with prominence), summit forecast scored GO / MARG / NO on click | `peaks.py`, `summit.py`, `static/js/peaks.js` |
 
 ### 10.3 Evidence
@@ -543,7 +543,7 @@ from the launcher's server on port 8010.
 | API surface | `python scripts/gen_api_table.py --write` | 100 REST operations + 1 WebSocket, up from 73 in section 9 |
 | Live catalog | `GET /health` | 32,887 objects; CelesTrak had delivered nothing for two hours, so 32,119 element sets came from Spacebook and 757 from SatNOGS DB, which is gap 1 doing its job |
 | Live peaks | `GET /api/peaks/summary` | 12,226,094 summits, 980,452 named, 243 countries |
-| Live cameras | `GET /api/cameras/summary` | 193,190 cameras, 167,883 playable in the browser |
+| Live cameras | `GET /api/cameras/summary` | 194,219 cameras, 178,542 playable in the browser, 19,447 live video (re-imported 2026-11-24) |
 
 ### 10.4 Verdict
 
@@ -589,7 +589,7 @@ infrastructure, cameras) all landed in this branch, each behind its own tests.
 
 | Track | ARGOS ATLAS | Vantage |
 | --- | --- | --- |
-| Cameras | 200,000+ public cameras, 18,838 live video | 193,190, of which 167,883 play in the page |
+| Cameras | 200,000+ public cameras, 18,838 live video | 194,219, of which 178,542 play in the page and 19,447 are live video (2026-11-24) |
 | Aviation | ADS-B with a military flag, 7500/7600/7700, OFAC aircraft match, dead reckoning over ocean | adsb.lol `/v2/mil` and squawks under one daily request budget, OFAC and UK lists by tail and Mode S, dead reckoning, GPS interference hexes, a route on the aircraft card |
 | Maritime | AIS, dark-ship flags, OFAC vessels by IMO, strait monitors | AIS through AISStream (free key), dark-ship estimates, OFAC and UK lists by IMO and MMSI, nine chokepoint monitors |
 | Conflict | 16 front lines, GeoConfirmed events, UCDP history | Ukraine drawn from DeepStateMap with all 1,813 maps since 2022-04-03, 13 more theatres as towns held (Wikipedia maps), GeoConfirmed (2,451 events in 90 days), UCDP GED 26.1 plus the Candidate set (434,601 events, 1989 to 2026), ACLED when keyed |
@@ -599,7 +599,8 @@ infrastructure, cameras) all landed in this branch, each behind its own tests.
 | 3D globe | paid tier | free |
 
 Where ARGOS ATLAS is still ahead: drawn front lines in fifteen more theatres (ours
-are points there) and the count of cameras with live video. Where nothing on its
+are points there). Live video is level since the 2026-11-24 re-import (19,447 streams
+against its 18,838). Where nothing on its
 list reaches: the whole orbital side (catalog, collision probability checked
 against NASA CARA, sky view, aurora), summits and NASA imagery.
 
@@ -652,7 +653,7 @@ The owner asked it plainly. Not yet.
 On depth the application is ahead of every open project and free site found: none
 of them computes Pc four ways with coded usage checks and reproduces NASA CARA's
 own cases, and none puts that on one globe with live aircraft and ships, conflict
-and country intelligence, 193,190 public cameras, every summit with a forecast,
+and country intelligence, 194,219 public cameras, every summit with a forecast,
 the sky from any point and dated NASA imagery. On a short list of named features
 it is still behind named rivals (12.3), five of those rivals pushed new work
 today (12.1), and against government and paid products it is behind on data that
@@ -866,7 +867,7 @@ heights, which reads as a model of the city, not a photograph of it.
 
 What only this application has against both: the whole orbital side (catalog,
 conjunctions with Pc checked against NASA CARA, passes, the sky view, aurora),
-live aircraft and ships, conflict and country intelligence, 193,190 public
+live aircraft and ships, conflict and country intelligence, 194,219 public
 cameras, 12.2 million summits with forecasts, and an assistant that runs on a
 local model. Google Earth draws none of it.
 

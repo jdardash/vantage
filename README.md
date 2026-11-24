@@ -29,7 +29,7 @@ The live demo is the globe running entirely in the browser on a fixed element sn
 | ![Object dossier](docs/gallery/dossier.jpg) | ![Sky view](docs/gallery/sky.jpg) |
 | **Object dossier.** The ISS picked from the stations filter, with owner, launch, size and mass from the public SATCAT. | **Sky view.** Standing in Cairo looking up: 2,851 stars, constellation lines, the planets and every satellite above the horizon. |
 | ![Aurora](docs/gallery/aurora.jpg) | ![Public cameras](docs/gallery/cameras.jpg) |
-| **Aurora.** NOAA SWPC's OVATION oval over the Black Marble night lights. | **Public cameras.** 193,190 public cameras across 176 countries, clustered until you zoom in. |
+| **Aurora.** NOAA SWPC's OVATION oval over the Black Marble night lights. | **Public cameras.** 194,219 public cameras across 170 countries, 19,447 of them live video, clustered until you zoom in. |
 | ![NASA imagery](docs/gallery/nasa.jpg) | ![Summit conditions](docs/gallery/summit.jpg) |
 | **NASA imagery.** VIIRS true colour for any day since 2018, swiped against July. | **Summit conditions.** Mont Blanc on 3D terrain with a seven-day GO / MARGINAL / NO call. |
 | ![Map tools](docs/gallery/maptools.jpg) | ![Weather](docs/gallery/weather.jpg) |
@@ -49,7 +49,7 @@ Checked on 2026-11-19 against the public sites and the open-source projects surv
 | CCSDS CDM in and out (KVN and XML) | yes | no | download only | no | yes |
 | Survives the primary catalog going down | yes: SatNOGS DB and COMSPOC Spacebook fallbacks, six-digit ids | n/a | n/a | no | own sensors |
 | Dated satellite imagery and natural events | NASA GIBS with swipe compare, EONET | yes, the reference | no | no | no |
-| Public cameras on the map | 193,190 (167,883 playable) | no | no | no | no |
+| Public cameras on the map | 194,219 (178,542 playable, 19,447 live video) | no | no | no | no |
 | Aurora, space weather, sky view | OVATION oval, Kp and solar wind, stars and planets from any point | partial | no | partial | no |
 | Weather and map tools | radar, animated wind, cyclones; distance, area, rings, profile, line of sight, MGRS and UTM | weather imagery layers; distance and area measuring | no | no | no |
 | Mountains with summit forecasts | 12.2 million summits, a GO / MARGINAL / NO call per day | no | no | no | no |
@@ -61,7 +61,7 @@ Against the OSINT world maps, checked the same day. ARGOS ATLAS is closed and fr
 | | Vantage | ARGOS ATLAS |
 | --- | --- | --- |
 | Price and source | free, MIT, 3D globe included | 2D map free, 3D globe paid, closed |
-| Public cameras | 193,190 (167,883 playable) | 200,000+ (18,838 live video) |
+| Public cameras | 194,219 (178,542 playable, 19,447 live video) | 200,000+ (18,838 live video) |
 | Military aircraft, emergency squawks, sanctions match, dead reckoning | yes, plus GPS interference hexes | yes |
 | Ships: AIS, dark ships, sanctions by IMO, strait monitors | yes, nine chokepoints, OFAC and UK lists | yes, OFAC |
 | Front lines | Ukraine drawn daily since 2022-04-03; 13 more theatres as towns held | 16 drawn |
@@ -105,7 +105,7 @@ Ingests **Two-Line Element sets (TLEs)** from CelesTrak, propagates orbits with 
 | **Object Dossier** | Owner, launch date and site, status, size and mass for any object, from the public SATCAT (Spacebook, Space-Track, GCAT), cached daily |
 | **Basemaps and NASA Imagery** | Eight basemaps (Blue Marble, day/night, night lights, high-res, hybrid, streets, topographic, dark) with no key; NASA GIBS imagery for any date with a swipe compare, and NASA EONET natural events on the globe |
 | **3D Cities** | A PHOTOREAL 3D basemap: Google Photorealistic 3D Tiles through a free Cesium ion token (`CESIUM_ION_TOKEN`), or without one OpenStreetMap buildings extruded from their height and level tags and coloured by kind, each clickable for its height; a height measure (HGT) in the map tools |
-| **Public Cameras** | 193,190 public cameras (167,883 playable) in SQLite with an R*Tree index, ethics filters on import, clustered on the globe |
+| **Public Cameras** | 194,219 public cameras (178,542 playable, 19,447 live video) in SQLite with an R*Tree index, ethics filters on import, clustered on the globe |
 | **Sky View and Aurora** | Stand anywhere and look up: 2,851 stars, constellation lines, the Sun, Moon and planets, satellites overhead; the OVATION aurora oval as a smooth texture at 110 km |
 | **Summit Conditions** | Wind, temperature, chill, snow and cloud at summit height for any peak on Earth from Open-Meteo pressure levels, scored GO / MARG / NO per day, with weather alerts, avalanche and fire data where the source covers it |
 | **World Peaks** | Every summit on Earth with at least 100 m of prominence (11.9 million, from Kirmse and de Ferranti's 2023 GLO-30 list) plus 359,000 named-only peaks from GeoNames, served by viewport from SQLite in tens of milliseconds; click one for its summit forecast. Built once on the server with `python -m sda.peaks import` |
