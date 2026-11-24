@@ -17,23 +17,30 @@
 // 1,840 m" through ctx.showInfoCard, read from the same elevation tiles, with
 // the elevation model the tile was built from.
 //
-// Extending (plan task P3): a new raster shading is one RASTER_MODES entry (a
+// Aspect (plan task P3): the compass direction each slope faces, from the same
+// tiles and the same central differences, in eight compass colours (the usual
+// GIS aspect wheel: north red, east yellow, south cyan, west blue). Ground under
+// 1 deg is flat and stays clear. One raster shading shows at a time.
+//
+// Extending: a new raster shading is one RASTER_MODES entry (a
 // pixels(heights, width, metresPerPixel) -> RGBA function, a legend and a
-// button label); gradient() already gives the east and north components that
-// an aspect shading needs.
+// button label).
 //
 //   SDATerrainViz.terrariumHeight(r, g, b) -> metres
 //   SDATerrainViz.slopeDeg(heights, width, metresPerPixel) -> Float32Array
 //   SDATerrainViz.slopeColour(deg) -> [r, g, b, a]
+//   SDATerrainViz.aspectDeg(heights, width, metresPerPixel) -> Float32Array
+//     (0 is north, clockwise; flat cells are -1)
+//   SDATerrainViz.aspectColour(deg) -> [r, g, b, a]
 //   SDATerrainViz.contourSpacing(visibleReliefM) -> metres
-//   SDATerrainViz.setContours(on) / setSlope(on) / setEnabled(on)
+//   SDATerrainViz.setContours(on) / setSlope(on) / setAspect(on) / setEnabled(on)
 //
 // The metres-per-pixel and Terrarium decode follow gods-eye-view's
 // src/library/relief.js (MIT, Bilawal Sidhu); see THIRD_PARTY.md.
 (function (global) {
   'use strict';
 
-  var PANEL_TITLE = 'Contours and slope';
+  var PANEL_TITLE = 'Contours, slope and aspect';
   var STYLE_ID = 'sda-terrainviz-style';
   var TERRARIUM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
   var DEM_HEADER = 'x-amz-meta-x-imagery-sources';
@@ -60,6 +67,24 @@
       text: 'red, over 45 deg: steeper than most snow holds' }
   ];
 
+  // Below this slope a cell has no meaningful facing: elevation-model noise on a
+  // plain would otherwise paint it in every colour.
+  var FLAT_SLOPE_DEG = 1;
+
+  // Eight 45 deg sectors centred on the compass points, the facing of the slope
+  // (the way water runs off it).
+  var ASPECT_BANDS = [
+    { name: 'flat', label: 'FLAT', rgba: [0, 0, 0, 0], text: 'flat, under 1 deg' },
+    { name: 'north', label: 'N', rgba: [230, 40, 40, 255], text: 'north' },
+    { name: 'north-east', label: 'NE', rgba: [245, 150, 20, 255], text: 'north-east' },
+    { name: 'east', label: 'E', rgba: [245, 230, 40, 255], text: 'east' },
+    { name: 'south-east', label: 'SE', rgba: [60, 200, 70, 255], text: 'south-east' },
+    { name: 'south', label: 'S', rgba: [40, 215, 220, 255], text: 'south' },
+    { name: 'south-west', label: 'SW', rgba: [40, 140, 245, 255], text: 'south-west' },
+    { name: 'west', label: 'W', rgba: [50, 60, 230, 255], text: 'west' },
+    { name: 'north-west', label: 'NW', rgba: [215, 60, 215, 255], text: 'north-west' }
+  ];
+
   var CONTOUR_COLOURS = [
     { key: 'amber', label: 'AMBER', minor: '#ffd27a', index: '#ffb000' },
     { key: 'white', label: 'WHITE', minor: '#f2f2f2', index: '#ffffff' },
@@ -77,13 +102,13 @@
     data_gov_uk: 'Environment Agency LIDAR (UK)', uk_lidar: 'Environment Agency LIDAR (UK)'
   };
 
-  var TERRARIUM_CREDIT = 'Slope and click heights: AWS Terrain Tiles (Mapzen Terrarium), from ' +
+  var TERRARIUM_CREDIT = 'Slope, aspect and click heights: AWS Terrain Tiles (Mapzen Terrarium), from ' +
     '3DEP, SRTM, GMTED2010 and ETOPO1 (USGS, NASA, NOAA), EU-DEM (Copernicus), ArcticDEM ' +
     '(PGC, NSF), CDEM (NRCan), LINZ, Kartverket, Geoscience Australia, INEGI, data.gv.at and ' +
     'the Environment Agency.';
   var CONTOUR_CREDIT = 'Contours: drawn on the globe terrain (Esri World Elevation 3D, or ' +
     'Cesium World Terrain with an ion token).';
-  var PHOTOREAL_TEXT = 'PHOTOREAL 3D hides the globe surface, so contours and slope show again ' +
+  var PHOTOREAL_TEXT = 'PHOTOREAL 3D hides the globe surface, so contours and shading show again ' +
     'under any other basemap.';
 
   // ------------------------------------------------------------------ pure parts
@@ -165,6 +190,32 @@
     return slopeBand(deg).rgba.slice();
   }
 
+  // The facing of the slope at each pixel: the downhill direction, degrees
+  // clockwise from north (0 north, 90 east); flat cells (under 1 deg) are -1.
+  function aspectFrom(east, north) {
+    var slope = Math.atan(Math.sqrt(east * east + north * north)) * R2D;
+    if (!(slope >= FLAT_SLOPE_DEG)) return -1;
+    var a = Math.atan2(-east, -north) * R2D;
+    return a < 0 ? a + 360 : a;
+  }
+
+  function aspectDeg(heights, width, metresPerPx) {
+    var out = new Float32Array(heights ? heights.length : 0);
+    gradient(heights, width, metresPerPx, function (p, east, north) {
+      out[p] = aspectFrom(east, north);
+    });
+    return out;
+  }
+
+  function aspectBand(deg) {
+    if (!isNum(deg) || deg < 0) return ASPECT_BANDS[0];
+    return ASPECT_BANDS[1 + Math.floor(((deg % 360) + 22.5) / 45) % 8];
+  }
+
+  function aspectColour(deg) {
+    return aspectBand(deg).rgba.slice();
+  }
+
   function colourise(values, colourFn) {
     var out = new Uint8ClampedArray(values.length * 4);
     for (var p = 0; p < values.length; p++) {
@@ -175,14 +226,24 @@
     return out;
   }
 
-  // Raster shadings drawn from the elevation tiles. P3 adds 'aspect' here.
+  // Raster shadings drawn from the elevation tiles; one shows at a time.
   var RASTER_MODES = {
     slope: {
       label: 'SLOPE',
       title: 'Slope angle shading from AWS Terrain Tiles: the avalanche-terrain bands',
+      legendTitle: 'SLOPE (DEG)',
       legend: SLOPE_BANDS,
       pixels: function (heights, width, metresPerPx) {
         return colourise(slopeDeg(heights, width, metresPerPx), slopeColour);
+      }
+    },
+    aspect: {
+      label: 'ASPECT',
+      title: 'Aspect shading from AWS Terrain Tiles: which way each slope faces, in eight compass colours',
+      legendTitle: 'ASPECT (FACING)',
+      legend: ASPECT_BANDS,
+      pixels: function (heights, width, metresPerPx) {
+        return colourise(aspectDeg(heights, width, metresPerPx), aspectColour);
       }
     }
   };
@@ -234,7 +295,8 @@
     var north = y1 > y0 ? (heights[y0 * width + px] - heights[y1 * width + px]) / ((y1 - y0) * metresPerPx) : 0;
     return {
       elevationM: heights[py * width + px],
-      slopeDeg: Math.atan(Math.sqrt(east * east + north * north)) * R2D
+      slopeDeg: Math.atan(Math.sqrt(east * east + north * north)) * R2D,
+      aspectDeg: aspectFrom(east, north)
     };
   }
 
@@ -272,6 +334,10 @@
       ['SLOPE', slope + ' deg, ' + slopeBand(p.slopeDeg).text],
       ['POSITION', fmtLatLon(p.lat, p.lon)]
     ];
+    if (isNum(p.aspectDeg)) {
+      rows.splice(2, 0, ['ASPECT', p.aspectDeg < 0 ? 'flat, under ' + FLAT_SLOPE_DEG + ' deg'
+        : 'faces ' + aspectBand(p.aspectDeg).text + ' (' + Math.round(p.aspectDeg) % 360 + ' deg)']);
+    }
     if (isNum(p.pixelM)) rows.push(['RESOLUTION', 'read from ' + Math.round(p.pixelM) + ' m pixels']);
     if (p.dem && p.dem.length) rows.push(['ELEVATION MODEL', p.dem.join(', ')]);
     if (isNum(p.contourM)) rows.push(['CONTOURS', 'every ' + p.contourM + ' m, index line every ' +
@@ -367,7 +433,7 @@
   // ------------------------------------------------------------------ module
 
   var current = null;
-  var wanted = { contours: false, slope: false };
+  var wanted = { contours: false, slope: false, aspect: false };
 
   function createModule(ctx) {
     var C = global.Cesium;
@@ -658,6 +724,13 @@
           setStatus('This globe has no imagery layers to shade.');
           return Promise.resolve(false);
         }
+        // One shading at a time: two at once would mix their colours.
+        Object.keys(m.layers).forEach(function (k) {
+          try { layers.remove(m.layers[k], true); } catch (e) { /* gone */ }
+          delete m.layers[k];
+          if (k === 'slope') m.slope = false;
+          if (wanted[k]) wanted[k] = false;
+        });
         try {
           var layer = layers.addImageryProvider(makeShadingProvider(mode));
           layer.alpha = m.opacity;
@@ -684,6 +757,8 @@
     }
 
     function setSlope(on) { return setRaster('slope', on); }
+
+    function setAspect(on) { return setRaster('aspect', on); }
 
     function setOpacity(v) {
       m.opacity = Math.max(0.1, Math.min(1, Number(v) || 0.55));
@@ -714,6 +789,7 @@
         var mpp = EARTH_CIRCUMFERENCE_M * Math.cos(lat / R2D) / (TILE_SIZE * Math.pow(2, CLICK_LEVEL));
         var pt = pointFromTile(tile.heights, tile.width, t.px, t.py, mpp);
         return pointCard({ lat: lat, lon: lon, elevationM: pt.elevationM, slopeDeg: pt.slopeDeg,
+          aspectDeg: pt.aspectDeg,
           pixelM: mpp, dem: tile.dem, contourM: m.contours ? m.spacing : null });
       });
     }
@@ -786,8 +862,9 @@
       var root = el('div', 'panel collapsed');
       var head = el('h3', null, PANEL_TITLE);
       var body = el('div', 'panel-body');
-      body.appendChild(el('div', 'tviz-note', 'Topographic contours on the 3D terrain, and slope ' +
-        'angle shading for avalanche and hiking terrain. Click the ground for its slope and height.'));
+      body.appendChild(el('div', 'tviz-note', 'Topographic contours on the 3D terrain, slope ' +
+        'angle shading for avalanche and hiking terrain, and aspect: which way each slope faces. ' +
+        'Click the ground for its slope, facing and height.'));
 
       var row = el('div', 'tviz-row');
       ui.contoursBtn = button('CONTOURS', 'Elevation contour lines on the terrain (turns TERRAIN on)',
@@ -824,21 +901,24 @@
       ui.spacingNote = el('div', 'tviz-note', '');
       body.appendChild(ui.spacingNote);
 
-      body.appendChild(el('div', 'tviz-label', 'SLOPE (DEG)'));
-      var legend = el('div', 'tviz-legend');
-      SLOPE_BANDS.forEach(function (b) {
-        var s = el('span', b.name === 'clear' ? 'clear' : null, b.label);
-        if (b.rgba[3]) s.style.background = 'rgb(' + b.rgba.slice(0, 3).join(',') + ')';
-        s.setAttribute('title', b.text);
-        legend.appendChild(s);
+      Object.keys(RASTER_MODES).forEach(function (k) {
+        var spec = RASTER_MODES[k];
+        body.appendChild(el('div', 'tviz-label', spec.legendTitle));
+        var legend = el('div', 'tviz-legend');
+        spec.legend.forEach(function (b) {
+          var s = el('span', b.rgba[3] ? null : 'clear', b.label);
+          if (b.rgba[3]) s.style.background = 'rgb(' + b.rgba.slice(0, 3).join(',') + ')';
+          s.setAttribute('title', b.text);
+          legend.appendChild(s);
+        });
+        body.appendChild(legend);
       });
-      body.appendChild(legend);
       ui.opacity = el('input', 'tviz-range');
       ui.opacity.setAttribute('type', 'range');
       ui.opacity.setAttribute('min', '10');
       ui.opacity.setAttribute('max', '100');
       ui.opacity.setAttribute('value', String(Math.round(m.opacity * 100)));
-      ui.opacity.setAttribute('title', 'Slope shading opacity');
+      ui.opacity.setAttribute('title', 'Slope or aspect shading opacity');
       ui.opacity.addEventListener('input', function (e) {
         var t = e && e.target ? e.target : ui.opacity;
         setOpacity(Number(t.value) / 100);
@@ -893,6 +973,7 @@
       ui: ui,
       setContours: setContours,
       setSlope: setSlope,
+      setAspect: setAspect,
       setRaster: setRaster,
       setSpacingChoice: setSpacingChoice,
       setColour: setColour,
@@ -910,6 +991,7 @@
     current = createModule(ctx);
     if (wanted.contours) current.setContours(true);
     if (wanted.slope) current.setSlope(true);
+    else if (wanted.aspect) current.setAspect(true);
     return true;
   }
 
@@ -920,20 +1002,30 @@
 
   function setSlope(on) {
     wanted.slope = !!on;
+    if (on) wanted.aspect = false;
     return current ? current.setSlope(wanted.slope) : Promise.resolve(false);
+  }
+
+  function setAspect(on) {
+    wanted.aspect = !!on;
+    if (on) wanted.slope = false;
+    return current ? current.setAspect(wanted.aspect) : Promise.resolve(false);
   }
 
   global.SDATerrainViz = {
     init: init,
-    setEnabled: function (on) { return Promise.all([setContours(on), setSlope(on)]); },
+    setEnabled: function (on) {
+      return Promise.all([setContours(on), on ? setSlope(true) : Promise.all([setSlope(false), setAspect(false)])]);
+    },
     setContours: setContours,
     setSlope: setSlope,
+    setAspect: setAspect,
     setSpacing: function (s) { return current ? current.setSpacingChoice(s) : null; },
     probe: function (lat, lon) { return current ? current.probe(lat, lon) : Promise.resolve(null); },
     state: function () {
-      if (!current) return { contours: false, slope: false, spacing: null, status: '' };
+      if (!current) return { contours: false, slope: false, aspect: false, spacing: null, status: '' };
       var m = current.m;
-      return { contours: m.contours, slope: !!m.layers.slope, spacing: m.spacing,
+      return { contours: m.contours, slope: !!m.layers.slope, aspect: !!m.layers.aspect, spacing: m.spacing,
         spacingChoice: m.spacingChoice, relief: isNum(m.relief) ? m.relief : null, status: m.status };
     },
     instance: function () { return current; },
@@ -948,6 +1040,9 @@
     slopeDeg: slopeDeg,
     slopeBand: slopeBand,
     slopeColour: slopeColour,
+    aspectDeg: aspectDeg,
+    aspectBand: aspectBand,
+    aspectColour: aspectColour,
     colourise: colourise,
     shadePixels: shadePixels,
     contourSpacing: contourSpacing,
@@ -960,6 +1055,8 @@
 
     RASTER_MODES: RASTER_MODES,
     SLOPE_BANDS: SLOPE_BANDS,
+    ASPECT_BANDS: ASPECT_BANDS,
+    FLAT_SLOPE_DEG: FLAT_SLOPE_DEG,
     CONTOUR_SPACINGS: CONTOUR_SPACINGS,
     CONTOUR_COLOURS: CONTOUR_COLOURS,
     MAX_CONTOUR_LINES: MAX_CONTOUR_LINES,
