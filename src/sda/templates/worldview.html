@@ -989,6 +989,8 @@
   <div id="ext-conflict"></div>
   <!-- Saved scenarios: name, save, open, rename, export and import whole views (scenarios.js) -->
   <div id="ext-scenarios"></div>
+  <!-- Flight simulator: light aircraft or jet over the globe, HUD, crash sentence (flightsim.js) -->
+  <div id="ext-flightsim"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1266,6 +1268,7 @@
 <script src="static/js/scenarios.js"></script>
 <script src="static/js/sitewatch.js"></script>
 <script src="static/js/places.js"></script>
+<script src="static/js/flightsim.js"></script>
 
 <script>
 // ============================================================
@@ -1648,6 +1651,8 @@ var EXTENSIONS = [
   { global: 'SDARefLayers', mount: 'ext-reflayers' },
   { global: 'SDASiteWatch', mount: 'ext-sitewatch' },
   { global: 'SDAPlaces', mount: 'ext-places' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAFlightSim', mount: 'ext-flightsim' }
 ];
 
 function wirePanelCollapse(h3) {
