@@ -1656,6 +1656,59 @@
     return res;
   }
 
+  // ---------------------------------------------------------------- KML time and network links
+
+  // KML that maptools' own reader cannot honour: a NetworkLink, or any time
+  // element (TimeSpan, TimeStamp, gx:Track), or a PhotoOverlay. Such a file
+  // goes to Cesium.KmlDataSource with the page clock instead; plain KML stays
+  // on the reader above. Comments and CDATA (descriptions) are ignored.
+  var KML_LIVE_TAGS = { networklink: 'network link', timespan: 'time', timestamp: 'time', track: 'time',
+    multitrack: 'time', photooverlay: 'photo overlay' };
+
+  function kmlNeedsDataSource(text) {
+    var s = String(text == null ? '' : text)
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+    var re = /<(?:[A-Za-z][\w.-]*:)?(NetworkLink|TimeSpan|TimeStamp|Track|MultiTrack|PhotoOverlay)[\s>\/]/g;
+    var found = {};
+    var mm;
+    while ((mm = re.exec(s))) found[KML_LIVE_TAGS[mm[1].toLowerCase()]] = true;
+    var reasons = ['network link', 'time', 'photo overlay'].filter(function (k) { return found[k]; });
+    return { needs: reasons.length > 0, reasons: reasons };
+  }
+
+  // A playback speed that runs a KML time span in about a minute, rounded to
+  // 1, 2 or 5 times a power of ten, at least 1x.
+  function kmlPlaySpeed(spanMs) {
+    var raw = Number(spanMs) / 60000;
+    if (!(raw > 1)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var steps = [1, 2, 5, 10];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * p >= raw * 0.999) return steps[i] * p;
+    return 10 * p;
+  }
+
+  // PhotoOverlays from the KML text, which Cesium's KmlDataSource skips:
+  // [{name, href, lon, lat, alt, heading, tilt, roll, description}].
+  function kmlPhotoOverlays(text) {
+    var root;
+    try { root = parseXml(String(text || '')); } catch (err) { return []; }
+    var out = [];
+    descendants(root, 'photooverlay').forEach(function (po) {
+      var href = textOf(kid(kid(po, 'icon'), 'href')).trim();
+      var cam = kid(po, 'camera');
+      var pt = parseKmlCoords(textOf(kid(kid(po, 'point'), 'coordinates')))[0];
+      function camNum(tag) { var v = Number(textOf(kid(cam, tag))); return cam && isNum(v) ? v : null; }
+      var lon = pt ? pt[0] : camNum('longitude');
+      var lat = pt ? pt[1] : camNum('latitude');
+      if (!isNum(lon) || !isNum(lat) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+      out.push({ name: textOf(kid(po, 'name')).trim() || 'Photo', href: href, lon: lon, lat: lat,
+        alt: camNum('altitude'), heading: camNum('heading'), tilt: camNum('tilt'), roll: camNum('roll'),
+        description: descriptionFromHtml(textOf(kid(po, 'description'))).description });
+    });
+    return out;
+  }
+
   // ---------------------------------------------------------------- stores
 
   function memoryStorage() {
@@ -2439,7 +2492,7 @@
     pTools.body.appendChild(ui.list);
     ui.file = el('input', 'mt-file');
     ui.file.type = 'file';
-    ui.file.setAttribute('accept', '.geojson,.json,.kml,.gpx');
+    ui.file.setAttribute('accept', '.geojson,.json,.kml,.kmz,.gpx');
     on(ui.file, 'change', function () {
       var f = ui.file.files && ui.file.files[0];
       if (f) importFile(f);
@@ -2451,10 +2504,12 @@
     row(pTools.body, [
       button('GEOJSON', 'Download every drawing as GeoJSON', function () { exportFile('geojson'); }),
       button('KML', 'Download every drawing as KML for Google Earth', function () { exportFile('kml'); }),
-      button('IMPORT', 'Load drawings from GeoJSON, KML or GPX', function () { ui.file.click(); })
+      button('IMPORT', 'Load drawings from GeoJSON, KML or GPX; KML with time, network links or photo overlays (and KMZ) opens as a live KML layer', function () { ui.file.click(); })
     ]);
     ui.status = el('div', 'mt-status', '');
     pTools.body.appendChild(ui.status);
+    ui.kmlList = el('div', 'mt-list');
+    pTools.body.appendChild(ui.kmlList);
 
     var pView = panel('Map view', true);
     ui.modes['3d'] = button('3D', 'Globe', function () { setSceneMode('3d'); });
@@ -4058,6 +4113,12 @@
 
     function importText(text, filename) {
       var res;
+      var live = detectFormat(text, filename) === 'kml' ? kmlNeedsDataSource(text) : null;
+      if (live && live.needs) {
+        var pending = { added: 0, skipped: 0, format: 'kml', dataSource: true, reasons: live.reasons };
+        pending.ready = loadKml(String(text).replace(/^\ufeff/, ''), filename);
+        return pending;
+      }
       try {
         res = importDrawings(text, filename);
       } catch (err) {
@@ -4077,6 +4138,7 @@
 
     function importFile(file) {
       if (file.size > MAX_IMPORT_CHARS) { status('That file is larger than 20 MB.'); return Promise.resolve(null); }
+      if (/\.kmz$/i.test(String(file.name || ''))) return loadKml(file, file.name);
       var read = typeof file.text === 'function' ? file.text() : new Promise(function (resolve, reject) {
         var r = new global.FileReader();
         r.onload = function () { resolve(String(r.result)); };
@@ -4086,6 +4148,246 @@
       return read.then(function (t) { return importText(t, file.name); }, function (err) {
         status('Could not read the file: ' + errMsg(err));
         return null;
+      });
+    }
+
+    // -------- KML with time, network links or photo overlays (Cesium.KmlDataSource)
+
+    m.kml = [];
+
+    function kmlTimeText(e) {
+      var av = e && e.availability;
+      if (!av || !C.JulianDate) return '';
+      function iso(j) {
+        try {
+          var d = C.JulianDate.toDate(j);
+          var y = d.getUTCFullYear();
+          return y < 2 || y > 9000 ? '' : d.toISOString().replace('T', ' ').replace(/\.000Z$/, 'Z');
+        } catch (err) { return ''; }
+      }
+      var a = iso(av.start);
+      var b = iso(av.stop);
+      if (a && b && a === b) return a;
+      if (a && b) return a + ' to ' + b;
+      if (a) return 'from ' + a;
+      if (b) return 'until ' + b;
+      return '';
+    }
+
+    // Every drawn KML entity says what it is when clicked.
+    function labelKml(layer) {
+      var n = 0;
+      layer.ds.entities.values.forEach(function (e) {
+        if (e._sdaKml) return;
+        if (!(e.point || e.billboard || e.polyline || e.polygon || e.label || e.model || e.path ||
+          e.rectangle || e.wall || e.ellipse || e.corridor)) return;
+        e._sdaKml = true;
+        n++;
+        var rows = [['LAYER', layer.name]];
+        var when = kmlTimeText(e);
+        rows.push(['TIME', when || 'always shown']);
+        var desc = '';
+        try {
+          var raw = e.description && typeof e.description.getValue === 'function' ? e.description.getValue(viewer.clock.currentTime) : e.description;
+          desc = descriptionFromHtml(raw || '').description;
+        } catch (err) { desc = ''; }
+        if (desc) rows.push(['DESCRIPTION', desc.length > 300 ? desc.slice(0, 297) + '...' : desc]);
+        var ext = e.kml && e.kml.extendedData;
+        var bag = {};
+        if (ext) {
+          Object.keys(ext).slice(0, 12).forEach(function (k) {
+            var item = ext[k] || {};
+            var val = item.value !== undefined ? item.value : item;
+            bag[k] = val;
+            rows.push([String(item.displayName || k).toUpperCase().slice(0, 24), String(val)]);
+          });
+        }
+        bag.type = e._sdaPhoto ? 'KML photo overlay' : 'KML placemark';
+        bag.detail_rows = rows;
+        if (!e.name) e.name = layer.name;
+        e.properties = bag;
+      });
+      return n;
+    }
+
+    // The page's time bar spans the file's time and plays it in about a minute.
+    function applyKmlClock(layer) {
+      var clk = layer.ds.clock;
+      if (!clk || !C.JulianDate) return null;
+      var start = C.JulianDate.toDate(clk.startTime);
+      var stop = C.JulianDate.toDate(clk.stopTime);
+      var span = stop.getTime() - start.getTime();
+      var speed = kmlPlaySpeed(span);
+      var g = global;
+      if (g.timeState && typeof g.setClockDate === 'function') {
+        g.timeState.live = false;
+        g.timeState.windowStart = start;
+        g.timeState.windowHours = Math.max(span / 3600000, 1 / 60);
+        g.setClockDate(start);
+        if (span > 0 && typeof g.setClockSpeed === 'function') g.setClockSpeed(speed);
+        if (typeof g.updateTimeDisplay === 'function') { try { g.updateTimeDisplay(); } catch (err) { /* display only */ } }
+      } else if (viewer.clock) {
+        viewer.clock.currentTime = clk.startTime;
+        if (span > 0) viewer.clock.multiplier = speed;
+      }
+      layer.clock = { start: start.toISOString(), stop: stop.toISOString(), speed: speed };
+      return layer.clock;
+    }
+
+    function addPhotos(layer, text) {
+      var photos = kmlPhotoOverlays(text);
+      photos.forEach(function (p) {
+        var safe = /^(https:\/\/|data:image\/)/i.test(p.href) ? p.href : '';
+        var rowsP = [['PHOTO', p.href || 'none given']];
+        var ent = {
+          name: p.name,
+          position: C.Cartesian3.fromDegrees(p.lon, p.lat, isNum(p.alt) ? p.alt : 0),
+          point: { pixelSize: 9, color: C.Color.fromCssColorString('#ffcc33'), outlineColor: C.Color.BLACK, outlineWidth: 1 }
+        };
+        if (safe) ent.billboard = { image: safe, width: 64, height: 48, pixelOffset: new C.Cartesian2(0, -30) };
+        var e = layer.ds.entities.add(ent);
+        e._sdaPhoto = true;
+        if (p.description) e.description = p.description;
+        e._sdaPhotoRows = rowsP;
+      });
+      layer.photos = photos.length;
+      return photos.length;
+    }
+
+    function loadKml(source, filename) {
+      var name = String(filename || 'KML').replace(/^.*[\\\/]/, '') || 'KML';
+      if (!C.KmlDataSource || typeof C.KmlDataSource.load !== 'function') {
+        status('This globe cannot play KML time or network links (no KmlDataSource).');
+        return Promise.resolve(null);
+      }
+      var isText = typeof source === 'string';
+      var data = source;
+      if (isText && typeof global.Blob === 'function') {
+        data = new global.Blob([source], { type: 'application/vnd.google-earth.kml+xml' });
+      }
+      status('Opening ' + name + ' with time and network links...');
+      var opts = { camera: camera, canvas: scene.canvas, clampToGround: true };
+      var layer = { id: 'kml' + Date.now().toString(36) + m.kml.length, name: name, ds: null, links: 0, photos: 0,
+        clock: null, refreshed: 0, unsupported: 0, cleanup: [] };
+      return Promise.resolve(C.KmlDataSource.load(data, opts)).then(function (ds) {
+        layer.ds = ds;
+        try { ds.name = name; } catch (err) { /* read-only name */ }
+        return viewer.dataSources.add(ds);
+      }).then(function () {
+        var ds = layer.ds;
+        if (isText) {
+          layer.links = (source.match(/<(?:[A-Za-z][\w.-]*:)?NetworkLink[\s>]/g) || []).length;
+          addPhotos(layer, source);
+        }
+        labelKml(layer);
+        ds.entities.values.forEach(function (e) {
+          if (e._sdaPhotoRows) {
+            var bag = e.properties || {};
+            if (bag.detail_rows) {
+              var rows = typeof bag.detail_rows.getValue === 'function' ? bag.detail_rows.getValue() : bag.detail_rows;
+              e.properties = { type: 'KML photo overlay', detail_rows: rows.concat(e._sdaPhotoRows) };
+            }
+          }
+        });
+        [['refreshEvent', function (src, url) {
+          layer.refreshed++;
+          labelKml(layer);
+          status('Network link refreshed in ' + name + (url ? ': ' + String(url).slice(0, 80) : '') + '.');
+        }], ['errorEvent', function (src, err) {
+          status('A network link in ' + name + ' failed: ' + errMsg(err) + '.');
+        }], ['unsupportedNodeEvent', function () { layer.unsupported++; }]].forEach(function (pair) {
+          var ev = ds[pair[0]];
+          if (ev && typeof ev.addEventListener === 'function') {
+            var off = ev.addEventListener(pair[1]);
+            if (typeof off === 'function') layer.cleanup.push(off);
+          }
+        });
+        if (ds.entities && ds.entities.collectionChanged && typeof ds.entities.collectionChanged.addEventListener === 'function') {
+          var off2 = ds.entities.collectionChanged.addEventListener(function () { labelKml(layer); });
+          if (typeof off2 === 'function') layer.cleanup.push(off2);
+        }
+        applyKmlClock(layer);
+        m.kml.push(layer);
+        refreshKmlList();
+        var shown = ds.entities.values.filter(function (e) { return e._sdaKml; }).length;
+        var parts = [name + ': ' + shown + ' feature' + (shown === 1 ? '' : 's') + ' through Cesium KML'];
+        if (layer.clock) {
+          parts.push(layer.clock.start === layer.clock.stop ? 'time ' + layer.clock.start.slice(0, 19).replace('T', ' ') + ' UTC'
+            : 'time ' + layer.clock.start.slice(0, 19).replace('T', ' ') + ' to ' +
+              layer.clock.stop.slice(0, 19).replace('T', ' ') + ' UTC on the time bar at ' + layer.clock.speed + 'x');
+        }
+        if (layer.links) parts.push(layer.links + ' network link' + (layer.links === 1 ? '' : 's') + ' refreshing as the file asks');
+        if (layer.photos) parts.push(layer.photos + ' photo overlay' + (layer.photos === 1 ? '' : 's') + ' shown as photos at their points');
+        status(parts.join('; ') + '.');
+        intel('Opened ' + name + ' (KML with ' + (layer.clock ? 'time' : layer.links ? 'network links' : 'overlays') + ')');
+        if (shown) kmlFlyTo(ds);
+        return { id: layer.id, name: name, features: shown, clock: layer.clock, links: layer.links, photos: layer.photos };
+      }).catch(function (err) {
+        if (layer.ds) { try { viewer.dataSources.remove(layer.ds, true); } catch (e2) { /* gone */ } }
+        status('Could not open ' + name + ': ' + errMsg(err) + '.');
+        return null;
+      });
+    }
+
+    // Fly to every placemark whatever its time: viewer.flyTo(ds) only counts
+    // the ones shown at the current instant, and the time bar plays on while
+    // it waits, so a KML with time could leave the camera where it was.
+    function kmlFlyTo(ds) {
+      var pts = [];
+      try {
+        ds.entities.values.forEach(function (e) {
+          if (!e.position || typeof e.position.getValue !== 'function') return;
+          var t = e.availability && e.availability.start ? e.availability.start : viewer.clock.currentTime;
+          var p = e.position.getValue(t) || e.position.getValue(viewer.clock.currentTime);
+          if (p) pts.push(p);
+        });
+        if (pts.length && Cesium.BoundingSphere && Cesium.BoundingSphere.fromPoints && camera.flyToBoundingSphere) {
+          var bs = Cesium.BoundingSphere.fromPoints(pts);
+          bs.radius = Math.max(bs.radius, 2000);
+          camera.flyToBoundingSphere(bs, { duration: 1.5 });
+          return;
+        }
+        if (viewer.flyTo) viewer.flyTo(ds);
+      } catch (err) { /* stay where the view is */ }
+    }
+
+    function removeKml(id) {
+      for (var i = 0; i < m.kml.length; i++) {
+        if (m.kml[i].id !== id) continue;
+        var layer = m.kml.splice(i, 1)[0];
+        layer.cleanup.forEach(function (fn) { try { fn(); } catch (err) { /* gone */ } });
+        try { viewer.dataSources.remove(layer.ds, true); } catch (err) { /* gone */ }
+        if (layer.clock && global.timeState && !m.kml.some(function (l) { return l.clock; })) {
+          global.timeState.windowHours = 24;
+          global.timeState.windowStart = null;
+          if (typeof global.setClockSpeed === 'function') { try { global.setClockSpeed(1); } catch (err) { /* stays */ } }
+        }
+        refreshKmlList();
+        status('Removed ' + layer.name + '.');
+        return true;
+      }
+      return false;
+    }
+
+    function refreshKmlList() {
+      if (!ui.kmlList) return;
+      clearChildren(ui.kmlList);
+      m.kml.forEach(function (layer) {
+        var r = el('div', 'mt-item');
+        var nm = el('button', 'mt-name', layer.name);
+        nm.type = 'button';
+        nm.title = 'Fly to ' + layer.name + (layer.clock ? ' and replay its time' : '');
+        nm.addEventListener('click', function () {
+          try { viewer.flyTo(layer.ds); } catch (err) { /* stay */ }
+          applyKmlClock(layer);
+        });
+        var x = el('button', 'mt-x', 'x');
+        x.type = 'button';
+        x.title = 'Remove ' + layer.name;
+        x.addEventListener('click', function () { removeKml(layer.id); });
+        r.appendChild(nm);
+        r.appendChild(x);
+        ui.kmlList.appendChild(r);
       });
     }
 
@@ -4350,6 +4652,9 @@
       exportKML: function () { return drawingsToKML(store.list()); },
       exportFile: exportFile,
       importText: importText,
+      loadKml: loadKml,
+      removeKml: removeKml,
+      kmlLayers: function () { return m.kml.map(function (l) { return { id: l.id, name: l.name, clock: l.clock, links: l.links, photos: l.photos, refreshed: l.refreshed }; }); },
       refreshLayers: refreshLayers,
       updateScale: updateScale,
       runProfile: runProfile,
@@ -4414,6 +4719,9 @@
     exportGeoJSON: function () { return call('exportGeoJSON'); },
     exportKML: function () { return call('exportKML'); },
     importText: function (text, name) { return call('importText', text, name); },
+    loadKml: function (source, name) { return current ? current.loadKml(source, name) : Promise.resolve(null); },
+    removeKml: function (id) { return !!call('removeKml', id); },
+    kmlLayers: function () { return current ? current.kmlLayers() : []; },
     handleKey: function (key) { return !!call('handleKey', key); },
     isActive: function () { return !!(current && current.isActive()); },
     destroy: function () { if (current) current.destroy(); current = null; },
@@ -4469,6 +4777,9 @@
     gpxToDrawings: gpxToDrawings,
     trackToGPX: trackToGPX,
     detectFormat: detectFormat,
+    kmlNeedsDataSource: kmlNeedsDataSource,
+    kmlPlaySpeed: kmlPlaySpeed,
+    kmlPhotoOverlays: kmlPhotoOverlays,
     importDrawings: importDrawings,
     sanitizeDrawing: sanitizeDrawing,
     sanitizeView: sanitizeView,

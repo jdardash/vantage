@@ -918,6 +918,12 @@
   <div id="ext-terrainviz"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
   <div id="ext-directions"></div>
+  <!-- Viewshed from any point, terrain and 3D tiles (static/js/viewshed.js) -->
+  <div id="ext-viewshed"></div>
+  <!-- Sunlight and shadows with a sun-at slider (static/js/sunshadow.js) -->
+  <div id="ext-sunshadow"></div>
+  <!-- My location: browser position and NMEA GPS, never sent to the server (static/js/mylocation.js) -->
+  <div id="ext-mylocation"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -1342,10 +1348,13 @@
 <script src="static/js/datalayers.js"></script>
 <script src="static/js/backcountry.js"></script>
 <script src="static/js/relmotion.js"></script>
+<script src="static/js/viewshed.js"></script>
 <script src="static/js/camview.js"></script>
 <script src="static/js/importer.js"></script>
 <script src="static/js/avwx.js"></script>
 <script src="static/js/observing.js"></script>
+<script src="static/js/sunshadow.js"></script>
+<script src="static/js/mylocation.js"></script>
 
 <script>
 // ============================================================
@@ -1743,6 +1752,9 @@ var EXTENSIONS = [
   { global: 'SDASolar', mount: 'ext-solar' },
   { global: 'SDARelMotion', mount: 'ext-relmotion' },
   { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAViewshed', mount: 'ext-viewshed' },
+  { global: 'SDASunShadow', mount: 'ext-sunshadow' },
+  { global: 'SDAMyLocation', mount: 'ext-mylocation' },
   { global: 'SDALandClassify', mount: 'ext-landclassify' },
   { global: 'SDAImporter', mount: 'ext-importer' },
   { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
