@@ -1705,3 +1705,174 @@ def test_terrain_loaded_later_by_the_page_is_noticed(ran):
     assert r["before"] == [False, "mt-btn"]
     assert r["elev"] == "Elev 1,234 m / 4,049 ft"
     assert r["after"] == [True, "page", "mt-btn active"]
+
+
+# --- placemarks with text and a photo (G9) ------------------------------------------
+
+scenario("placemark_kml", r"""
+  var M = window.SDAMapTools;
+  var pin = { id: 'p1', kind: 'pin', name: 'Gate', color: '#ff4040', points: [[7.5, 12.0]],
+              description: 'Gate 3\r\nopen 08:00', photo: 'https://example.org/a.jpg' };
+  var kml = M.drawingsToKML([pin]);
+  var back = M.kmlToDrawings(kml);
+  var tricky = 'a ]]> b <i>x</i> & c\n\n  indented';
+  var cdataKml = M.drawingsToKML([{ kind: 'pin', points: [[0, 0]], description: tricky }]);
+  // Google Earth writes escaped HTML with an image; My Maps adds gx_media_links.
+  var ge = '<kml><Document><Placemark><name>Hut</name><description>&lt;b&gt;Hut&lt;/b&gt; &amp;amp; spring&lt;br/&gt;Water all year' +
+    '&lt;img src="https://upload.wikimedia.org/x.jpg?a=1&amp;amp;b=2" width="300"/&gt;</description>' +
+    '<Point><coordinates>8,46</coordinates></Point></Placemark>' +
+    '<Placemark><name>Map pin</name><description><![CDATA[Picnic<script>alert(1)</script>]]></description>' +
+    '<ExtendedData><Data name="gx_media_links"><value>https://example.org/p.jpg</value></Data></ExtendedData>' +
+    '<Point><coordinates>9,46</coordinates></Point></Placemark></Document></kml>';
+  var gj = M.geoJSONToDrawings(JSON.stringify(M.drawingsToGeoJSON([pin]))).drawings[0];
+  var gpx = M.gpxToDrawings('<gpx><wpt lat="1" lon="2"><name>W</name><desc>Spring here</desc></wpt></gpx>').drawings[0];
+  function photoOf(u) { return M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], photo: u }).photo; }
+  return {
+    kml: { description: back.drawings[0].description, photo: back.drawings[0].photo },
+    kmlHasImg: kml.indexOf('<img src="https://example.org/a.jpg"') >= 0 && kml.indexOf('<description><![CDATA[') >= 0,
+    photo_http: photoOf('http://example.org/a.jpg'),
+    photos: [photoOf('javascript:alert(1)'), photoOf('https://exa mple.org/a.jpg'), photoOf('https://a.org/x"onerror="y'),
+             photoOf('  https://a.org/x.jpg  '), photoOf(42), photoOf('data:image/png;base64,AAAA')],
+    cdata: cdataKml,
+    cdataBack: M.kmlToDrawings(cdataKml).drawings[0].description,
+    tricky: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: tricky }).description,
+    long: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: new Array(2101).join('x') }).description.length,
+    controls: M.sanitizeDrawing({ kind: 'pin', points: [[0, 0]], description: 'a\u0000b\tc\r\nd' }).description,
+    ge: M.kmlToDrawings(ge).drawings.map(function (d) { return [d.description, d.photo]; }),
+    geojson: [gj.description, gj.photo], gpx: gpx.description,
+    plain: [M.sanitizeDrawing({ kind: 'line', points: [[0, 0], [1, 1]] }).description,
+            M.sanitizeDrawing({ kind: 'line', points: [[0, 0], [1, 1]] }).photo],
+    noDesc: M.drawingsToKML([{ kind: 'pin', points: [[0, 0]], name: 'x' }]).indexOf('<description>') < 0
+  };
+""")
+
+
+def test_pin_text_and_photo_roundtrip_kml(ran):
+    r = ran["placemark_kml"]
+    assert r["kml"] == {"description": "Gate 3\nopen 08:00", "photo": "https://example.org/a.jpg"}
+    assert r["kmlHasImg"] is True
+    assert r["geojson"] == ["Gate 3\nopen 08:00", "https://example.org/a.jpg"]
+    assert r["gpx"] == "Spring here"
+    assert r["noDesc"] is True
+
+
+def test_pin_rejects_non_https_photo(ran):
+    r = ran["placemark_kml"]
+    assert r["photo_http"] == ""
+    assert r["photos"] == ["", "", "", "https://a.org/x.jpg", "", ""]
+    assert r["plain"] == ["", ""]
+
+
+def test_cdata_end_is_split(ran):
+    r = ran["placemark_kml"]
+    assert "]]]]><![CDATA[>" in r["cdata"]
+    # Markup the owner typed comes back as the same text, never as tags.
+    assert r["cdataBack"] == r["tricky"] == "a ]]> b <i>x</i> & c\n\n  indented"
+
+
+def test_description_is_plain_text_capped_with_line_breaks(ran):
+    r = ran["placemark_kml"]
+    assert r["long"] == 2000
+    assert r["controls"] == "a b c\nd"
+
+
+def test_google_earth_descriptions_import_as_text_and_photo(ran):
+    r = ran["placemark_kml"]
+    assert r["ge"] == [
+        ["Hut & spring\nWater all year", "https://upload.wikimedia.org/x.jpg?a=1&b=2"],
+        ["Picnic", "https://example.org/p.jpg"],
+    ]
+
+
+scenario("placemark_card", r"""
+  var s = start();
+  var mt = s.mt;
+  var M = window.SDAMapTools;
+  var sc = s.ctx.viewer.scene;
+  var d = mt.addPin(2, 3, 'Gate');
+  var ents = mt.dataSources.drawings.entities.values;
+  sc.pick = function () { return { id: ents[0] }; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var card = byClass(document.body, 'mt-card')[0];
+  var emptyText = byClass(card, 'mt-card-text')[0].textContent;
+  byText(card, 'EDIT').click();
+  card = byClass(document.body, 'mt-card')[0];
+  var area = findAll(card, function (c) { return c.tagName === 'TEXTAREA'; })[0];
+  var url = byClass(card, 'mt-card-url')[0];
+  area.value = 'Gate 3\nopen 08:00 <b>not bold</b>';
+  url.value = 'http://example.org/a.jpg';
+  byText(card, 'SAVE').click();
+  var refused = byClass(card, 'mt-card-msg')[0].textContent;
+  var unsaved = M.drawings()[0].photo;
+  url.value = 'https://example.org/a.jpg';
+  area.fire('input');
+  var count = byClass(card, 'mt-card-count')[0].textContent;
+  byText(card, 'SAVE').click();
+  var card2 = byClass(document.body, 'mt-card')[0];
+  var text = byClass(card2, 'mt-card-text')[0];
+  var img = findAll(card2, function (c) { return c.tagName === 'IMG'; })[0];
+  var credit = findAll(card2, function (c) { return c.tagName === 'A'; })[0];
+  img.fire('error');
+  var broken = byClass(card2, 'mt-card-photo')[0].textContent;
+  var stored = JSON.parse(localStorage.getItem(M.STORE_KEYS.drawings))[0];
+  var ent = mt.dataSources.drawings.entities.values[0];
+  // Clicks during a drawing session keep drawing, and Escape closes the card.
+  document.fire('keydown', { key: 'Escape' });
+  var closed = byClass(document.body, 'mt-card').length;
+  // The list's note button opens the same card.
+  byText(s.ctx.mount, 'i').click();
+  var fromList = byClass(document.body, 'mt-card').length;
+  mt.closeCard();
+  sc.pick = function () { return undefined; };
+  act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
+  var missNone = byClass(document.body, 'mt-card').length;
+  return {
+    emptyText: emptyText, refused: refused, unsaved: unsaved, count: count,
+    text: [text.textContent, text.children.length], img: [img.src, img.referrerPolicy, img.alt],
+    credit: [credit.href, credit.textContent, credit.rel], broken: broken,
+    stored: [stored.description, stored.photo], rows: ent.properties.detail_rows,
+    status: mt.ui.status.textContent, closed: closed, fromList: fromList, missNone: missNone, id: d.id
+  };
+""")
+
+
+def test_pin_card_shows_text_and_photo(ran):
+    r = ran["placemark_card"]
+    assert r["emptyText"] == "No text yet. EDIT adds a note and a photo."
+    assert r["refused"] == "A photo address must start with https://."
+    assert r["unsaved"] == ""
+    assert r["count"] == "33 / 2,000"
+    # The text goes in through textContent, so the tags stay text.
+    assert r["text"] == ["Gate 3\nopen 08:00 <b>not bold</b>", 0]
+    assert r["img"] == ["https://example.org/a.jpg", "no-referrer", "Photo for Gate"]
+    assert r["credit"] == ["https://example.org/a.jpg", "Photo: example.org", "noopener noreferrer"]
+    assert r["broken"] == "The photo at example.org did not load."
+    assert r["stored"] == ["Gate 3\nopen 08:00 <b>not bold</b>", "https://example.org/a.jpg"]
+    assert r["rows"] == [["NOTE", "Gate 3\nopen 08:00 <b>not bold</b>"], ["PHOTO", "https://example.org/a.jpg"]]
+    assert r["status"] == "Saved the text and photo on Gate."
+    assert r["closed"] == 0 and r["fromList"] == 1 and r["missNone"] == 0
+
+
+scenario("height_exaggerated", r"""
+  var s = start();
+  var mt = s.mt;
+  var sc = s.ctx.viewer.scene;
+  var surface = 100;
+  sc.pickPositionSupported = true;
+  sc.pickPosition = function (pos) { return { lon: -10 + pos.x * 0.02, lat: 6 - pos.y * 0.02, h: surface }; };
+  mt.setExaggeration(2);
+  byText(s.ctx.mount, 'HGT').click();
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  surface = 150;
+  mt.state.lastMove = 0;
+  act(mt, 'MOUSE_MOVE', at(lonX(1), latY(1)));
+  var live = mt.ui.live.textContent;
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  return { live: live, name: window.SDAMapTools.drawings()[0].name };
+""")
+
+
+def test_height_measure_undoes_vertical_exaggeration(ran):
+    r = ran["height_exaggerated"]
+    assert r["live"] == "Height 25 m up"
+    assert r["name"] == "Height 25 m up"

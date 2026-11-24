@@ -1135,6 +1135,8 @@
       points: points,
       radii: radii,
       tool: TOOL_TAGS.indexOf(d.tool) >= 0 ? d.tool : '',
+      description: cleanDescription(d.description),
+      photo: cleanPhoto(d.photo),
       created: isNum(d.created) ? d.created : Date.now()
     };
   }
@@ -1166,6 +1168,70 @@
     return p ? toMGRS(p[1], p[0], 4) : '';
   }
 
+  // ---------------------------------------------------------------- placemark text and photo
+
+  // Any drawing (a pin above all) may carry description: plain text of at most
+  // MAX_DESCRIPTION characters with its line breaks, and photo: an https:// URL
+  // or ''. The text is only ever shown through textContent. In KML both travel
+  // as Google Earth expects: HTML inside <description><![CDATA[...]]>, the text
+  // escaped and broken with <br>, the photo as an <img> after it.
+  var MAX_DESCRIPTION = 2000;
+  var MAX_PHOTO_URL = 2048;
+  var PHOTO_URL_RE = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:[\/?#][^\s<>"'`\\]*)?$/i;
+
+  function cleanDescription(v) {
+    if (v == null || typeof v === 'object') return '';
+    var s = String(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ');
+    s = s.replace(/^\s*\n/, '').replace(/\s+$/, '');
+    return s.length > MAX_DESCRIPTION ? s.slice(0, MAX_DESCRIPTION) : s;
+  }
+
+  function cleanPhoto(v) {
+    if (typeof v !== 'string') return '';
+    var s = v.trim();
+    if (!s || s.length > MAX_PHOTO_URL || !PHOTO_URL_RE.test(s)) return '';
+    return 'https' + s.slice(5);
+  }
+
+  function photoHost(url) {
+    var m = /^https:\/\/([^\/?#:]+)/i.exec(url || '');
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  // KML wants ]]> split across two CDATA sections, never cut out.
+  function cdata(s) {
+    return '<![CDATA[' + String(s).split(']]>').join(']]]]><![CDATA[>') + ']]>';
+  }
+
+  function descriptionHtml(d) {
+    var text = d.description ? d.description.split('\n').map(function (line) {
+      return line.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    }).join('<br>\n') : '';
+    var img = d.photo ? '<img src="' + escapeXml(d.photo) + '" alt="photo" style="max-width:320px">' : '';
+    return text + (text && img ? '<br>\n' : '') + img;
+  }
+
+  // A KML or GeoJSON description back to {description, photo}: the first <img>
+  // with an https:// source is the photo, breaks and block ends become line
+  // breaks, every other tag (and any script or style body) is dropped, then
+  // entities are decoded once.
+  function descriptionFromHtml(html) {
+    var s = String(html == null ? '' : html).replace(/\r\n?/g, '\n');
+    var photo = '';
+    var imgRe = /<img\b[^>]*?\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+    var mm;
+    while (!photo && (mm = imgRe.exec(s))) {
+      photo = cleanPhoto(decodeEntities(mm[2] !== undefined ? mm[2] : mm[3] !== undefined ? mm[3] : mm[4]));
+    }
+    if (/<[a-z\/!][^>]*>/i.test(s)) {
+      s = s.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+        .replace(/<br\s*\/?>[ \t]*\n?/gi, '\n')
+        .replace(/<\/(p|div|li|tr|h[1-6])\s*>[ \t]*\n?/gi, '\n')
+        .replace(/<[a-z\/!][^>]*>/gi, '');
+    }
+    return { description: cleanDescription(decodeEntities(s).replace(/\n{3,}/g, '\n\n')), photo: photo };
+  }
+
   // ---------------------------------------------------------------- GeoJSON
 
   function closeRing(points) {
@@ -1181,6 +1247,8 @@
       if (!d) return;
       var props = { name: d.name, kind: d.kind, created: new Date(d.created).toISOString() };
       if (d.tool) props.tool = d.tool;
+      if (d.description) props.description = d.description;
+      if (d.photo) props.photo = d.photo;
       var geometry;
       if (d.kind === 'pin') {
         props['marker-color'] = d.color;
@@ -1221,6 +1289,18 @@
     return cleanText(props.name != null ? props.name : props.title != null ? props.title : props.label, 120);
   }
 
+  // GeoJSON description: plain text (simplestyle), or {value} HTML (Mapbox);
+  // photo from photo, image or gx_media_links.
+  function propNote(props) {
+    if (!props) return { description: '', photo: '' };
+    var raw = props.description;
+    var note = raw && typeof raw === 'object' && typeof raw.value === 'string' ? descriptionFromHtml(raw.value)
+      : { description: cleanDescription(raw), photo: '' };
+    var media = typeof props.gx_media_links === 'string' ? props.gx_media_links.split(/\s+/)[0] : '';
+    note.photo = cleanPhoto(props.photo) || cleanPhoto(props.image) || cleanPhoto(media) || note.photo;
+    return note;
+  }
+
   function geoJSONToDrawings(input) {
     var obj = input;
     if (typeof input === 'string') {
@@ -1230,8 +1310,12 @@
     var out = [];
     var skipped = 0;
     var budget = { points: 0 };
+    var curProps = null;
     function add(d) {
       if (out.length >= MAX_DRAWINGS) { skipped++; return; }
+      var note = propNote(curProps);
+      d.description = note.description;
+      d.photo = note.photo;
       var s = sanitizeDrawing(d);
       if (!s) { skipped++; return; }
       budget.points += s.points.length;
@@ -1283,6 +1367,7 @@
     list.forEach(function (f) {
       if (!f || f.type !== 'Feature') { skipped++; return; }
       var props = f.properties && typeof f.properties === 'object' ? f.properties : {};
+      curProps = props;
       if (props.kind === 'circle' && Array.isArray(props.radii_m) && f.geometry && f.geometry.type === 'Point') {
         add({ kind: 'circle', name: propName(props), color: propColor(props), points: [f.geometry.coordinates], radii: props.radii_m });
         return;
@@ -1338,7 +1423,8 @@
               kmlCoords(ringPoints(d.points[0][1], d.points[0][0], r, 120)) + '</coordinates></LineString>';
           }).join('') + '</MultiGeometry>';
       }
-      marks.push('<Placemark><name>' + escapeXml(d.name) + '</name><styleUrl>#' + sid + '</styleUrl>' + data + geom + '</Placemark>');
+      var desc = d.description || d.photo ? '<description>' + cdata(descriptionHtml(d)) + '</description>' : '';
+      marks.push('<Placemark><name>' + escapeXml(d.name) + '</name>' + desc + '<styleUrl>#' + sid + '</styleUrl>' + data + geom + '</Placemark>');
     });
     var styleXml = Object.keys(styles).map(function (sid) {
       var c = styles[sid];
@@ -1399,7 +1485,7 @@
     var out = [];
     var skipped = 0;
     var total = 0;
-    function add(d) {
+    function addOne(d) {
       if (out.length >= MAX_DRAWINGS) { skipped++; return; }
       var s = sanitizeDrawing(d);
       if (!s) { skipped++; return; }
@@ -1417,6 +1503,10 @@
         descendants(ext, 'simpledata').forEach(function (sd) { data[sd.attrs.name] = textOf(sd).trim(); });
       }
       var tool = TOOL_TAGS.indexOf(data.tool) >= 0 ? data.tool : '';
+      var note = descriptionFromHtml(textOf(kid(pm, 'description')));
+      if (!note.photo && data.gx_media_links) note.photo = cleanPhoto(data.gx_media_links.split(/\s+/)[0]);
+      if (!note.photo && data.photo) note.photo = cleanPhoto(data.photo);
+      var add = function (d) { d.description = note.description; d.photo = note.photo; addOne(d); };
       function geom(g) {
         switch (g.name) {
           case 'point':
@@ -1488,7 +1578,7 @@
     }
     kids(gpx, 'wpt').forEach(function (w) {
       var p = at(w);
-      if (p) add({ kind: 'pin', name: textOf(kid(w, 'name')), points: [p] }); else skipped++;
+      if (p) add({ kind: 'pin', name: textOf(kid(w, 'name')), points: [p], description: textOf(kid(w, 'desc')) || textOf(kid(w, 'cmt')) }); else skipped++;
     });
     kids(gpx, 'rte').forEach(function (r) {
       var line = [];
@@ -1939,6 +2029,8 @@
     '.mt-metric{opacity:.7;white-space:nowrap}',
     '.mt-x{background:none;border:none;color:inherit;font:inherit;cursor:pointer;opacity:.6;padding:0 2px}',
     '.mt-x:hover{opacity:1}',
+    '.mt-note{background:none;border:none;color:inherit;font:inherit;font-style:italic;cursor:pointer;opacity:.6;padding:0 3px}',
+    '.mt-note:hover{opacity:1}',
     '.mt-swatch{width:16px;height:14px;border:1px solid #000;cursor:pointer;padding:0}',
     '.mt-swatch.active{outline:2px solid var(--hud-color,#ffb000);outline-offset:1px}',
     '.mt-file{display:none}',
@@ -1967,6 +2059,14 @@
     '  padding:6px 8px;max-width:280px;box-shadow:0 0 8px rgba(255,176,0,.25)}',
     '.mt-pop div{word-break:break-word}',
     '.mt-pop .mt-row{margin-top:5px}',
+    '.mt-card{max-width:320px;width:320px}',
+    '.mt-card-title{font-size:12px;font-weight:bold;margin-bottom:2px}',
+    '.mt-card-text{white-space:pre-wrap;margin:5px 0;max-height:180px;overflow-y:auto}',
+    '.mt-card-photo img{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-card-photo a{color:inherit;opacity:.75;font-size:9px}',
+    '.mt-card textarea{width:100%;box-sizing:border-box;height:96px;resize:vertical;white-space:pre-wrap}',
+    '.mt-card .mt-input{width:100%;box-sizing:border-box;margin-top:3px}',
+    '.mt-card-count,.mt-card-msg{font-size:9px;opacity:.8}',
     'body.mt-drawing .cesium-widget canvas{cursor:crosshair !important}',
     '@media (max-width:760px){.mt-readout{left:10px;bottom:110px}.mt-nav{top:auto;bottom:150px}}'
   ].join('\n');
@@ -2458,6 +2558,7 @@
         spec.id = 'mt-' + d.id + '-' + (n++);
         spec.name = text;
         spec.properties = { type: 'annotation', kind: d.kind, drawingId: d.id, tool: d.tool };
+        if (d.description || d.photo) spec.properties.detail_rows = noteRows(d);
         list.push(ds.entities.add(spec));
       }
       if (d.kind === 'pin') {
@@ -2542,9 +2643,14 @@
         x.type = 'button';
         x.title = 'Delete ' + (d.name || d.kind);
         x.addEventListener('click', function () { removeDrawing(d.id); });
+        var note = el('button', 'mt-note', 'i');
+        note.type = 'button';
+        note.title = (d.description || d.photo ? 'Text and photo of ' : 'Add text and a photo to ') + (d.name || d.kind);
+        note.addEventListener('click', function () { openCard(d.id); });
         r.appendChild(dot);
         r.appendChild(name);
         r.appendChild(metric);
+        r.appendChild(note);
         r.appendChild(x);
         ui.list.appendChild(r);
       });
@@ -2554,6 +2660,7 @@
     function removeDrawing(id) {
       var gone = store.remove(id);
       if (!gone) return false;
+      if (m.cardId === id) closeCard();
       unrender(id);
       refreshList();
       status('Deleted ' + (gone.name || gone.kind) + '.');
@@ -2587,6 +2694,7 @@
       ui.clearBtn.textContent = 'CLEAR';
       store.list().forEach(function (d) { unrender(d.id); });
       store.clear();
+      closeCard();
       refreshList();
       status('All drawings removed.');
       return true;
@@ -2784,7 +2892,9 @@
     function measuringHeight() { return !!(m.session && m.session.tool.id === 'height'); }
 
     // The vertical difference between two picked points, whichever was clicked first.
+    // Picked heights carry the scene's vertical exaggeration, so it is divided out.
     function heightText(rise, units) {
+      rise = rise / exaggeration();
       return 'Height ' + formatDistance(Math.abs(rise), units) + (rise >= 0 ? ' up' : ' down');
     }
 
@@ -3243,6 +3353,130 @@
       return p;
     }
 
+    // -------- placemark card: a drawing's text and photo (click it, or its i in the list)
+
+    function noteRows(d) {
+      var rows = [];
+      if (d.description) rows.push(['NOTE', d.description]);
+      if (d.photo) rows.push(['PHOTO', d.photo]);
+      return rows;
+    }
+
+    function closeCard() {
+      if (m.card) detach(m.card);
+      m.card = null;
+      m.cardId = null;
+    }
+
+    function drawingAtEntity(entity) {
+      if (!entity) return null;
+      var ids = Object.keys(m.rendered);
+      for (var i = 0; i < ids.length; i++) {
+        if (m.rendered[ids[i]].indexOf(entity) >= 0) return store.get(ids[i]);
+      }
+      return null;
+    }
+
+    function cardFromClick(pos) {
+      if (!pos || typeof scene.pick !== 'function') return null;
+      var hit = null;
+      try { hit = scene.pick(pos); } catch (err) { hit = null; }
+      var d = drawingAtEntity(hit && hit.id);
+      return d ? openCard(d.id, pos) : null;
+    }
+
+    function cardView(box, d) {
+      box.appendChild(el('div', 'mt-card-text', d.description || 'No text yet. EDIT adds a note and a photo.'));
+      if (d.photo) {
+        var host = photoHost(d.photo);
+        var wrap = el('div', 'mt-card-photo');
+        var img = el('img');
+        img.alt = 'Photo for ' + displayName(d);
+        img.referrerPolicy = 'no-referrer';
+        img.loading = 'lazy';
+        img.addEventListener('error', function () { wrap.textContent = 'The photo at ' + host + ' did not load.'; });
+        img.src = d.photo;
+        var a = el('a', null, 'Photo: ' + host);
+        a.href = d.photo;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.title = 'Open the photo at ' + host + ' in a new tab';
+        wrap.appendChild(img);
+        wrap.appendChild(a);
+        box.appendChild(wrap);
+      }
+      var actions = el('div', 'mt-row');
+      actions.appendChild(button('EDIT', 'Write a note and add a photo address', function () { openCard(d.id, null, true); }));
+      actions.appendChild(button('FLY', 'Fly to ' + displayName(d), function () { flyToDrawings([d]); }));
+      actions.appendChild(button('X', 'Close', function () { closeCard(); }));
+      box.appendChild(actions);
+    }
+
+    function cardEditor(box, d) {
+      var area = el('textarea', 'mt-input');
+      area.value = d.description;
+      area.maxLength = MAX_DESCRIPTION;
+      area.placeholder = 'A note for this place. Line breaks are kept, up to ' + fixed(MAX_DESCRIPTION, 0) + ' characters.';
+      area.setAttribute('aria-label', 'Text of ' + displayName(d));
+      var count = el('div', 'mt-card-count');
+      function recount() { count.textContent = fixed(Math.min(area.value.length, MAX_DESCRIPTION), 0) + ' / ' + fixed(MAX_DESCRIPTION, 0); }
+      recount();
+      area.addEventListener('input', recount);
+      var url = input('https:// address of a photo', 'A photo for this card: the https:// address of an image', d.photo);
+      url.className += ' mt-card-url';
+      var msg = el('div', 'mt-card-msg', 'The photo stays at its own address; nothing is uploaded.');
+      box.appendChild(area);
+      box.appendChild(count);
+      box.appendChild(url);
+      box.appendChild(msg);
+      var actions = el('div', 'mt-row');
+      actions.appendChild(button('SAVE', 'Save the text and the photo', function () {
+        var typed = String(url.value || '').trim();
+        var photo = cleanPhoto(typed);
+        if (typed && !photo) {
+          msg.textContent = /^https:\/\//i.test(typed)
+            ? 'That photo address has spaces or quotes in it; paste the plain https:// link.'
+            : 'A photo address must start with https://.';
+          return;
+        }
+        var saved = store.update(d.id, { description: area.value, photo: photo });
+        if (!saved) { msg.textContent = 'That drawing is gone; nothing was saved.'; return; }
+        renderDrawing(saved);
+        refreshList();
+        var what = saved.description && saved.photo ? 'text and photo' : saved.photo ? 'photo' : saved.description ? 'text' : '';
+        status(what ? 'Saved the ' + what + ' on ' + displayName(saved) + '.' : 'Cleared the text and photo on ' + displayName(saved) + '.');
+        openCard(saved.id);
+      }));
+      actions.appendChild(button('CANCEL', 'Keep what was there', function () { openCard(d.id); }));
+      box.appendChild(actions);
+      if (typeof area.focus === 'function') { try { area.focus(); } catch (err) { /* not focusable */ } }
+    }
+
+    function openCard(id, pos, editing) {
+      var d = store.get(id);
+      if (!d) return null;
+      closeCard();
+      closePopup();
+      var vw = global.innerWidth || 1200;
+      var vh = global.innerHeight || 800;
+      var spot = pos || m.cardPos || { x: vw / 2 - 160, y: 120 };
+      m.cardPos = spot;
+      var box = el('div', 'mt-pop mt-card');
+      box.style.left = clamp(spot.x + 12, 4, vw - 340) + 'px';
+      box.style.top = clamp(spot.y + 12, 46, vh - 420) + 'px';
+      box.appendChild(el('div', 'mt-card-title', displayName(d)));
+      var p = d.points[0];
+      var mgrs = d.kind === 'pin' ? toMGRS(p[1], p[0], 4) : '';
+      box.appendChild(el('div', 'mt-hint', d.kind === 'pin'
+        ? formatDecimal(p[1], p[0], 5) + (mgrs ? '  MGRS ' + mgrs : '')
+        : d.kind.toUpperCase() + '  ' + drawingMetric(d, prefs.units)));
+      if (editing) cardEditor(box, d); else cardView(box, d);
+      if (doc.body) doc.body.appendChild(box);
+      m.card = box;
+      m.cardId = d.id;
+      return box;
+    }
+
     // -------- camera controls
 
     function centreTarget() {
@@ -3642,7 +3876,7 @@
       if (m.session) updateLive();
     }, T.MOUSE_MOVE);
     handler.setInputAction(function (ev) {
-      if (!m.session) return;
+      if (!m.session) { cardFromClick(ev && ev.position); return; }
       var p = pickLatLon(ev && ev.position, measuringHeight());
       if (!p) { status('That click missed the globe.'); return; }
       addPoint(p);
@@ -3686,6 +3920,7 @@
         return false;
       }
       if (m.popup && key === 'Escape') { closePopup(); return true; }
+      if (m.card && key === 'Escape') { closeCard(); return true; }
       return false;
     }
     on(doc, 'keydown', function (e) {
@@ -3722,6 +3957,7 @@
       if (m.session) endSession();
       m.destroyed = true;
       closePopup();
+      closeCard();
       cleanup.splice(0).forEach(function (fn) { try { fn(); } catch (err) { /* keep going */ } });
       [ds, gridDs, sunDs].forEach(function (d) { try { viewer.dataSources.remove(d, true); } catch (err) { /* gone */ } });
       detach(ui.readout);
@@ -3772,6 +4008,8 @@
       reverseGeocode: reverseGeocode,
       showPopup: showPopup,
       closePopup: closePopup,
+      openCard: openCard,
+      closeCard: closeCard,
       screenshot: screenshot,
       toggleFullscreen: toggleFullscreen,
       setTerrain: setTerrain,
@@ -3910,6 +4148,10 @@
     sanitizeDrawing: sanitizeDrawing,
     sanitizeView: sanitizeView,
     drawingMetric: drawingMetric,
+    cleanDescription: cleanDescription,
+    cleanPhoto: cleanPhoto,
+    descriptionFromHtml: descriptionFromHtml,
+    MAX_DESCRIPTION: MAX_DESCRIPTION,
     createBookmarkStore: createBookmarkStore,
     createDrawingStore: createDrawingStore,
     memoryStorage: memoryStorage,
