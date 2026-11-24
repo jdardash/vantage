@@ -51,6 +51,7 @@ from sda.routes.conflict import router as conflict_router
 from sda.routes.conjlive import router as conjlive_router
 from sda.routes.conjunctions import router as conjunctions_router
 from sda.routes.czml import router as czml_router
+from sda.routes.digest import router as digest_router
 from sda.routes.directions import router as directions_router
 from sda.routes.eonet import router as eonet_router
 from sda.routes.forecast import router as forecast_router
@@ -1128,6 +1129,7 @@ app.include_router(transits_router)
 app.include_router(watch_router)
 app.include_router(airportboard_router)
 app.include_router(marine_router)
+app.include_router(digest_router)
 
 
 def run() -> None:

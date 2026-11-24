@@ -142,6 +142,7 @@ class Rule(BaseModel):
     label: str = Field(default="", max_length=80)
     enabled: bool = True
     webhook: bool = Field(default=False, description="Also post to SDA_WEBHOOK_URLS")
+    digest: bool = Field(default=False, description="area: an area of interest (sda.digest)")
     created: str = ""
     field: str = Field(default="", description="aircraft: hex, registration, callsign, "
                        "type, operator; vessel: mmsi, imo, name")

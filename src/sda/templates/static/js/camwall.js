@@ -1,6 +1,6 @@
-// Camera wall for the WorldView globe: the cameras you starred, up to nine at
-// once in a grid over the globe, each playing its feed the way the operator
-// publishes it.
+// Camera wall for the WorldView globe: the cameras you starred, up to sixteen at
+// once in a grid over the globe (four by four when full), each playing its feed
+// the way the operator publishes it.
 //
 // Nothing here plays a feed itself. Favourites, the per-camera record and the
 // player all come from the cameras module (window.SDACameras):
@@ -26,7 +26,7 @@
 
   var STYLE_ID = 'sda-camwall-style';
   var PANEL_TITLE = 'Camera wall';
-  var MAX_TILES = 9;
+  var MAX_TILES = 16;
 
   // ---------------------------------------------------------------------
   // Pure helpers (exported for the Node tests)
@@ -163,7 +163,7 @@
     var body = el('div', 'panel-body');
     m.summary = el('div', 'cw-summary');
     var row = el('div', 'cw-row');
-    m.openBtn = button('mode-btn', 'OPEN WALL', 'Play up to nine starred cameras at once');
+    m.openBtn = button('mode-btn', 'OPEN WALL', 'Play up to sixteen starred cameras at once');
     row.appendChild(m.openBtn);
     m.status = el('div', 'cw-status');
     m.status.setAttribute('role', 'status');
@@ -312,8 +312,8 @@
       var bar = el('div', 'cw-head');
       bar.appendChild(el('span', 'cw-title', 'CAMERA WALL  ' + slice.items.length + ' of ' +
         list.length + (slice.pages > 1 ? '  page ' + (slice.page + 1) + '/' + slice.pages : '')));
-      var prev = button('cw-btn', 'PREV', 'The previous nine starred cameras');
-      var next = button('cw-btn', 'NEXT', 'The next nine starred cameras');
+      var prev = button('cw-btn', 'PREV', 'The previous sixteen starred cameras');
+      var next = button('cw-btn', 'NEXT', 'The next sixteen starred cameras');
       prev.disabled = slice.page === 0;
       next.disabled = slice.page >= slice.pages - 1;
       prev.addEventListener('click', function () { open(m.page - 1); });
