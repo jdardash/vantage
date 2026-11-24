@@ -988,6 +988,8 @@
 
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
+  <!-- Area search: Claude looks through Esri imagery tiles for what you name, owner only (static/js/areasearch.js) -->
+  <div id="ext-areasearch"></div>
   <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
   <div id="ext-maritime"></div>
   <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
@@ -1272,6 +1274,7 @@
 <script src="static/js/layers.js"></script>
 <script src="static/js/passpanel.js"></script>
 <script src="static/js/agentpanel.js"></script>
+<script src="static/js/areasearch.js"></script>
 <script src="static/js/isscam.js"></script>
 <script src="static/js/categories.js"></script>
 <script src="static/js/conjactions.js"></script>
@@ -1721,6 +1724,8 @@ var EXTENSIONS = [
   { global: 'SDACamView', mount: 'ext-camview' },
   { global: 'SDALandClassify', mount: 'ext-landclassify' },
   { global: 'SDAImporter', mount: 'ext-importer' }
+  { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
+  { global: 'SDASolar', mount: 'ext-solar' }
 ];
 
 function wirePanelCollapse(h3) {

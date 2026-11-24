@@ -372,3 +372,11 @@ project's own, shared with `static/js/omnisearch.js`.
 | Address geocoding, `src/sda/geocode_batch.py` and `POST /api/geocode/batch` | OpenStreetMap Nominatim (`nominatim.openstreetmap.org/search`), one request a second through `hostthrottle`, a generic `vantage/` User-Agent, answers cached 30 days, at most 500 addresses a batch | OpenStreetMap data (ODbL), credited in the import panel; Nominatim usage policy |
 | `tests/data/nominatim_search_white_house.json` | One live Nominatim search answer captured 2026-11-23 | ODbL |
 | Test fixtures in `tests/data/importer/` | Written by `tests/data/importer/make_fixtures.py` (stdlib only); city coordinates and populations rounded from public figures | Ours |
+## Area search with Claude (task A5)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Imagery searched by `src/sda/areasearch.py` (`POST /api/assistant/area-search`, `static/js/areasearch.js`) | Esri World Imagery tiles (`services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`), keyless, fetched server-side through `hostthrottle` a quarter second apart, at most 25 per search, cached in memory | Esri terms of use for ArcGIS Online basemaps; credited in the panel ("Esri, Maxar, Earthstar Geographics"), as the globe's own Esri layer already is |
+| Tile and pixel to latitude and longitude conversion | The standard slippy-map tile formulas (OpenStreetMap wiki "Slippy map tilenames"), written out from the formulas, nothing copied | Public formulas |
+| Claude call, quota guard, owner gate | This repo's own `sda.claudecode` and `sda.owner_gate` (task A1, adapted from the owner's diakrisis project), reused unchanged | Ours |
+| Donor search | No project in `reference/` searches aerial imagery with a model (satlas has an AI agent over the orbital catalog, not over imagery), so the batching, prompt and parser are ours | Ours |

@@ -36,6 +36,7 @@ from sda.ratelimit import (
 )
 from sda.routes.agent import router as agent_router
 from sda.routes.analysis import router as analysis_router
+from sda.routes.areasearch import router as areasearch_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
 from sda.routes.bodies import router as bodies_router
@@ -1091,6 +1092,7 @@ app.include_router(trafficcounts_router)
 app.include_router(landclassify_router)
 app.include_router(lidar_roof_router)
 app.include_router(importer_router)
+app.include_router(areasearch_router)
 
 
 def run() -> None:
