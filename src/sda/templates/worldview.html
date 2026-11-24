@@ -897,6 +897,8 @@
   <div id="ext-maptools"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
+  <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
+  <div id="ext-directions"></div>
 
   <!-- Public cameras (static/js/cameras.js) -->
   <div id="ext-cameras"></div>
@@ -1270,6 +1272,7 @@
 <script src="static/js/tour.js"></script>
 <script src="static/js/presentation.js"></script>
 <script src="static/js/reflayers.js"></script>
+<script src="static/js/directions.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
 <script src="static/js/scenarios.js"></script>
@@ -1664,6 +1667,8 @@ var EXTENSIONS = [
   { global: 'SDAImageHistory', mount: 'ext-imagehistory' },
   { global: 'SDAMapsOverlays', mount: 'ext-mapsoverlays' },
   { global: 'SDAKnowledge', mount: 'ext-knowledge' }
+  { global: 'SDADirections', mount: 'ext-directions' },
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
 ];
 
 function wirePanelCollapse(h3) {

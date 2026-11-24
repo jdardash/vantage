@@ -1,0 +1,759 @@
+// Directions for the WorldView globe: drive, walk, cycle and transit between
+// two to ten places, drawn on the ground with turn-by-turn steps.
+//
+// Where the answers come from:
+//   POST /api/directions   FOSSGIS OSRM for drive, walk and cycle; Transitous
+//                          (MOTIS) for transit (routes/directions.py)
+//   GET  /api/geocode      the omnibox's Nominatim geocoder for place names
+//   SDAMapTools.parseCoordinate  typed coordinates (decimal, DMS, UTM, MGRS,
+//                          plus codes, map links) when map tools are loaded
+//
+// The panel has one box per stop (start, up to eight stops, end), each taking
+// a place name, a coordinate or "Use map centre"; a mode row; a departure time
+// for transit; then the totals, the step list (a click flies to the step) and,
+// for transit, each leg with its line, direction and times. Everything drawn
+// says what it is when clicked: the route line, each transit leg, each stop
+// marker and the step marker are Entities with properties.type and detail_rows.
+// The route line is clamped to the ground, so it lies on the photorealistic
+// 3D city as well as on the imagery.
+//
+// Page wiring: an EXTENSIONS entry { global: 'SDADirections', mount:
+// 'ext-directions' } with a mount div. Other modules can hand it places with
+// SDADirections.setFrom / setTo ({lon, lat, name}).
+
+(function (global) {
+  'use strict';
+
+  var STYLE_ID = 'sda-directions-style';
+  var MAX_POINTS = 10;
+  var MODES = [
+    { id: 'drive', label: 'Drive', words: 'by car', color: '#4da3ff' },
+    { id: 'walk', label: 'Walk', words: 'on foot', color: '#38d39f' },
+    { id: 'cycle', label: 'Cycle', words: 'by bicycle', color: '#ffb000' },
+    { id: 'transit', label: 'Transit', words: 'by transit', color: '#c58cff' }
+  ];
+  var TRANSIT_WORDS = {
+    WALK: 'Walk', BIKE: 'Cycle', CAR: 'Drive', BUS: 'Bus', COACH: 'Coach', TRAM: 'Tram',
+    SUBWAY: 'Underground', METRO: 'Metro', SUBURBAN: 'Suburban rail', RAIL: 'Rail',
+    REGIONAL_RAIL: 'Regional rail', REGIONAL_FAST_RAIL: 'Regional rail',
+    HIGHSPEED_RAIL: 'High-speed rail', LONG_DISTANCE: 'Long-distance rail',
+    NIGHT_RAIL: 'Night train', FERRY: 'Ferry', AIRPLANE: 'Flight', FUNICULAR: 'Funicular',
+    AERIAL_LIFT: 'Cable car', ODM: 'On-demand', FLEX: 'On-demand'
+  };
+  var STATIC_LINE = 'Directions need the server: the free routers are reached through it.';
+  var START_LINE = 'Type a place or coordinates, or use the map centre, then GET DIRECTIONS.';
+  var OSRM_CREDIT = 'Routes: OSRM on the FOSSGIS servers, map data OpenStreetMap contributors (ODbL)';
+
+  var STYLE_CSS = [
+    '.sdadir-row { display: flex; gap: 4px; align-items: center; margin: 3px 0; }',
+    '.sdadir-row .mode-btn { flex: 1; font-size: 9px; padding: 4px 2px; }',
+    '.sdadir-tag { width: 14px; font-size: 10px; font-weight: 700; text-align: center; }',
+    '.sdadir-input { flex: 1; min-width: 0; background: rgba(255,176,0,0.05);',
+    '  border: 1px solid rgba(255,176,0,0.2); color: var(--hud-color, #ffb000);',
+    '  padding: 4px; font-family: inherit; font-size: 10px; border-radius: 2px; }',
+    '.sdadir-small { font-size: 8px; padding: 3px 5px; background: transparent; cursor: pointer;',
+    '  border: 1px solid rgba(255,176,0,0.25); color: var(--hud-color, #ffb000);',
+    '  font-family: inherit; border-radius: 2px; }',
+    '.sdadir-small:hover { background: rgba(255,176,0,0.12); }',
+    '.sdadir-status { font-size: 9px; line-height: 1.45; margin: 5px 0; color: var(--hud-dim, #7a5500); }',
+    '.sdadir-status.bad { color: #ff6b6b; }',
+    '.sdadir-total { font-size: 12px; font-weight: 700; margin: 6px 0 2px; }',
+    '.sdadir-sub { font-size: 9px; color: var(--hud-dim, #7a5500); margin-bottom: 4px; }',
+    '.sdadir-legs { margin: 4px 0; }',
+    '.sdadir-leg { display: flex; gap: 6px; align-items: flex-start; font-size: 9px; margin: 3px 0; }',
+    '.sdadir-chip { min-width: 34px; text-align: center; font-weight: 700; padding: 2px 4px;',
+    '  border-radius: 3px; color: #000; font-size: 9px; }',
+    '.sdadir-steps { list-style: none; margin: 4px 0; padding: 0; max-height: 260px; overflow-y: auto; }',
+    '.sdadir-step { display: flex; gap: 6px; justify-content: space-between; font-size: 10px;',
+    '  padding: 4px 3px; border-bottom: 1px solid rgba(255,176,0,0.1); cursor: pointer; }',
+    '.sdadir-step:hover, .sdadir-step.on { background: rgba(255,176,0,0.12); }',
+    '.sdadir-step .n { color: var(--hud-dim, #7a5500); min-width: 16px; }',
+    '.sdadir-step .t { flex: 1; }',
+    '.sdadir-step .d { color: var(--hud-dim, #7a5500); white-space: nowrap; }',
+    '.sdadir-credit { font-size: 8px; line-height: 1.4; color: var(--hud-dim, #7a5500); margin-top: 6px; }'
+  ].join('\n');
+
+  // ---------------------------------------------------------------------
+  // Pure helpers (exported for the Node tests)
+  // ---------------------------------------------------------------------
+
+  function isNum(x) { return typeof x === 'number' && isFinite(x); }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  // "12 min", "1 h 05 min"; under half a minute is still "1 min".
+  function formatDuration(s) {
+    var min = Math.max(1, Math.round((isNum(s) ? Math.max(0, s) : 0) / 60));
+    if (min < 60) return min + ' min';
+    return Math.floor(min / 60) + ' h ' + pad2(min % 60) + ' min';
+  }
+
+  // "850 m" (to 10 m), "12.4 km", "245 km" from 100 km up.
+  function formatDistance(m) {
+    var v = isNum(m) ? Math.max(0, m) : 0;
+    if (v < 995) return Math.max(10, Math.round(v / 10) * 10) + ' m';
+    var km = v / 1000;
+    if (km < 99.95) return km.toFixed(1) + ' km';
+    return Math.round(km) + ' km';
+  }
+
+  // "08:07" in the viewer's local time, or '' for a bad stamp.
+  function formatClock(iso) {
+    var t = typeof iso === 'string' ? Date.parse(iso) : NaN;
+    if (!isFinite(t)) return '';
+    var d = new Date(t);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function modeInfo(id) {
+    for (var i = 0; i < MODES.length; i++) if (MODES[i].id === id) return MODES[i];
+    return MODES[0];
+  }
+
+  function transitWord(mode) {
+    var key = String(mode || '').toUpperCase();
+    if (TRANSIT_WORDS[key]) return TRANSIT_WORDS[key];
+    return key ? key.charAt(0) + key.slice(1).toLowerCase().replace(/_/g, ' ') : 'Transit';
+  }
+
+  function totalLine(route) {
+    if (!route) return '';
+    return formatDuration(route.duration_s) + ', ' + formatDistance(route.distance_m) + ' ' +
+      modeInfo(route.mode).words;
+  }
+
+  // A typed coordinate as {lon, lat}, or null for a place name.
+  function parsePoint(text) {
+    var src = String(text == null ? '' : text).trim();
+    if (!src) return null;
+    var tools = global.SDAMapTools;
+    if (tools && typeof tools.parseCoordinate === 'function') {
+      try {
+        var hit = tools.parseCoordinate(src);
+        if (hit && isNum(hit.lat) && isNum(hit.lon)) return { lon: hit.lon, lat: hit.lat };
+      } catch (e) { /* fall through to the plain form */ }
+    }
+    var m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(src);
+    if (!m) return null;
+    var lat = Number(m[1]);
+    var lon = Number(m[2]);
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { lon: lon, lat: lat };
+  }
+
+  function coordText(p) {
+    return p.lat.toFixed(5) + ', ' + p.lon.toFixed(5);
+  }
+
+  // The first two parts of a Nominatim display name: "Kano, Kano State".
+  function shortName(name) {
+    var parts = String(name || '').split(',').map(function (s) { return s.trim(); })
+      .filter(Boolean);
+    return parts.slice(0, 2).join(', ');
+  }
+
+  function bounds(line) {
+    var b = null;
+    (line || []).forEach(function (p) {
+      if (!p || !isNum(p[0]) || !isNum(p[1])) return;
+      if (!b) { b = { w: p[0], s: p[1], e: p[0], n: p[1] }; return; }
+      b.w = Math.min(b.w, p[0]); b.e = Math.max(b.e, p[0]);
+      b.s = Math.min(b.s, p[1]); b.n = Math.max(b.n, p[1]);
+    });
+    return b;
+  }
+
+  function letter(i) { return String.fromCharCode(65 + i); }
+
+  // ---------------------------------------------------------------------
+  // DOM
+  // ---------------------------------------------------------------------
+
+  function el(tag, cls, text) {
+    var e = global.document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function button(cls, text, title) {
+    var b = el('button', cls, text);
+    b.setAttribute('type', 'button');
+    if (title) b.setAttribute('title', title);
+    return b;
+  }
+
+  function injectStyle() {
+    var doc = global.document;
+    if (!doc || !doc.head || (doc.getElementById && doc.getElementById(STYLE_ID))) return;
+    var style = doc.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = STYLE_CSS;
+    doc.head.appendChild(style);
+  }
+
+  // ---------------------------------------------------------------------
+  // The module
+  // ---------------------------------------------------------------------
+
+  function createModule(ctx) {
+    var C = global.Cesium;
+    var viewer = ctx.viewer || null;
+    var m = {
+      api: ctx.api || '', isStatic: !!ctx.isStatic, mode: 'drive', stops: [], seq: 0,
+      route: null, ds: null, stepEntity: null, modeButtons: {}, enabled: true
+    };
+
+    function setStatus(msg, bad) {
+      if (!m.statusEl) return;
+      m.statusEl.textContent = msg || '';
+      m.statusEl.className = 'sdadir-status' + (bad ? ' bad' : '');
+    }
+
+    function note(msg) {
+      try { if (typeof ctx.addIntelItem === 'function') ctx.addIntelItem(msg); } catch (e) {
+        /* keep going */
+      }
+    }
+
+    // -- places ---------------------------------------------------------
+
+    function mapCentre() {
+      try {
+        if (!viewer || !C || !viewer.scene) return null;
+        var canvas = viewer.scene.canvas;
+        var w = canvas.clientWidth || canvas.width;
+        var h = canvas.clientHeight || canvas.height;
+        var pos = new C.Cartesian2(w / 2, h / 2);
+        var cart = null;
+        if (viewer.scene.pickPositionSupported && viewer.scene.globe &&
+            viewer.scene.globe.show === false && typeof viewer.scene.pickPosition === 'function') {
+          cart = viewer.scene.pickPosition(pos);
+        }
+        if (!cart && typeof viewer.camera.pickEllipsoid === 'function') {
+          cart = viewer.camera.pickEllipsoid(pos, viewer.scene.globe && viewer.scene.globe.ellipsoid);
+        }
+        if (!cart) return null;
+        var c = C.Cartographic.fromCartesian(cart);
+        return { lon: C.Math.toDegrees(c.longitude), lat: C.Math.toDegrees(c.latitude) };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function setStop(stop, p) {
+      stop.point = p;
+      stop.input.value = p.name || coordText(p);
+      stop.text = stop.input.value;
+    }
+
+    function geocode(text) {
+      var url = m.api + '/api/geocode?q=' + encodeURIComponent(text);
+      return global.fetch(url).then(function (res) {
+        if (!res || !res.ok) throw new Error('geocoder');
+        return res.json();
+      }).then(function (data) {
+        var r = data && Array.isArray(data.results) ? data.results[0] : null;
+        if (!r || !isNum(r.lat) || !isNum(r.lon)) return null;
+        return { lon: r.lon, lat: r.lat, name: shortName(r.name) || text };
+      });
+    }
+
+    // Resolve one box to a point: the stored one while the text is unchanged,
+    // a typed coordinate, else the geocoder's first answer.
+    function resolve(stop) {
+      var text = String(stop.input.value || '').trim();
+      if (stop.point && text === stop.text) return Promise.resolve(stop.point);
+      stop.point = null;
+      if (!text) return Promise.resolve(null);
+      var typed = parsePoint(text);
+      if (typed) {
+        typed.name = '';
+        setStop(stop, typed);
+        return Promise.resolve(typed);
+      }
+      return geocode(text).then(function (p) {
+        if (!p) throw new Error('Could not find "' + text + '".');
+        setStop(stop, p);
+        return p;
+      }, function () {
+        throw new Error('The place search did not answer; type coordinates instead.');
+      });
+    }
+
+    // -- drawing --------------------------------------------------------
+
+    function source() {
+      if (m.ds || !viewer || !C || !C.CustomDataSource) return m.ds;
+      m.ds = new C.CustomDataSource('sda-directions');
+      viewer.dataSources.add(m.ds);
+      return m.ds;
+    }
+
+    function color(css, alpha) {
+      var c = C.Color.fromCssColorString(css);
+      return alpha === undefined ? c : c.withAlpha(alpha);
+    }
+
+    function flat(line) {
+      var out = [];
+      (line || []).forEach(function (p) { out.push(Number(p[0]), Number(p[1])); });
+      return out;
+    }
+
+    function lineEntity(id, name, type, line, css, dashed, rows) {
+      if (!line || line.length < 2) return null;
+      var material = color(css);
+      if (dashed && C.PolylineDashMaterialProperty) {
+        material = new C.PolylineDashMaterialProperty({ color: color(css), dashLength: 12 });
+      }
+      return m.ds.entities.add({
+        id: id,
+        name: name,
+        polyline: {
+          positions: C.Cartesian3.fromDegreesArray(flat(line)),
+          width: dashed ? 4 : 6,
+          material: material,
+          clampToGround: true
+        },
+        properties: { type: type, detail_rows: rows }
+      });
+    }
+
+    function pointGraphics(css, size) {
+      var g = { pixelSize: size, color: color(css), outlineColor: color('#000000'),
+        outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY };
+      if (C.HeightReference) g.heightReference = C.HeightReference.CLAMP_TO_GROUND;
+      return g;
+    }
+
+    function stopEntity(i, n, p, css) {
+      var role = i === 0 ? 'start' : i === n - 1 ? 'end' : 'stop ' + i;
+      var label = { text: letter(i), font: 'bold 12px monospace', fillColor: color('#ffffff'),
+        pixelOffset: new C.Cartesian2(0, -16),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY };
+      if (C.HeightReference) label.heightReference = C.HeightReference.CLAMP_TO_GROUND;
+      return m.ds.entities.add({
+        id: 'sdadir-stop-' + i,
+        name: (p.name || coordText(p)) + ' (' + role + ')',
+        position: C.Cartesian3.fromDegrees(p.lon, p.lat),
+        point: pointGraphics(css, 12),
+        label: label,
+        properties: { type: 'Route stop', detail_rows: [
+          ['STOP', letter(i) + ', ' + role],
+          ['PLACE', p.name || 'Typed coordinates'],
+          ['LAT, LON', coordText(p)]
+        ] }
+      });
+    }
+
+    function legRows(leg) {
+      var rows = [['MODE', transitWord(leg.mode)]];
+      if (leg.name && leg.mode !== 'WALK') rows.push(['LINE', leg.name]);
+      if (leg.headsign) rows.push(['TOWARDS', leg.headsign]);
+      if (leg.from_name) rows.push(['FROM', leg.from_name]);
+      rows.push(['TO', leg.to_name || 'Your destination']);
+      if (leg.depart) rows.push(['DEPARTS', formatClock(leg.depart)]);
+      if (leg.arrive) rows.push(['ARRIVES', formatClock(leg.arrive)]);
+      if (leg.stops) rows.push(['STOPS', String(leg.stops)]);
+      if (leg.agency) rows.push(['OPERATOR', leg.agency]);
+      if (leg.distance_m) rows.push(['DISTANCE', formatDistance(leg.distance_m)]);
+      rows.push(['SOURCE', 'Transitous (MOTIS), operator timetables']);
+      return rows;
+    }
+
+    function draw(route, points) {
+      clearDrawing();
+      if (!source()) return;
+      var info = modeInfo(route.mode);
+      if (route.mode === 'transit' && Array.isArray(route.legs) && route.legs.length) {
+        route.legs.forEach(function (leg, i) {
+          var walk = leg.mode === 'WALK';
+          var name = walk ? 'Walk ' + formatDistance(leg.distance_m) + ' to ' +
+            (leg.to_name || 'your destination')
+            : transitWord(leg.mode) + ' ' + leg.name + (leg.headsign ? ' towards ' + leg.headsign : '');
+          lineEntity('sdadir-leg-' + i, name, 'Transit leg', leg.geometry,
+            walk ? '#d0d0d0' : (leg.color || info.color), walk, legRows(leg));
+        });
+      } else {
+        lineEntity('sdadir-route', 'Route ' + info.words + ': ' + totalLine(route), 'Route',
+          route.geometry, info.color, false, [
+            ['MODE', info.label],
+            ['DISTANCE', formatDistance(route.distance_m)],
+            ['TIME', formatDuration(route.duration_s)],
+            ['STEPS', String((route.steps || []).length)],
+            ['SOURCE', route.attribution || OSRM_CREDIT]
+          ]);
+      }
+      points.forEach(function (p, i) { stopEntity(i, points.length, p, info.color); });
+      flyToRoute(route.geometry);
+      if (viewer && viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender();
+    }
+
+    function clearDrawing() {
+      if (m.ds) m.ds.entities.removeAll();
+      m.stepEntity = null;
+    }
+
+    function flyToRoute(line) {
+      var b = bounds(line);
+      if (!b || !viewer || !viewer.camera || !C) return;
+      var pad = Math.max(0.004, Math.max(b.e - b.w, b.n - b.s) * 0.15);
+      try {
+        if (C.Rectangle && C.Rectangle.fromDegrees) {
+          viewer.camera.flyTo({ destination: C.Rectangle.fromDegrees(b.w - pad, b.s - pad * 1.6,
+            b.e + pad, b.n + pad), duration: 1.5 });
+        } else {
+          viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees((b.w + b.e) / 2,
+            (b.s + b.n) / 2, 5000), duration: 1.5 });
+        }
+      } catch (e) { /* camera busy */ }
+    }
+
+    function showStep(step, i) {
+      if (!step || !viewer || !C) return;
+      if (m.ds) {
+        if (m.stepEntity) m.ds.entities.remove(m.stepEntity);
+        m.stepEntity = m.ds.entities.add({
+          id: 'sdadir-step',
+          name: 'Step ' + (i + 1) + ': ' + step.instruction,
+          position: C.Cartesian3.fromDegrees(step.lon, step.lat),
+          point: pointGraphics('#ffffff', 10),
+          properties: { type: 'Route step', detail_rows: [
+            ['STEP', String(i + 1)],
+            ['DO', step.instruction],
+            ['THEN', step.distance_m ? formatDistance(step.distance_m) : '--']
+          ] }
+        });
+      }
+      try {
+        viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(step.lon, step.lat, 700),
+          duration: 1.2 });
+      } catch (e) { /* camera busy */ }
+      (m.stepItems || []).forEach(function (li, k) { li.className = 'sdadir-step' + (k === i ? ' on' : ''); });
+    }
+
+    // -- results --------------------------------------------------------
+
+    function renderRoute(route) {
+      m.totalEl.textContent = totalLine(route);
+      var sub = [];
+      if (route.mode === 'transit') {
+        var legs = route.legs || [];
+        if (legs.length && legs[0].depart) {
+          sub.push('Leave ' + formatClock(legs[0].depart) + ', arrive ' +
+            formatClock(legs[legs.length - 1].arrive));
+        }
+        var rides = legs.filter(function (l) { return l.mode !== 'WALK'; }).length;
+        sub.push(rides ? (rides - 1) + ' change' + (rides - 1 === 1 ? '' : 's') : 'walking only');
+      }
+      if (route.note) sub.push(route.note);
+      if (route.cached) sub.push('from the last hour\'s answer');
+      m.subEl.textContent = sub.join('; ');
+      renderLegs(route);
+      renderSteps(route.steps || []);
+      m.creditEl.textContent = route.attribution || OSRM_CREDIT;
+    }
+
+    function renderLegs(route) {
+      m.legsEl.replaceChildren();
+      if (route.mode !== 'transit') return;
+      (route.legs || []).forEach(function (leg) {
+        var row = el('div', 'sdadir-leg');
+        var walk = leg.mode === 'WALK';
+        var chip = el('span', 'sdadir-chip', walk ? 'Walk' : leg.name || transitWord(leg.mode));
+        chip.style.background = walk ? '#d0d0d0' : (leg.color || modeInfo('transit').color);
+        var text = walk
+          ? 'Walk ' + formatDistance(leg.distance_m) + ' to ' + (leg.to_name || 'your destination')
+          : transitWord(leg.mode) + (leg.headsign ? ' towards ' + leg.headsign : '') +
+            (leg.from_name ? ', from ' + leg.from_name : '') +
+            (leg.stops ? ', ' + leg.stops + ' stop' + (leg.stops === 1 ? '' : 's') : '');
+        var times = formatClock(leg.depart) + (leg.arrive ? '-' + formatClock(leg.arrive) : '');
+        row.appendChild(chip);
+        row.appendChild(el('span', null, text + (times ? ' (' + times + ')' : '')));
+        m.legsEl.appendChild(row);
+      });
+    }
+
+    function renderSteps(steps) {
+      m.stepsEl.replaceChildren();
+      m.stepItems = steps.map(function (step, i) {
+        var li = el('li', 'sdadir-step');
+        li.appendChild(el('span', 'n', String(i + 1)));
+        li.appendChild(el('span', 't', step.instruction));
+        li.appendChild(el('span', 'd', step.distance_m ? formatDistance(step.distance_m) : ''));
+        li.setAttribute('title', 'Fly to this step');
+        li.addEventListener('click', function () { showStep(step, i); });
+        m.stepsEl.appendChild(li);
+        return li;
+      });
+    }
+
+    function clearResults() {
+      m.route = null;
+      if (m.totalEl) {
+        m.totalEl.textContent = '';
+        m.subEl.textContent = '';
+        m.legsEl.replaceChildren();
+        m.stepsEl.replaceChildren();
+        m.creditEl.textContent = '';
+      }
+      m.stepItems = [];
+    }
+
+    function errorText(res) {
+      return res.json().then(function (body) {
+        var d = body && body.detail;
+        if (typeof d === 'string' && d) return d;
+        if (Array.isArray(d)) return 'Those points are not a valid request.';
+        return 'Directions failed (HTTP ' + res.status + ').';
+      }, function () { return 'Directions failed (HTTP ' + res.status + ').'; });
+    }
+
+    function departIso() {
+      var v = m.departEl ? String(m.departEl.value || '').trim() : '';
+      if (!v) return null;
+      var t = Date.parse(v);
+      return isFinite(t) ? new Date(t).toISOString() : null;
+    }
+
+    function go() {
+      if (m.isStatic) { setStatus(STATIC_LINE, true); return Promise.resolve(null); }
+      var seq = ++m.seq;
+      var filled = m.stops.filter(function (s) { return String(s.input.value || '').trim(); });
+      if (filled.length < 2) {
+        setStatus('Give a start and an end.', true);
+        return Promise.resolve(null);
+      }
+      setStatus('Finding places...');
+      return Promise.all(filled.map(resolve)).then(function (points) {
+        if (seq !== m.seq) return null;
+        var mode = m.mode;
+        setStatus('Asking the free router for a route ' + modeInfo(mode).words + '...');
+        var body = { mode: mode, points: points.map(function (p) { return [p.lon, p.lat]; }) };
+        var depart = mode === 'transit' ? departIso() : null;
+        if (depart) body.depart = depart;
+        return global.fetch(m.api + '/api/directions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }).then(function (res) {
+          if (seq !== m.seq) return null;
+          if (!res.ok) {
+            return errorText(res).then(function (msg) {
+              if (seq !== m.seq) return null;
+              clearResults();
+              clearDrawing();
+              setStatus(msg, true);
+              return null;
+            });
+          }
+          return res.json().then(function (route) {
+            if (seq !== m.seq) return null;
+            m.route = route;
+            setStatus('');
+            renderRoute(route);
+            draw(route, points);
+            note('Directions ' + modeInfo(route.mode).words + ': ' + totalLine(route));
+            return route;
+          });
+        }, function () {
+          if (seq !== m.seq) return null;
+          setStatus('The server did not answer; is it running?', true);
+          return null;
+        });
+      }, function (err) {
+        if (seq !== m.seq) return null;
+        setStatus(err && err.message ? err.message : 'A place could not be found.', true);
+        return null;
+      });
+    }
+
+    // -- panel ----------------------------------------------------------
+
+    function setMode(id) {
+      m.mode = modeInfo(id).id;
+      Object.keys(m.modeButtons).forEach(function (k) {
+        m.modeButtons[k].className = 'mode-btn' + (k === m.mode ? ' active' : '');
+      });
+      if (m.departRow) m.departRow.style.display = m.mode === 'transit' ? 'flex' : 'none';
+    }
+
+    function placeholder(i, n) {
+      return i === 0 ? 'From: place or lat, lon' : i === n - 1 ? 'To: place or lat, lon'
+        : 'Stop: place or lat, lon';
+    }
+
+    function renderStops() {
+      m.stopsEl.replaceChildren();
+      var n = m.stops.length;
+      m.stops.forEach(function (stop, i) {
+        var row = el('div', 'sdadir-row');
+        row.appendChild(el('span', 'sdadir-tag', letter(i)));
+        stop.input.setAttribute('placeholder', placeholder(i, n));
+        row.appendChild(stop.input);
+        var centre = button('sdadir-small', 'Centre', 'Use map centre');
+        centre.addEventListener('click', function () {
+          var p = mapCentre();
+          if (!p) { setStatus('The map centre is off the globe.', true); return; }
+          p.name = 'Map centre ' + coordText(p);
+          setStop(stop, p);
+        });
+        row.appendChild(centre);
+        if (i > 0 && i < n - 1) {
+          var drop = button('sdadir-small', 'x', 'Remove this stop');
+          drop.addEventListener('click', function () {
+            m.stops.splice(m.stops.indexOf(stop), 1);
+            renderStops();
+          });
+          row.appendChild(drop);
+        }
+        m.stopsEl.appendChild(row);
+      });
+      if (m.addBtn) m.addBtn.disabled = n >= MAX_POINTS;
+    }
+
+    function newStop() {
+      var input = el('input', 'sdadir-input');
+      input.setAttribute('type', 'text');
+      input.setAttribute('autocomplete', 'off');
+      var stop = { input: input, point: null, text: '' };
+      input.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Enter') { if (ev.preventDefault) ev.preventDefault(); go(); }
+      });
+      return stop;
+    }
+
+    function buildPanel() {
+      if (!ctx.mount || typeof ctx.mount.appendChild !== 'function') return;
+      injectStyle();
+      var root = el('div', 'panel');
+      var body = el('div', 'panel-body');
+      var modes = el('div', 'sdadir-row');
+      MODES.forEach(function (mi) {
+        var b = button('mode-btn', mi.label, 'Directions ' + mi.words);
+        b.addEventListener('click', function () { setMode(mi.id); });
+        m.modeButtons[mi.id] = b;
+        modes.appendChild(b);
+      });
+      body.appendChild(modes);
+      m.stopsEl = el('div');
+      m.stops = [newStop(), newStop()];
+      body.appendChild(m.stopsEl);
+
+      var tools = el('div', 'sdadir-row');
+      m.addBtn = button('sdadir-small', '+ Stop', 'Add a stop before the end (up to 10 places)');
+      m.addBtn.addEventListener('click', function () {
+        if (m.stops.length >= MAX_POINTS) return;
+        m.stops.splice(m.stops.length - 1, 0, newStop());
+        renderStops();
+      });
+      var swap = button('sdadir-small', 'Reverse', 'Swap start and end');
+      swap.addEventListener('click', function () { m.stops.reverse(); renderStops(); });
+      var clear = button('sdadir-small', 'Clear', 'Clear the route');
+      clear.addEventListener('click', function () {
+        m.seq++;
+        m.stops = [newStop(), newStop()];
+        renderStops();
+        clearResults();
+        clearDrawing();
+        setStatus(START_LINE);
+      });
+      tools.appendChild(m.addBtn);
+      tools.appendChild(swap);
+      tools.appendChild(clear);
+      body.appendChild(tools);
+
+      m.departRow = el('div', 'sdadir-row');
+      m.departRow.appendChild(el('span', 'sdadir-sub', 'Leave at'));
+      m.departEl = el('input', 'sdadir-input');
+      m.departEl.setAttribute('type', 'datetime-local');
+      m.departEl.setAttribute('title', 'Empty means now');
+      m.departRow.appendChild(m.departEl);
+      body.appendChild(m.departRow);
+
+      var goBtn = button('btn-action', 'GET DIRECTIONS', 'Route between the places above');
+      goBtn.addEventListener('click', function () { go(); });
+      body.appendChild(goBtn);
+      m.statusEl = el('div', 'sdadir-status', m.isStatic ? STATIC_LINE : START_LINE);
+      m.totalEl = el('div', 'sdadir-total');
+      m.subEl = el('div', 'sdadir-sub');
+      m.legsEl = el('div', 'sdadir-legs');
+      m.stepsEl = el('ol', 'sdadir-steps');
+      m.creditEl = el('div', 'sdadir-credit');
+      [m.statusEl, m.totalEl, m.subEl, m.legsEl, m.stepsEl, m.creditEl]
+        .forEach(function (x) { body.appendChild(x); });
+      root.appendChild(el('h3', null, 'Directions'));
+      root.appendChild(body);
+      ctx.mount.appendChild(root);
+      m.root = root;
+      renderStops();
+      setMode('drive');
+    }
+
+    function setPoint(which, p) {
+      if (!p || !isNum(p.lat) || !isNum(p.lon)) return false;
+      var stop = which === 'from' ? m.stops[0] : m.stops[m.stops.length - 1];
+      setStop(stop, { lon: p.lon, lat: p.lat, name: p.name || '' });
+      if (m.root && m.root.classList && m.root.classList.remove) m.root.classList.remove('collapsed');
+      return true;
+    }
+
+    function setEnabled(on) {
+      m.enabled = !!on;
+      if (m.ds) m.ds.show = m.enabled;
+    }
+
+    function destroy() {
+      m.seq++;
+      if (m.ds && viewer) { try { viewer.dataSources.remove(m.ds, true); } catch (e) { /* gone */ } }
+      m.ds = null;
+      if (m.root && m.root.parentNode) m.root.parentNode.removeChild(m.root);
+    }
+
+    buildPanel();
+
+    return {
+      go: go, setMode: setMode, setPoint: setPoint, setEnabled: setEnabled, destroy: destroy,
+      showStep: function (i) {
+        var steps = m.route && m.route.steps ? m.route.steps : [];
+        showStep(steps[i], i);
+      },
+      route: function () { return m.route; },
+      state: m
+    };
+  }
+
+  var current = null;
+
+  function init(ctx) {
+    try {
+      if (!ctx) return false;
+      if (current) current.destroy();
+      current = createModule(ctx);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  global.SDADirections = {
+    init: init,
+    setEnabled: function (on) { if (current) current.setEnabled(on); },
+    setFrom: function (p) { return current ? current.setPoint('from', p) : false; },
+    setTo: function (p) { return current ? current.setPoint('to', p) : false; },
+    setMode: function (id) { if (current) current.setMode(id); },
+    go: function () { return current ? current.go() : Promise.resolve(null); },
+    showStep: function (i) { if (current) current.showStep(i); },
+    _state: function () { return current ? current.state : null; },
+    MODES: MODES,
+    STATIC_LINE: STATIC_LINE,
+    formatDuration: formatDuration,
+    formatDistance: formatDistance,
+    formatClock: formatClock,
+    transitWord: transitWord,
+    totalLine: totalLine,
+    parsePoint: parsePoint,
+    shortName: shortName,
+    bounds: bounds
+  };
+})(typeof window !== 'undefined' ? window : this);
