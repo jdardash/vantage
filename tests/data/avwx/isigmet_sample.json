@@ -1,0 +1,162 @@
+[
+ {
+  "icaoId": "YMMC",
+  "firId": "YBBB",
+  "firName": "YBBB BRISBANE",
+  "receiptTime": "2026-11-24T03:29:15.170Z",
+  "validTimeFrom": 1795492560,
+  "validTimeTo": 1795506960,
+  "seriesId": "F01",
+  "hazard": "TURB",
+  "qualifier": "SEV",
+  "base": 22000,
+  "top": 36000,
+  "geom": "AREAS",
+  "coords": [
+   [
+    {
+     "lon": 125.375,
+     "lat": -22.576
+    },
+    {
+     "lon": 126.02,
+     "lat": -23.38
+    },
+    {
+     "lon": 126.52,
+     "lat": -23.36
+    },
+    {
+     "lon": 127.55,
+     "lat": -23.29
+    },
+    {
+     "lon": 128.46,
+     "lat": -23.22
+    },
+    {
+     "lon": 128.56,
+     "lat": -23.159
+    },
+    {
+     "lon": 126,
+     "lat": -21.5
+    },
+    {
+     "lon": 125.375,
+     "lat": -22.576
+    }
+   ],
+   [
+    {
+     "lon": 142.434,
+     "lat": -28.455
+    },
+    {
+     "lon": 143.53,
+     "lat": -29.02
+    },
+    {
+     "lon": 143.641,
+     "lat": -29.018
+    },
+    {
+     "lon": 143.833,
+     "lat": -28.667
+    },
+    {
+     "lon": 142.434,
+     "lat": -28.455
+    }
+   ]
+  ],
+  "dir": "E",
+  "spd": "15",
+  "chng": "NC",
+  "rawSigmet": "WSAU21 YMMC 240328\nYBBB SIGMET F01 VALID 240356/240756 YMMC-\nYBBB BRISBANE FIR SEV TURB FCST WI S2130 E12600 - S2720 E13500 -\nS2840 E14350 - S3220 E14150 - S3230 E13400 - S2640 E12300 FL220/360\nMOV E 15KT NC="
+ },
+ {
+  "icaoId": "SEGU",
+  "firId": "SEFG",
+  "firName": "SEFG GUAYAQUIL",
+  "receiptTime": "2026-11-24T03:00:29.085Z",
+  "validTimeFrom": 1795489080,
+  "validTimeTo": 1795510680,
+  "seriesId": "1",
+  "hazard": "VA",
+  "qualifier": "ERUPTION MT SANGAY",
+  "base": 0,
+  "top": 22000,
+  "geom": "AREA",
+  "coords": [
+   {
+    "lon": -78.167,
+    "lat": -1.95
+   },
+   {
+    "lon": -78.183,
+    "lat": -2.067
+   },
+   {
+    "lon": -78.35,
+    "lat": -2.017
+   },
+   {
+    "lon": -78.333,
+    "lat": -1.983
+   },
+   {
+    "lon": -78.167,
+    "lat": -1.95
+   }
+  ],
+  "dir": "E",
+  "spd": "5",
+  "chng": null,
+  "rawSigmet": "WVEQ31 SEGU 240258\nSEFG SIGMET 1 VALID 240258/240858 SEGU-\nSEFG GUAYAQUIL FIR VA ERUPTION MT SANGAY PSN S0200 W07820\nVA CLD OBS AT 0210Z WI S0157 W07810 - S0204 W07811 - S0201 W07821 -\nS0159 W07820 - S0157 W07810 SFC/FL220 MOV E 5KT\nFCST AT 0730Z WI S0149 W07820 - S0154 W07813 - S0201 W07820 - S0200\nW07821 - S0149 W07820="
+ },
+ {
+  "icaoId": "YMMC",
+  "firId": "YMMM",
+  "firName": "YMMM MELBOURNE",
+  "receiptTime": "2026-11-24T03:14:22.147Z",
+  "validTimeFrom": 1795490040,
+  "validTimeTo": 1795504440,
+  "seriesId": "V01",
+  "hazard": "TS",
+  "qualifier": "EMBD",
+  "base": null,
+  "top": 52000,
+  "geom": "AREA",
+  "coords": [
+   {
+    "lon": 92,
+    "lat": -2
+   },
+   {
+    "lon": 95,
+    "lat": -4
+   },
+   {
+    "lon": 94.333,
+    "lat": -5.667
+   },
+   {
+    "lon": 91.333,
+    "lat": -4.333
+   },
+   {
+    "lon": 90.167,
+    "lat": -2
+   },
+   {
+    "lon": 92,
+    "lat": -2
+   }
+  ],
+  "dir": "-",
+  "spd": "0",
+  "chng": "NC",
+  "rawSigmet": "WSAU21 YMMC 240314\nYMMM SIGMET V01 VALID 240314/240714 YMMC-\nYMMM MELBOURNE FIR EMBD TS OBS WI S0200 E09200 - S0400 E09500 -\nS0540 E09420 - S0420 E09120 - S0200 E09010 TOP FL520 STNR NC="
+ }
+]

@@ -38,6 +38,7 @@ from sda.routes.agent import router as agent_router
 from sda.routes.analysis import router as analysis_router
 from sda.routes.assistant import router as assistant_router
 from sda.routes.aviation import router as aviation_router
+from sda.routes.avwx import router as avwx_router
 from sda.routes.bodies import router as bodies_router
 from sda.routes.buildings import router as buildings_router
 from sda.routes.cameras import router as cameras_router
@@ -1083,6 +1084,7 @@ app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
 app.include_router(relmotion_router)
+app.include_router(avwx_router)
 
 
 def run() -> None:
