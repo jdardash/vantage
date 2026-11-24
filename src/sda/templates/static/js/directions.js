@@ -584,6 +584,7 @@
       renderHike(route);
       renderSteps(route.steps || []);
       m.creditEl.textContent = route.attribution || OSRM_CREDIT;
+      showRouteWeather();
       m.gpxRow.style.display = route.geometry && route.geometry.length > 1 ? 'flex' : 'none';
     }
 
@@ -706,6 +707,28 @@
       return text;
     }
 
+    // Weather along the route (B6): the point forecast module samples the line
+    // every 25 km at the time each place is passed. Additive and optional: with
+    // no SDAPointForecast on the page the button never shows.
+    function routeWeatherModule() {
+      var pf = global.SDAPointForecast;
+      return pf && typeof pf.routeWeather === 'function' ? pf : null;
+    }
+
+    function showRouteWeather() {
+      if (!m.wxBtn) return;
+      m.wxEl.replaceChildren();
+      var pf = routeWeatherModule();
+      if (pf && typeof pf.clearRoute === 'function') pf.clearRoute();
+      m.wxBtn.style.display = m.route && pf && !m.isStatic ? '' : 'none';
+    }
+
+    function weatherAlongRoute() {
+      var pf = routeWeatherModule();
+      if (!pf || !m.route) return Promise.resolve(null);
+      return pf.routeWeather(m.route, { mount: m.wxEl, depart: departIso() });
+    }
+
     function renderLegs(route) {
       m.legsEl.replaceChildren();
       if (route.mode !== 'transit') return;
@@ -752,6 +775,7 @@
         m.gpxRow.style.display = 'none';
         m.chartInfoEl.textContent = '';
       }
+      showRouteWeather();
       m.stepItems = [];
       m.samples = [];
       m.chartGeo = null;
@@ -980,7 +1004,13 @@
       m.gpxRow.appendChild(gpxBtn);
       m.gpxRow.style.display = 'none';
       m.creditEl = el('div', 'sdadir-credit');
-      [m.statusEl, m.totalEl, m.subEl, m.legsEl, m.hikeEl, m.stepsEl, m.gpxRow, m.creditEl]
+      m.wxBtn = button('btn-action', 'WEATHER ALONG THIS ROUTE',
+        'Forecast every 25 km at the time you pass it');
+      m.wxBtn.style.display = 'none';
+      m.wxBtn.addEventListener('click', function () { weatherAlongRoute(); });
+      m.wxEl = el('div', 'sdadir-weather');
+      [m.statusEl, m.totalEl, m.subEl, m.legsEl, m.hikeEl, m.wxBtn, m.wxEl, m.stepsEl,
+       m.gpxRow, m.creditEl]
         .forEach(function (x) { body.appendChild(x); });
       root.appendChild(el('h3', null, 'Directions'));
       root.appendChild(body);
@@ -1022,6 +1052,7 @@
       markAlong: markAlong,
       gpx: function () { return routeGPX(m.route); },
       saveGPX: saveGPX,
+      weatherAlongRoute: weatherAlongRoute,
       state: m
     };
   }
@@ -1049,6 +1080,9 @@
     showStep: function (i) { if (current) current.showStep(i); },
     markAlong: function (d) { return current ? current.markAlong(d) : null; },
     gpx: function () { return current ? current.gpx() : null; },
+    weatherAlongRoute: function () {
+      return current ? current.weatherAlongRoute() : Promise.resolve(null);
+    },
     _state: function () { return current ? current.state : null; },
     MODES: MODES,
     STATIC_LINE: STATIC_LINE,

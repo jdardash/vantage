@@ -382,6 +382,37 @@ def ran(tmp_path_factory) -> Ran:
     return Ran(json.loads(proc.stdout))
 
 
+# --- forecast wind (B6) ------------------------------------------------------------------
+
+scenario("forecast_field", r"""
+  // 3 by 2 cells of 1 degree from 10 E, 40 N; rows given south to north.
+  var spec = { west: 10, south: 40, step: 1, cols: 3, rows: 2, label: 'Wind at 500 hPa',
+    u: [1, 2, 3, 4, 5, null], v: [0, 0, 0, 0, 0, 0] };
+  var f = A.forecastField(spec);
+  function at(lon, lat) { var o = A.sampleWind(f, lon, lat); return [o.u, o.v]; }
+  return {
+    meta: [f.nx, f.ny, f.lo1, f.la1, f.regional, f.label, f.maxSpeed],
+    north: Array.prototype.slice.call(f.u, 0, 3), south: Array.prototype.slice.call(f.u, 3, 6),
+    mid: at(11, 41), between: at(10.75, 41), outside: [at(9, 41), at(11, 43), at(14, 41)],
+    gap: at(12.5, 41.5),
+    bad: [A.forecastField(null), A.forecastField({ west: 0, south: 0, step: 1, cols: 1, rows: 2,
+      u: [0, 0], v: [0, 0] }), A.forecastField(Object.assign({}, spec, { u: [1] }))]
+  };
+""")
+
+
+def test_forecast_wind_is_a_regional_field(ran):
+    r = ran["forecast_field"]
+    assert r["meta"] == [3, 2, 10.5, 41.5, True, "Wind at 500 hPa", 5]
+    assert r["north"] == [4, 5, None] and r["south"] == [1, 2, 3]
+    # Bilinear over the four cell centres around the point: (4 + 5 + 1 + 2) / 4.
+    assert r["mid"] == [pytest.approx(3.0), 0]
+    assert r["between"] == [pytest.approx(2.75), 0]
+    assert r["outside"] == [[None, None]] * 3
+    assert r["gap"] == [None, None]
+    assert r["bad"] == [None, None, None]
+
+
 # --- radar helpers -------------------------------------------------------------------
 
 scenario("radar_helpers", r"""
