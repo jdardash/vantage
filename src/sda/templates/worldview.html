@@ -619,6 +619,8 @@
         <button class="mode-btn" data-basemap="photoreal" style="grid-column: span 2;" title="Photorealistic 3D cities: Google's tiles with a free Cesium ion token, OpenStreetMap buildings without one">PHOTOREAL 3D</button>
       </div>
       <div id="basemap-credit" style="margin-top: 6px; font-size: 9px; opacity: 0.6; min-height: 2.6em;"></div>
+      <!-- Map style: roads, borders and place names over the imagery (static/js/reflayers.js) -->
+      <div id="ext-reflayers"></div>
     </div>
   </div>
 
@@ -1235,6 +1237,7 @@
 <script src="static/js/clouds.js"></script>
 <script src="static/js/tour.js"></script>
 <script src="static/js/presentation.js"></script>
+<script src="static/js/reflayers.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
 
@@ -1567,6 +1570,7 @@ function setBasemap(name, quiet) {
   if (credit) credit.textContent = 'Imagery: ' + entry.credit;
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
   setCityMode(!!entry.city);
+  if (typeof SDARefLayers !== 'undefined') SDARefLayers.basemapChanged(name, basemapLayers);
 }
 
 function cycleBasemap() {
@@ -1611,7 +1615,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDARefLayers', mount: 'ext-reflayers' }
 ];
 
 function wirePanelCollapse(h3) {
