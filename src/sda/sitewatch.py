@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 from sgp4.api import Satrec
@@ -115,7 +115,12 @@ def ground_distance_km(a_unit: np.ndarray, b_unit: np.ndarray) -> float:
 
 
 def local_solar_time(when: datetime, lon_deg: float) -> str:
-    """Local mean solar time at a longitude as HH:MM (UTC plus lon/15 hours)."""
+    """Local mean solar time at a longitude as HH:MM (UTC plus lon/15 hours).
+
+    A naive ``when`` is taken as UTC; an aware one is converted to UTC first.
+    """
+    if when.tzinfo is not None:
+        when = when.astimezone(UTC)
     minutes = when.hour * 60.0 + when.minute + when.second / 60.0 + lon_deg * 4.0
     total = int(round(minutes)) % 1440
     return f"{total // 60:02d}:{total % 60:02d}"

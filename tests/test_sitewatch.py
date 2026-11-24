@@ -155,6 +155,15 @@ def test_local_solar_time():
     assert local_solar_time(noon, 172.5) == "23:30"
 
 
+def test_local_solar_time_converts_an_aware_non_utc_instant():
+    """17:00 at UTC+5 is 12:00 UTC, so Greenwich solar time is noon, not 17:00."""
+    from datetime import timezone
+
+    same_instant = datetime(2026, 3, 22, 17, 0, tzinfo=timezone(timedelta(hours=5)))
+    assert local_solar_time(same_instant, 0.0) == "12:00"
+    assert local_solar_time(datetime(2026, 3, 22, 12, 0), 0.0) == "12:00"
+
+
 def test_imager_list_matches_the_plan():
     by_id = {i.norad_id: i for i in IMAGERS}
     assert set(by_id) == {39084, 49260, 40697, 42063, 60989, 25994, 27424, 37849, 43013,
