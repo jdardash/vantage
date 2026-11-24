@@ -981,6 +981,7 @@
     <span style="color:var(--hud-dim);font-size:9px;letter-spacing:1px;cursor:pointer;" id="btn-help">KEYS [?]</span>
     <button class="btn-action" id="btn-copy-link" style="margin-top:6px;font-size:9px;padding:5px;">COPY LINK [L]</button>
     <div id="copy-link-status" style="margin-top:4px;font-size:9px;letter-spacing:1px;color:var(--hud-dim);min-height:11px;"></div>
+    <button class="btn-action" id="btn-czml" style="margin-top:6px;font-size:9px;padding:5px;" title="Download the pinned contacts (or the selected satellite) as CZML: 6 h of tracks from the current time, with their conjunctions, for any Cesium viewer">EXPORT CZML</button>
   </div>
 </aside>
 
@@ -4286,6 +4287,52 @@ function copyShareLink() {
   }
 }
 
+// ===== CZML EXPORT =====
+// Pinned contacts, else the selected satellite, sampled over 6 h from the
+// simulation clock by GET /api/czml, saved as a file any Cesium viewer opens.
+var CZML_HOURS = 6;
+var CZML_MAX_IDS = 50;
+
+function czmlIds() {
+  var ids = roster.slice(0);
+  if (!ids.length && satEngine.selectedId != null) ids.push(satEngine.selectedId);
+  return ids.slice(0, CZML_MAX_IDS);
+}
+
+function exportCzml() {
+  if (IS_STATIC) { setCopyLinkStatus('CZML EXPORT NEEDS THE LIVE SERVER'); return; }
+  var ids = czmlIds();
+  if (!ids.length) { setCopyLinkStatus('SELECT OR PIN A SATELLITE FIRST'); return; }
+  var start = simNow();
+  start.setMilliseconds(0);
+  var url = API + '/api/czml?norad_ids=' + ids.join(',') + '&hours=' + CZML_HOURS +
+    '&step_s=60&conjunctions=true&start=' + encodeURIComponent(start.toISOString());
+  setCopyLinkStatus('BUILDING CZML FOR ' + ids.length + (ids.length === 1 ? ' OBJECT' : ' OBJECTS'));
+  fetch(url).then(function(r) {
+    if (r.ok) {
+      var disp = r.headers.get('Content-Disposition') || '';
+      var m = /filename="([^"]+)"/.exec(disp);
+      return r.blob().then(function(blob) { return { blob: blob, name: m ? m[1] : 'vantage.czml' }; });
+    }
+    return r.json().then(function(b) {
+      throw new Error(b && typeof b.detail === 'string' ? b.detail : 'Export failed (HTTP ' + r.status + ').');
+    }, function() { throw new Error('Export failed (HTTP ' + r.status + ').'); });
+  }).then(function(file) {
+    var href = URL.createObjectURL(file.blob);
+    var a = document.createElement('a');
+    a.href = href;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(href); }, 10000);
+    setCopyLinkStatus('CZML SAVED: ' + file.name);
+    addIntelItem('CZML export saved (' + ids.length + (ids.length === 1 ? ' object, ' : ' objects, ') + CZML_HOURS + ' h)');
+  }).catch(function(err) {
+    setCopyLinkStatus(String(err && err.message ? err.message : err).toUpperCase());
+  });
+}
+
 // ===== EVENT LISTENERS =====
 function setupEventListeners() {
   document.querySelectorAll('.mode-btn[data-mode]').forEach(function(btn) {
@@ -4380,6 +4427,7 @@ function setupEventListeners() {
   // Catalog group, contacts roster and share link
   $('cat-group').addEventListener('change', function() { switchCatalogGroup(this.value); });
   $('btn-copy-link').addEventListener('click', copyShareLink);
+  $('btn-czml').addEventListener('click', exportCzml);
   $('btn-pin').addEventListener('click', function() { togglePin(satEngine.selectedId); });
   $('roster-list').addEventListener('click', function(e) {
     var drop = e.target.closest('[data-unpin]');
