@@ -5524,27 +5524,65 @@ async function checkConfig() {
   } catch (e) { /* no config endpoint */ }
 }
 
-// ===== PWA (static demo only) =====
-// The live FastAPI app must always serve fresh data, so nothing is cached
-// there. In the baked demo the shell and the bundled JSON never change between
-// deploys, which is exactly what a precache is for. PWA design follows satvis
+// ===== PWA (live app and static demo) =====
+// Both install as a PWA. sw.js decides what may be cached: the pages and the
+// static tree only, never /api/, /ws/ or /mcp, so live data stays fresh and no
+// response that could carry a key is stored. PWA design follows satvis
 // (https://github.com/Flowm/satvis, MIT license).
-function registerDemoServiceWorker() {
-  if (!IS_STATIC) return;
+
+// The demo's manifest starts at the demo root; the live one (GET
+// /manifest.webmanifest) starts at /worldview, since / is the dashboard.
+function linkManifest() {
+  if (document.querySelector('link[rel="manifest"]')) return;
   var link = document.createElement('link');
   link.rel = 'manifest';
-  link.href = 'static/manifest.webmanifest';
+  link.href = IS_STATIC ? 'static/manifest.webmanifest' : '/manifest.webmanifest';
   document.head.appendChild(link);
-  var meta = document.createElement('meta');
-  meta.name = 'theme-color';
-  meta.content = '#ffb000';
-  document.head.appendChild(meta);
+}
+
+// A click on a pass alert shown through the worker arrives here when this tab
+// was already open (sw.js focuses it and posts the alert's data). A satellite
+// id selects it, waiting for the catalog if it is still loading; a URL on this
+// page restores its share view; a URL elsewhere on this site opens in the tab.
+function onServiceWorkerMessage(event) {
+  var msg = event && event.data;
+  if (!msg || msg.type !== 'sda-notification-click') return;
+  try { window.focus(); } catch (e) { /* already focused by the worker */ }
+  var d = msg.data || {};
+  var id = parseInt(d.norad_id, 10);
+  if (isFinite(id) && id > 0) {
+    if (satEngine.byNoradId && satEngine.byNoradId[id]) {
+      selectSatellite(id);
+      addIntelItem('Pass alert opened: NORAD ' + id);
+    } else if (satEngine.sats && satEngine.sats.length) {
+      addIntelItem('Pass alert for NORAD ' + id + ': not in the loaded catalog group');
+    } else {
+      pendingShare = { sel: String(id) };
+    }
+    return;
+  }
+  if (typeof msg.url !== 'string' || !msg.url) return;
+  var u;
+  try { u = new URL(msg.url, location.href); } catch (e) { return; }
+  if (u.origin !== location.origin) return;
+  if (u.pathname !== location.pathname) { location.assign(u.href); return; }
+  if (u.hash) {
+    try { history.replaceState(null, '', u.hash); } catch (e) { location.hash = u.hash; }
+    applyShareState();
+  }
+}
+
+function registerServiceWorker() {
+  linkManifest();
   if (!('serviceWorker' in navigator)) return;
-  // sw.js is copied to the demo root by scripts/build_static_demo.py, so its
-  // default scope already covers the whole demo with no extra header needed.
+  var firstInstall = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage);
+  // Relative on purpose: live, /worldview resolves it to /sw.js (GET /sw.js,
+  // scope /); in the demo it is the copy build_static_demo.py puts next to
+  // index.html, so its default scope covers the whole demo.
   navigator.serviceWorker.register('sw.js').then(function() {
-    addIntelItem('Offline demo cache installed');
-  }, function() { /* file:// or an unsupported browser: the page still works */ });
+    if (firstInstall) addIntelItem(IS_STATIC ? 'Offline demo cache installed' : 'App ready to install and to start offline');
+  }, function() { /* file://, plain http off localhost, or an unsupported browser: the page still works */ });
 }
 
 // ===== MAIN INIT =====
@@ -5584,7 +5622,7 @@ async function init() {
     applyShareState();
     initExtensions();
     if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
-    registerDemoServiceWorker();
+    registerServiceWorker();
 
     // Orbits and earthquakes load on-demand when user enables the layer
     // This matches how LeoLabs/keeptrack handle it: globe plus dots first, detail on interaction
