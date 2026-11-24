@@ -67,6 +67,7 @@ SENSITIVE_VARS = (
     "SDA_WEBHOOK_URLS",
     "MAPILLARY_TOKEN",
     "TOMTOM_API_KEY",
+    "LINZ_API_KEY",
 )
 
 #: Variables that would move the CLI's billing to a cloud account or another

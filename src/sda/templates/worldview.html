@@ -1030,6 +1030,8 @@
   <div id="ext-flightsim"></div>
   <!-- Wikipedia articles, Commons photos and I'm Feeling Lucky (knowledge.js) -->
   <div id="ext-knowledge"></div>
+  <!-- Open land parcels and zoning where governments publish them (cadastre.js) -->
+  <div id="ext-cadastre"></div>
 
   <!-- Links -->
   <div class="panel" style="text-align:center;">
@@ -1320,6 +1322,7 @@
 <script src="static/js/flightsim.js"></script>
 <script src="static/js/mapsoverlays.js"></script>
 <script src="static/js/knowledge.js"></script>
+<script src="static/js/cadastre.js"></script>
 <script src="static/js/streetlevel.js"></script>
 <script src="static/js/conjheat.js"></script>
 <script src="static/js/datalayers.js"></script>
@@ -1725,6 +1728,8 @@ var EXTENSIONS = [
   { global: 'SDALandClassify', mount: 'ext-landclassify' },
   { global: 'SDAImporter', mount: 'ext-importer' },
   { global: 'SDAAreaSearch', mount: 'ext-areasearch' }
+  { global: 'SDACadastre', mount: 'ext-cadastre' },
+  { global: 'SDASolar', mount: 'ext-solar' }
 ];
 
 function wirePanelCollapse(h3) {
