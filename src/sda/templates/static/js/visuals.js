@@ -18,6 +18,14 @@
 // normal compared with the sun direction, so desert sand by day and amber
 // labels do not glow. A render error removes the stages and says so.
 //
+// Night never hides the view. Sun-driven atmosphere and fog come out black
+// on the night side, and the sun as scene.light leaves models and 3D tiles
+// black too. So below FADES.lightingOut ('sun-close') the atmosphere is lit
+// from the camera and scene.light is a DirectionalLight that follows the
+// camera (the "flashlight" of Cesium's lighting sandcastle); above 2,200 km
+// ('sun-far') the sun lights everything as before. "Always daylight" (the
+// DAY button) drops the night side at every height ('daylight').
+//
 // Shaders keep to constructs that compile under GLSL ES 1.00 and 3.00, as the
 // page's styles.js does. Text is only ever set with textContent.
 
@@ -47,10 +55,12 @@
       perFragment: true, models: 'high' }
   };
 
-  var DEFAULT_OPTS = { lighting: true, cityLights: true, atmosphere: true, fog: true,
+  var DEFAULT_OPTS = { daylight: false, lighting: true, cityLights: true, atmosphere: true, fog: true,
     fxaa: true, glow: true, sunMoon: true };
 
   var OPTION_LABELS = [
+    ['daylight', 'Always daylight',
+      'Ignore the time of day: no night side, no dark haze; buildings and models lit from where you look'],
     ['lighting', 'Sun lighting from the sim clock',
       'Day and night follow the simulation time; close in, the ground stays lit'],
     ['cityLights', 'City lights on the night side', 'NASA Black Marble (GIBS) under the dark side'],
@@ -63,6 +73,10 @@
 
   // Lighting fades out below these camera heights so a close view stays lit.
   var FADES = { lightingOut: 2.0e6, lightingIn: 6.0e6, nightOut: 2.0e6, nightIn: 6.0e6 };
+  // Coming back out, the sun takes over again only above lightingOut * this.
+  var CLOSE_HYSTERESIS = 1.1;
+  // Cesium's SunLight shines at 2.0; the flashlight matches it.
+  var FLASHLIGHT_INTENSITY = 2.0;
 
   var BRIGHT_SHADER = [
     'uniform sampler2D colorTexture;',
@@ -122,6 +136,7 @@
   ].join('\n');
 
   var clockFn = function () { return Date.now(); };
+  var listeners = [];
 
   // ---------------------------------------------------------------------
   // Pure helpers
@@ -220,7 +235,7 @@
       opts: Object.assign({}, DEFAULT_OPTS, stored.opts || {}),
       scale: 1, low: 0, high: 0, fps: 0, frames: 0, winStart: 0,
       glow: null, glowBroken: false, night: null, lastBasemap: null, lastBasemapCheck: 0,
-      note: ''
+      note: '', lightMode: null, flashlight: null, hiddenNight: [], applied: null
     };
 
     var pp = scene.postProcessStages;
@@ -238,7 +253,8 @@
       fades: [globe.lightingFadeOutDistance, globe.lightingFadeInDistance,
         globe.nightFadeOutDistance, globe.nightFadeInDistance],
       sun: scene.sun ? scene.sun.show : undefined,
-      moon: scene.moon ? scene.moon.show : undefined
+      moon: scene.moon ? scene.moon.show : undefined,
+      light: scene.light
     };
 
     function basemapLit() {
@@ -266,7 +282,7 @@
       var layers = viewer.imageryLayers;
       if (!layers || typeof C.ImageryLayer !== 'function') return;
       // The DAY / NIGHT basemap carries its own Black Marble layer.
-      var want = m.enabled && m.opts.lighting && m.opts.cityLights &&
+      var want = m.enabled && m.opts.lighting && m.opts.cityLights && !m.opts.daylight &&
         global.currentBasemap !== 'daynight';
       if (want && !m.night) {
         try {
@@ -284,17 +300,110 @@
       }
     }
 
+    // ---- light mode: daylight, sun-close, sun-far, off ----------------------
+
+    function cameraHeight() {
+      try {
+        var c = viewer.camera && viewer.camera.positionCartographic;
+        return c && isFinite(c.height) ? c.height : NaN;
+      } catch (e) { return NaN; }
+    }
+
+    // prev gives the hysteresis: between 2,000 and 2,200 km the mode stays.
+    function computeMode(prev) {
+      if (!m.enabled) return 'off';
+      if (m.opts.daylight) return 'daylight';
+      if (!m.opts.lighting) return 'off';
+      var h = cameraHeight();
+      if (!isFinite(h)) return prev === 'sun-close' ? prev : 'sun-far';
+      if (h < FADES.lightingOut) return 'sun-close';
+      if (h > FADES.lightingOut * CLOSE_HYSTERESIS) return 'sun-far';
+      return prev === 'sun-close' ? prev : 'sun-far';
+    }
+
+    function cameraDirection() {
+      var d = viewer.camera && viewer.camera.directionWC;
+      if (d && (d.x || d.y || d.z)) return d;
+      return new C.Cartesian3(0, 0, -1);
+    }
+
+    // The flashlight: a DirectionalLight pointed where the camera looks, so
+    // whatever is in view is lit whatever the hour. The page's own light (the
+    // sun) is kept and put back in every other mode.
+    function applySceneLight(mode) {
+      var want = m.enabled && (mode === 'daylight' || mode === 'sun-close');
+      if (want) {
+        if (!m.flashlight) {
+          if (typeof C.DirectionalLight !== 'function') return;
+          try {
+            m.flashlight = new C.DirectionalLight({
+              direction: C.Cartesian3.clone(cameraDirection()), intensity: FLASHLIGHT_INTENSITY });
+          } catch (e) { m.flashlight = null; return; }
+        }
+        if (scene.light !== m.flashlight) scene.light = m.flashlight;
+      } else if (m.flashlight && scene.light === m.flashlight) {
+        scene.light = original.light;
+      }
+    }
+
+    function onPreRender() {
+      if (!m.flashlight || scene.light !== m.flashlight) return;
+      var d = viewer.camera && viewer.camera.directionWC;
+      if (d) m.flashlight.direction = C.Cartesian3.clone(d, m.flashlight.direction);
+    }
+
+    // The DAY / NIGHT basemap's Black Marble layer is shown only where it is
+    // night (dayAlpha 0); with the globe unlit it would cover the day imagery,
+    // so daylight hides it. The NIGHT basemap's layer keeps dayAlpha 1.
+    function syncBasemapNight(hide) {
+      var list = Array.isArray(global.basemapLayers) ? global.basemapLayers : [];
+      if (hide) {
+        list.forEach(function (l) {
+          if (l && l.dayAlpha === 0 && l.show !== false) {
+            l.show = false;
+            m.hiddenNight.push(l);
+          }
+        });
+      } else if (m.hiddenNight.length) {
+        m.hiddenNight.forEach(function (l) {
+          if (list.indexOf(l) >= 0) { try { l.show = true; } catch (e) { /* destroyed */ } }
+        });
+        m.hiddenNight = [];
+      }
+    }
+
+    // What applyLighting last wrote to the globe, so a frame can tell when
+    // something else (a basemap switch, the sky view closing) changed it.
+    function globeFlags() {
+      return [globe.enableLighting, globe.dynamicAtmosphereLighting,
+        globe.dynamicAtmosphereLightingFromSun].join();
+    }
+
     function applyLighting() {
+      var mode = computeMode(m.lightMode);
+      m.lightMode = mode;
       var on = m.enabled && m.opts.lighting;
-      globe.enableLighting = on ? true : basemapLit();
       var atmo = m.enabled && m.opts.atmosphere;
+      var fromCamera = mode === 'daylight' || mode === 'sun-close';
       globe.showGroundAtmosphere = atmo ? true : original.groundAtmosphere;
-      globe.dynamicAtmosphereLighting = (on || atmo) ? true : original.dynAtmo;
-      globe.dynamicAtmosphereLightingFromSun = (on || atmo) ? true : original.dynAtmoSun;
+      // The sky view owns these three while it is open and puts back its own
+      // copy when it closes; the per-frame check then re-applies this mode.
+      if (!skyOpen()) {
+        globe.enableLighting = mode === 'daylight' ? false : (on ? true : basemapLit());
+        var sunAtmo = (on || atmo) && !fromCamera;
+        globe.dynamicAtmosphereLighting = fromCamera ? false : (sunAtmo ? true : original.dynAtmo);
+        globe.dynamicAtmosphereLightingFromSun = fromCamera ? false
+          : (sunAtmo ? true : original.dynAtmoSun);
+        m.applied = globeFlags();
+      } else {
+        m.applied = null;
+      }
       if (scene.atmosphere && C.DynamicAtmosphereLightingType) {
-        scene.atmosphere.dynamicLighting = (on || atmo)
+        scene.atmosphere.dynamicLighting = ((on || atmo) && !fromCamera)
           ? C.DynamicAtmosphereLightingType.SUNLIGHT : C.DynamicAtmosphereLightingType.NONE;
       }
+      applySceneLight(mode);
+      syncBasemapNight(m.enabled && mode === 'daylight');
       if (on) {
         globe.lightingFadeOutDistance = FADES.lightingOut;
         globe.lightingFadeInDistance = FADES.lightingIn;
@@ -383,7 +492,8 @@
     }
 
     function applyGlow() {
-      var want = m.enabled && m.opts.glow && !m.glowBroken;
+      var want = m.enabled && m.opts.glow && !m.glowBroken &&
+        m.lightMode !== 'daylight' && m.lightMode !== 'sun-close';
       if (want) buildGlow();
       if (!m.glow) return;
       var in3d = !C.SceneMode || scene.mode === undefined || scene.mode === C.SceneMode.SCENE3D;
@@ -417,6 +527,7 @@
       if (scene.requestRender) scene.requestRender();
       syncControls();
       setStatus();
+      notify(!!m.opts.daylight);
     }
 
     function persist() {
@@ -479,11 +590,18 @@
     }
 
     function onPreUpdate() {
+      // Every frame, as it costs one height read: crossing 2,000 km switches
+      // between the sun and the flashlight before the next frame is drawn.
+      if (m.enabled && !skyOpen() && computeMode(m.lightMode) !== m.lightMode) {
+        applyLighting();
+        applyGlow();
+        if (scene.requestRender) scene.requestRender();
+      }
       var t = clockFn();
       if (t - m.lastBasemapCheck < BASEMAP_CHECK_MS) return;
       m.lastBasemapCheck = t;
       if (global.currentBasemap !== m.lastBasemap) applyLighting();
-      else if (m.enabled && m.opts.lighting && !globe.enableLighting) applyLighting();
+      else if (m.enabled && !skyOpen() && globeFlags() !== m.applied) applyLighting();
       if (m.glow) applyGlow();
       if (scene.sun && scene.sun.show !== wantShown(original.sun)) applySunMoon();
     }
@@ -563,6 +681,9 @@
     if (scene.preUpdate && scene.preUpdate.addEventListener) {
       scene.preUpdate.addEventListener(onPreUpdate);
     }
+    if (scene.preRender && scene.preRender.addEventListener) {
+      scene.preRender.addEventListener(onPreRender);
+    }
     if (scene.renderError && scene.renderError.addEventListener) {
       scene.renderError.addEventListener(function () {
         if (m.glow) dropGlow('Glow switched off after a render error');
@@ -579,12 +700,28 @@
     m.state = function () {
       return { enabled: m.enabled, preset: m.preset, auto: m.auto, scale: m.scale, fps: m.fps,
         opts: Object.assign({}, m.opts), glow: !!(m.glow && m.glow.enabled),
-        nightLayer: !!m.night, note: m.note };
+        nightLayer: !!m.night, note: m.note, lightMode: m.lightMode };
     };
     return m;
   }
 
   var current = null;
+
+  // The page's DAY button listens here to mirror the panel checkbox.
+  function notify(on) {
+    listeners.slice().forEach(function (fn) {
+      try { fn(on); } catch (e) { /* a listener's error stays its own */ }
+    });
+  }
+
+  function onChange(fn) {
+    if (typeof fn !== 'function') return function () {};
+    listeners.push(fn);
+    return function () {
+      var at = listeners.indexOf(fn);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
 
   function init(ctx) {
     try {
@@ -604,6 +741,8 @@
     isEnabled: function () { return !!(current && current.enabled); },
     setPreset: function (name) { if (current) current.setPreset(name); },
     setOption: function (name, on) { if (current) current.setOption(name, on); },
+    isDaylight: function () { return !!(current && current.opts.daylight); },
+    onChange: onChange,
     setAuto: function (on) { if (current) current.setAuto(on); },
     state: function () { return current ? current.state() : null; },
     _postRender: function () { if (current) current.onPostRender(); },
