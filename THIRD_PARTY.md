@@ -199,3 +199,12 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | What a planet or the Moon is (diameter, length of year) on the sky view card | NASA planetary and lunar fact sheets | Public, credit to NASA |
 | Building footprints, heights and levels for the PHOTOREAL 3D basemap | OpenStreetMap through the Overpass API (`overpass-api.de`), through `GET /api/buildings`, one request a second at most and each box cached 24 h | ODbL data, credited on screen; Overpass usage policy |
 | Google Photorealistic 3D Tiles for the PHOTOREAL 3D basemap | Google Map Tiles API, directly with `GOOGLE_MAPS_API_KEY` or through Cesium ion asset 2275207 with `CESIUM_ION_TOKEN`; loaded only while that basemap is chosen | Google Map Tiles API terms; Google and data-provider credits shown on screen by Cesium |
+
+## Flight simulator (Google parity G11)
+
+| What | Source | Commit | License | How |
+|---|---|---|---|---|
+| `src/sda/templates/static/js/flightsim.js`: the damped chase camera, `scene.sampleHeight` with the aircraft excluded and throttled, the edges-only HUD written at about 12 Hz | gev-worldcams (God's Eye View fork) `src/flightSim/simCamera.js`, `simGround.js`, `simHud.js` | 5804ba8 | MIT, Copyright (c) 2026 Bilawal Sidhu | Ideas and structure rewritten as an ES5 module; the flight model is the plan's own (coordinated turn, climb, 2% speed easing, sphere of R = 6371008.8 m) |
+| The Cessna 172 and private jet the simulator flies | `static/models/c172.glb` and `jet.glb`, already in the repo (see the aircraft row above and `static/models/NOTICE.txt`) | 5804ba8 | CC BY 4.0 | Credited on the HUD and on the aircraft's card |
+| Crash place names | OpenStreetMap Nominatim through the existing `GET /api/geocode/reverse` (one request per crash, cached and throttled server-side) | n/a | ODbL data, Nominatim usage policy | Coordinates stay when it does not answer |
+| Terrain under the flight when the globe is flat | Esri World Elevation 3D through map tools' TERRAIN switch (`SDAMapTools.setTerrain`), or Cesium World Terrain with an ion token | n/a | Esri terms of use; credits drawn by Cesium | Switched on at take-off, said on the panel |
