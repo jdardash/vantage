@@ -640,6 +640,8 @@
   <div id="ext-categories"></div>
   <!-- Object dossier: owner, launch, size and mass from the public SATCAT (static/js/dossier.js) -->
   <div id="ext-dossier"></div>
+  <!-- Relative motion in RIC, CW burn tradespace and neighbours (static/js/relmotion.js) -->
+  <div id="ext-relmotion"></div>
 
   <!-- Live video from the ISS (static/js/isscam.js) -->
   <div id="ext-isscam"></div>
@@ -1237,6 +1239,7 @@
 <script src="static/js/presentation.js"></script>
 <script src="static/js/conflict.js"></script>
 <script src="static/js/buildings3d.js"></script>
+<script src="static/js/relmotion.js"></script>
 
 <script>
 // ============================================================
@@ -1611,7 +1614,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDARelMotion', mount: 'ext-relmotion' }
 ];
 
 function wirePanelCollapse(h3) {
