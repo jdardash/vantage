@@ -69,9 +69,9 @@ scenario("helpers", r"""
   var twenty = []; for (var i = 0; i < 20; i++) twenty.push(i);
   var s = W.pageSlice(twenty, 2);
   return {
-    grids: [0, 1, 2, 3, 4, 5, 9, 12].map(function (n) { var g = W.gridFor(n); return [g.cols,
-      g.rows]; }),
-    pages: [0, 9, 10, 18, 19].map(W.pageCount),
+    grids: [0, 1, 2, 3, 4, 5, 9, 12, 16, 20].map(function (n) { var g = W.gridFor(n);
+      return [g.cols, g.rows]; }),
+    pages: [0, 16, 17, 32, 33].map(W.pageCount),
     slice: [s.page, s.pages, s.items],
     clampHigh: W.pageSlice(twenty, 99).page, clampLow: W.pageSlice(twenty, -1).page,
     max: W.MAX_TILES
@@ -81,11 +81,12 @@ scenario("helpers", r"""
 
 def test_grid_and_paging_helpers(ran):
     r = ran["helpers"]
-    assert r["grids"] == [[0, 0], [1, 1], [2, 1], [2, 2], [2, 2], [3, 2], [3, 3], [3, 3]]
+    assert r["grids"] == [[0, 0], [1, 1], [2, 1], [2, 2], [2, 2], [3, 2], [3, 3], [4, 3], [4, 4],
+                          [4, 4]]
     assert r["pages"] == [1, 1, 2, 2, 3]
-    assert r["slice"] == [2, 3, [18, 19]]
-    assert r["clampHigh"] == 2 and r["clampLow"] == 0
-    assert r["max"] == 9
+    assert r["slice"] == [1, 2, [16, 17, 18, 19]]
+    assert r["clampHigh"] == 1 and r["clampLow"] == 0
+    assert r["max"] == 16
 
 
 scenario("panel", r"""
@@ -120,7 +121,7 @@ def test_panel_lists_starred_cameras(ran):
 
 scenario("open_wall", r"""
   seed(['image', 'mjpeg', 'youtube', 'image', 'mjpeg', 'youtube', 'image', 'mjpeg', 'youtube',
-        'image']);
+        'image', 'mjpeg', 'youtube', 'image', 'mjpeg', 'youtube', 'image', 'mjpeg']);
   var k = makeCtx({});
   window.SDACamWall.init(k.ctx);
   var opened = window.SDACamWall.open();
@@ -151,29 +152,30 @@ scenario("open_wall", r"""
 """)
 
 
-def test_wall_plays_nine_tiles_and_pages(ran):
+def test_wall_16_tiles(ran):
     r = ran["open_wall"]
     f = r["first"]
-    assert f["opened"] is True and f["tiles"] == 9
-    assert f["title"] == "CAMERA WALL  9 of 10  page 1/2"
-    assert f["cols"] == "repeat(3, minmax(0, 1fr))" and f["rows"] == "repeat(3, minmax(0, 1fr))"
+    # Sixteen tiles at once, four by four, the seventeenth on the next page.
+    assert f["opened"] is True and f["tiles"] == 16
+    assert f["title"] == "CAMERA WALL  16 of 17  page 1/2"
+    assert f["cols"] == "repeat(4, minmax(0, 1fr))" and f["rows"] == "repeat(4, minmax(0, 1fr))"
     assert f["prevDisabled"] is True and f["nextDisabled"] is False
-    assert f["fetched"] == 9
+    assert f["fetched"] == 16
     # Stills are cache-busted, MJPEG streams are used as given, YouTube is the nocookie embed.
-    assert len(f["imgs"]) == 6
-    assert sum(1 for s in f["imgs"] if s.endswith(".mjpg")) == 3
-    assert sum(1 for s in f["imgs"] if ".jpg?sda_t=" in s) == 3
-    assert len(f["frames"]) == 3
+    assert len(f["imgs"]) == 11
+    assert sum(1 for s in f["imgs"] if s.endswith(".mjpg")) == 5
+    assert sum(1 for s in f["imgs"] if ".jpg?sda_t=" in s) == 6
+    assert len(f["frames"]) == 5
     embed = "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
     assert all(s.startswith(embed) for s in f["frames"])
-    assert f["links"] == 9  # every tile keeps its source link
-    assert f["feed"] == ["Camera wall: 9 starred cameras"]
+    assert f["links"] == 16  # every tile keeps its source link
+    assert f["feed"] == ["Camera wall: 16 starred cameras"]
     s = r["second"]
     assert s["walls"] == 1 and s["tiles"] == 1
-    assert s["title"] == "CAMERA WALL  1 of 10  page 2/2"
+    assert s["title"] == "CAMERA WALL  1 of 17  page 2/2"
     assert s["cols"] == "repeat(1, minmax(0, 1fr))"
-    assert s["fetched"] == 10
-    assert r["full"] is True and r["keptFull"] is True and r["backTiles"] == 9
+    assert s["fetched"] == 17
+    assert r["full"] is True and r["keptFull"] is True and r["backTiles"] == 16
 
 
 scenario("hidden_pauses", r"""
