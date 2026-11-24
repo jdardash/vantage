@@ -939,6 +939,9 @@
     </div>
   </div>
 
+  <!-- Live conjunctions pushed after each catalog screen (static/js/conjlive.js) -->
+  <div id="ext-conjlive"></div>
+
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
   <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
@@ -1211,6 +1214,7 @@
 <script src="static/js/isscam.js"></script>
 <script src="static/js/categories.js"></script>
 <script src="static/js/conjactions.js"></script>
+<script src="static/js/conjlive.js"></script>
 <script src="static/js/cameras.js"></script>
 <script src="static/js/skyview.js"></script>
 <script src="static/js/aurora.js"></script>
@@ -1611,7 +1615,8 @@ var EXTENSIONS = [
   { global: 'SDATour', mount: 'ext-tour' },
   { global: 'SDAPresent', mount: 'ext-presentation' },
   { global: 'SDAConflict', mount: 'ext-conflict' },
-  { global: 'SDABuildings3D', mount: 'ext-buildings3d' }
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDAConjLive', mount: 'ext-conjlive' }
 ];
 
 function wirePanelCollapse(h3) {
@@ -1642,7 +1647,8 @@ function initExtensions() {
         simNow: simNow,
         refreshSatVisibility: refreshSatVisibility,
         getConjunction: function() { return openConjunction; },
-        getConjunctions: function() { return conjEvents.slice(); }
+        getConjunctions: function() { return conjEvents.slice(); },
+        setConjunctions: setConjunctions
       });
       mount.querySelectorAll('.panel h3').forEach(wirePanelCollapse);
     } catch (e) {
@@ -3167,6 +3173,46 @@ async function runConjunctionAnalysis() {
   btn.disabled = false;
 }
 
+// Nested /api/conjunction-globe-data events (also what /ws/conjunctions pushes)
+// flattened to the fields the globe, the detail panel and the timeline read.
+function normalizeConjunction(e) {
+  var flat = Object.assign({}, e);
+  flat.primary = e.primary || e.primary_norad_id;
+  flat.secondary = e.secondary || e.secondary_norad_id;
+  if (e.primary_position) {
+    flat.primary_lat = e.primary_position.lat;
+    flat.primary_lon = e.primary_position.lon;
+    flat.primary_alt_km = e.primary_position.alt_km;
+  }
+  if (e.secondary_position) {
+    flat.secondary_lat = e.secondary_position.lat;
+    flat.secondary_lon = e.secondary_position.lon;
+    flat.secondary_alt_km = e.secondary_position.alt_km;
+  }
+  if (e.bplane) {
+    flat.bplane_x_km = e.bplane.miss_x_km;
+    flat.bplane_y_km = e.bplane.miss_y_km;
+    flat.sigma_combined_km = e.bplane.sigma_combined_km || flat.sigma_combined_km || 0.07;
+  }
+  if (e.covariance) {
+    flat.covariance = e.covariance;
+    if (!flat.sigma_combined_km && e.covariance.combined_sigma_km) {
+      flat.sigma_combined_km = e.covariance.combined_sigma_km;
+    }
+  }
+  return flat;
+}
+
+// Replace the conjunctions on the globe, the timeline and the count with these
+// (raw globe-data events). The live screen (static/js/conjlive.js) calls it.
+function setConjunctions(rawEvents) {
+  var normalized = (rawEvents || []).map(normalizeConjunction);
+  renderConjunctionsOnGlobe(normalized);
+  conjEvents = normalized;
+  updateTimelineStrip(normalized);
+  $('stat-conj').textContent = 'CONJ: ' + normalized.length;
+}
+
 async function fetchConjunctionGlobeData(hours, threshold) {
   try {
     var resp = await fetch(API + '/api/conjunction-globe-data', {
@@ -3178,33 +3224,7 @@ async function fetchConjunctionGlobeData(hours, threshold) {
     var data = await resp.json();
     // Normalize nested API format to flat fields for rendering
     var rawEvents = data.conjunctions || data.events || [];
-    var normalized = rawEvents.map(function(e) {
-      var flat = Object.assign({}, e);
-      flat.primary = e.primary || e.primary_norad_id;
-      flat.secondary = e.secondary || e.secondary_norad_id;
-      if (e.primary_position) {
-        flat.primary_lat = e.primary_position.lat;
-        flat.primary_lon = e.primary_position.lon;
-        flat.primary_alt_km = e.primary_position.alt_km;
-      }
-      if (e.secondary_position) {
-        flat.secondary_lat = e.secondary_position.lat;
-        flat.secondary_lon = e.secondary_position.lon;
-        flat.secondary_alt_km = e.secondary_position.alt_km;
-      }
-      if (e.bplane) {
-        flat.bplane_x_km = e.bplane.miss_x_km;
-        flat.bplane_y_km = e.bplane.miss_y_km;
-        flat.sigma_combined_km = e.bplane.sigma_combined_km || flat.sigma_combined_km || 0.07;
-      }
-      if (e.covariance) {
-        flat.covariance = e.covariance;
-        if (!flat.sigma_combined_km && e.covariance.combined_sigma_km) {
-          flat.sigma_combined_km = e.covariance.combined_sigma_km;
-        }
-      }
-      return flat;
-    });
+    var normalized = rawEvents.map(normalizeConjunction);
     renderConjunctionsOnGlobe(normalized);
     conjEvents = normalized; // update for detail panel clicks
     updateTimelineStrip(normalized);

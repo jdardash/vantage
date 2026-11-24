@@ -106,6 +106,13 @@ def _no_real_tle_cache(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_automatic_live_screen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that runs the real lifespan would start a whole-catalog conjunction screen
+    in a thread after the first refresh pass. Tests that want the live screen install one."""
+    monkeypatch.setenv("SDA_LIVE_SCREEN", "0")
+
+
+@pytest.fixture(autouse=True)
 def _no_real_satcat_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
