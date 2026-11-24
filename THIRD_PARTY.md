@@ -214,3 +214,10 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | Landing site coordinates on the Moon and Mars | NASA NSSDCA, NASA JPL, HiRISE image centres (University of Arizona), Golombek et al. 2020 (InSight), CNSA, ISRO, JAXA; each value and its check is listed in `tests/test_globe_bodies.py` | Facts, credited on screen |
 | Named craters, maria and volcanoes on the Moon and Mars | IAU Gazetteer of Planetary Nomenclature (USGS Astrogeology), centres rounded | Public, credited on screen |
 | Pass alerts (`static/js/passnotify.js`): the service worker `getRegistration().showNotification` route with a plain `Notification` fallback, and one alert per pass | Flowm/satvis `src/modules/util/PushManager.ts` and `passNotifications.ts` at a6dff83 | MIT; rewritten in ES5, no code copied verbatim |
+
+## Movie maker and high-resolution capture (task P4)
+
+| Our file | Donor | License | What was taken |
+| --- | --- | --- | --- |
+| `static/js/capture.js` `webmWithDuration` | keeptrack.space `src/plugins/screen-recorder/webm-duration.ts` at 575a8da | AGPL-3.0; idea only, rewritten in ES5, no code copied | Writing the missing Segment Info Duration into the head of a MediaRecorder WebM so players can seek it, and refusing when a SeekHead, Cues or Cluster comes before Info |
+| `static/js/capture.js` postRender read, credit strip | Our own `static/js/maptools.js` `screenshot()` and `static/js/presentation.js` `shareParts()` | Ours | The canvas copy inside `scene.postRender` (the WebGL buffer is not preserved), and the share card's attribution line for the credits along the bottom edge |
