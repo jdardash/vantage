@@ -852,7 +852,7 @@ heights, which reads as a model of the city, not a photograph of it.
 | --- | --- | --- | --- |
 | Directions: drive, walk, cycle | `directions.js`, the route framed clear of the open drawer | OSRM and Valhalla public servers, keyless, light use | G6 |
 | Directions: transit | `directions.js` | Transitous (MOTIS), keyless | G6 |
-| Explore nearby: food, fuel, hospitals, hotels | `places.js`, from the main Overpass server; other mirrors only when the owner names them in `SDA_OVERPASS_MIRRORS` | Overpass by category for the view | G7 |
+| Explore nearby: food, fuel, hospitals, hotels | `places.js`, from two named Overpass servers (overpass-api.de, overpass.private.coffee); others only when the owner names them in `SDA_OVERPASS_MIRRORS` | Overpass by category for the view | G7 |
 | Place card: hours, phone, website, access | `places.js` | OpenStreetMap tags plus Wikidata | G7 |
 | Reviews and popular times | none | not planned: no free source exists |  |
 | Live traffic | `mapsoverlays.js` with a free TomTom key, never cached; without it the panel says so and links to the key page. State traffic counts cover seven US states only | TomTom flow tiles with a free key (no card) | G13 |
@@ -941,8 +941,9 @@ Where it still falls short of Google Earth, in order of how much a visitor notic
    blends its own. No keyless source fixes this.
 3. Mountain detail stops where Esri's elevation does; Google's mesh holds cliffs and
    overhangs a height grid cannot.
-4. Buildings wait on one public Overpass server, which is often busy (it answered 502 on
-   the evening of round 1). Mirrors are off unless the owner names them.
+4. Buildings wait on two public Overpass servers, which are often busy (the main one
+   answered 502 on the evening of round 1). No other server is asked unless the owner
+   names it.
 5. Motion: a 20 s drag at 1440x900 on this machine's GPU had a median frame of 33 ms and
    a 95th percentile of 45 ms, about 30 pictures a second.
 
