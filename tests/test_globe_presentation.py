@@ -256,6 +256,14 @@ return { parts: parts, waiting: waiting, url: url, downloads: DOWNLOADS,
   after: p.viewer.scene.postRender.fns.length,
   status: byClass(p.mount, 'sdapresent-status')[0].textContent };
 """,
+    "share_barred": r"""
+var p = start();
+window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+var said = '';
+await SDAPresent.shareImage({ download: false }).catch(function (e) { said = e.message; });
+return { said: said, ops: OPS.length,
+  status: byClass(p.mount, 'sdapresent-status')[0].textContent };
+""",
     "share_errors": r"""
 var p = start();
 var first = SDAPresent.shareImage({ download: false });
@@ -424,3 +432,8 @@ def test_module_text_rules():
     assert text.isascii() and "innerHTML" not in text
     assert "global.SDAPresent" in text
     assert json.dumps("sda.present.v1") in text.replace("'", '"')
+
+
+def test_google_imagery_makes_no_share_image(ran):
+    said = "Google does not allow it."
+    assert value(ran, "share_barred") == {"said": said, "ops": 0, "status": said}

@@ -11,7 +11,7 @@
   'use strict';
 
   var TILEJSON = 'https://tiles.openfreemap.org/planet';
-  var CREDIT = 'Names: OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap';
+  var CREDIT = 'OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap';
   var LOW_M = 100000;
   var TILTED_DEG = -60;
   var MAX_LABELS = 60;
@@ -199,8 +199,8 @@
     function hideRaster(on) {
       var r = global.SDARefLayers;
       if (r && typeof r.hidePlaces === 'function') r.hidePlaces(on);
-      var shell = global.SDAEarthUI;
-      if (shell && typeof shell.credit === 'function') shell.credit(on ? CREDIT : '');
+      var credits = global.SDACredits;
+      if (credits && typeof credits.set === 'function') credits.set('names', 'Names', on ? CREDIT : '');
     }
 
     function template() {

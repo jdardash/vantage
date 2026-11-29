@@ -114,7 +114,7 @@ global.fetch = function (url) {
 var TILES = {};
 global.SDARefLayers = { labelsWanted: function () { return wanted; },
   hidePlaces: function (on) { rasterHidden.push(on); } };
-global.SDAEarthUI = { credit: function (t) { credit.push(t); } };
+global.SDACredits = { set: function (k, kind, t) { credit.push(t); } };
 var wanted = true;
 new vm.Script(src).runInThisContext();
 var P = global.SDAPlaceLabels; var out = {};

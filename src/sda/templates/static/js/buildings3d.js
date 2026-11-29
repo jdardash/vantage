@@ -43,11 +43,10 @@
   var TOKEN_TEXT = 'A free Cesium ion token (CESIUM_ION_TOKEN) adds Google\'s photorealistic 3D ' +
     'cities. Without one the buildings are OpenStreetMap footprints, raised by their height ' +
     'tag, else 3.2 m a level, else 8 m.';
-  var OSM_CREDIT = 'Imagery: Esri, Maxar, Earthstar Geographics; buildings: OpenStreetMap ' +
-    'contributors (ODbL)';
+  var OSM_CREDIT = 'OpenStreetMap contributors (ODbL)';
   var CREDITS = {
-    'google-key': 'Imagery: Google Photorealistic 3D Tiles',
-    'google-ion': 'Imagery: Google Photorealistic 3D Tiles through Cesium ion'
+    'google-key': 'Google Photorealistic 3D Tiles',
+    'google-ion': 'Google Photorealistic 3D Tiles through Cesium ion'
   };
 
   // Draped imagery overlays, under the names their own panels show.
@@ -188,9 +187,23 @@
 
     function say(text) { setStatus(text); intel(text); }
 
-    function setCredit(text) {
-      var box = doc.getElementById ? doc.getElementById('basemap-credit') : null;
-      if (box) box.textContent = text;
+    // The credit line (static/js/credits.js): buildings while any are drawn, and Google's
+    // name with its logo box, which both contracts want on screen, while its tiles are.
+    function creditBuildings() {
+      var credits = global.SDACredits;
+      if (!credits) return;
+      var drawn = m.layer === 'osm' && m.ds && m.ds.show !== false && buildingCount() > 0;
+      credits.set('buildings', 'Buildings', drawn ? OSM_CREDIT : '');
+    }
+
+    function creditGoogle(on) {
+      var credits = global.SDACredits;
+      if (!credits) return;
+      credits.set('google', 'Imagery', on ? CREDITS[m.tileRoute] : '');
+      credits.need('google', !!on);
+      // Google allows no other map with its own: the standing names are OpenStreetMap's.
+      var names = global.SDAPlaceLabels;
+      if (names && typeof names.refresh === 'function') names.refresh();
     }
 
     function snack(text) {
@@ -320,24 +333,6 @@
         return Promise.resolve(C.createGooglePhotorealistic3DTileset(key, { showCreditsOnScreen: true }));
       } catch (err) {
         return Promise.reject(err);
-      }
-    }
-
-    // Cesium's own credit box is detached by the page; Google's tiles must show
-    // their logo and data credits, so it is put on screen while they are.
-    function showCesiumCredits(on) {
-      var box = viewer.creditDisplay && viewer.creditDisplay.container;
-      if (!box) return;
-      if (on && !box.parentNode && doc.body) {
-        box.style.position = 'fixed';
-        box.style.left = '8px';
-        box.style.bottom = '30px';
-        box.style.zIndex = '20';
-        box.style.fontSize = '10px';
-        box.style.maxWidth = '60%';
-        doc.body.appendChild(box);
-      } else if (!on && box.parentNode) {
-        box.parentNode.removeChild(box);
       }
     }
 
@@ -476,10 +471,12 @@
       var h = cameraHeight();
       if (!visibleAt(h)) {
         m.ds.show = false;
+        creditBuildings();
         setStatus('OpenStreetMap buildings appear below 3,000 m above the ground.');
         return Promise.resolve(null);
       }
       m.ds.show = true;
+      creditBuildings();
       var target = viewTarget();
       if (!target) return Promise.resolve(null);
       var box = boxAround(target.lat, target.lon);
@@ -510,6 +507,7 @@
         m.retryKey = null;
         clearRetry();
         addBox(box.key, list);
+        creditBuildings();
         var n = buildingCount();
         setStatus(n + ' OpenStreetMap buildings in view' +
           (data && data.truncated ? ' (the first 3,000 of a dense area)' : '') +
@@ -530,7 +528,6 @@
       m.layer = 'osm';
       scene.globe.show = true;
       ensureSource().show = true;
-      setCredit(OSM_CREDIT);
       setNote(chooseCityLayer(config) === 'osm');
       return refreshOsm();
     }
@@ -592,7 +589,7 @@
     }
 
     function fallBack() {
-      showCesiumCredits(false);
+      creditGoogle(false);
       clampGround(false);
       say(FAIL_TEXT);
       return startOsm().then(function () {
@@ -606,10 +603,9 @@
       m.tileset.show = true;
       scene.globe.show = false;   // the tiles cover the ground; the globe under them would z-fight
       m.layer = route;
-      setCredit(CREDITS[route]);
-      showCesiumCredits(true);
+      creditGoogle(true);
       clampGround(true);
-      setStatus(CREDITS[route].replace('Imagery: ', '') + '. Click two points with the map ' +
+      setStatus(CREDITS[route] + '. Click two points with the map ' +
         'tools HGT measure for a height.');
       var hidden = hiddenBy3D(overlayState());
       if (hidden.length) {
@@ -648,12 +644,14 @@
 
     // -------- city mode on and off
 
-    function enter() {
+    // Google's tiles and the ion allowance are for a person who chose PHOTOREAL 3D;
+    // the buildings that come up by themselves pass 'osm'.
+    function enter(only) {
       ++m.gen;
       m.on = true;
-      var route = chooseCityLayer(config);
+      var route = only || chooseCityLayer(config);
       m.route = route;
-      setNote(route === 'osm');
+      setNote(chooseCityLayer(config) === 'osm');
       if (route === 'osm') return startOsm().then(function () { return m.layer; });
       return startGoogle(route);
     }
@@ -666,7 +664,7 @@
       m.loading = null;
       if (m.tileset) m.tileset.show = false;   // kept for the next entry
       scene.globe.show = true;
-      showCesiumCredits(false);
+      creditGoogle(false);
       clampGround(false);
       if (m.ds) {
         m.ds.entities.removeAll();
@@ -675,6 +673,7 @@
       m.boxes = [];
       m.refs = {};
       m.layer = null;
+      creditBuildings();
       setStatus('Choose PHOTOREAL 3D under Basemap to see cities in 3D.');
       return Promise.resolve(null);
     }
@@ -688,9 +687,7 @@
       if (want === !!m.autoOn) return false;
       if (want) {
         m.autoOn = true;
-        var box = doc.getElementById ? doc.getElementById('basemap-credit') : null;
-        m.creditWas = box ? box.textContent : null;
-        enter();
+        enter('osm');
       } else {
         leaveAuto();
       }
@@ -701,12 +698,10 @@
       if (!m.autoOn) return;
       leave();
       m.autoOn = false;
-      if (m.creditWas) setCredit(m.creditWas);
-      m.creditWas = null;
     }
 
     function setCityMode(on) {
-      if (on && m.autoOn) { m.creditWas = null; leaveAuto(); }
+      if (on && m.autoOn) leaveAuto();
       if (!on && m.autoOn) return Promise.resolve(m.layer);
       if (on) return m.on ? Promise.resolve(m.layer) : enter();
       return m.on ? leave() : Promise.resolve(null);

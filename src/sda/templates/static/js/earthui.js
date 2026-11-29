@@ -208,7 +208,10 @@
   // that module has built it.
   function buildStrip(doc) {
     ui.strip = el('div', 'eu-strip');
-    ui.credit = el('div', 'eu-credit');
+    ui.credit = el('button', 'eu-credit');
+    ui.credit.type = 'button';
+    ui.credit.setAttribute('aria-label', 'Map sources');
+    ui.credit.addEventListener('click', toggleSources);
     ui.strip.appendChild(ui.credit);
     ['imagery-date', 'cam-alt'].forEach(function (id) {
       var n = doc.getElementById(id);
@@ -445,9 +448,10 @@
     var src = doc.getElementById('basemap-credit');
     if (!src) return;
     function copy() {
-      var text = [src.textContent, ui.extraCredit].filter(Boolean).join('. ');
-      ui.credit.textContent = text;
-      ui.credit.title = text;
+      ui.credit.textContent = src.textContent;
+      ui.credit.title = src.textContent;
+      stripHeight();
+      if (ui.sources) fillSources();
     }
     copy();
     ui.copyCredit = copy;
@@ -465,11 +469,38 @@
     return true;
   }
 
-  // A source drawn over the basemap that asks to be named on the map; '' takes it off.
-  function credit(text) {
-    if (!ui) return;
-    ui.extraCredit = text || '';
-    if (ui.copyCredit) ui.copyCredit();
+  // The credit line wraps rather than cut a source off; what floats above the strip moves up.
+  function stripHeight() {
+    var h = ui.strip.offsetHeight;
+    if (h && h !== ui.stripH && global.document.body.style.setProperty) {
+      ui.stripH = h;
+      global.document.body.style.setProperty('--eu-strip', h + 'px');
+    }
+  }
+
+  // The full list behind the credit line.
+  function fillSources() {
+    var credits = global.SDACredits;
+    var list = credits ? credits.list() : [];
+    ui.sources.replaceChildren();
+    ui.sources.appendChild(el('div', 'eu-sources-title', 'Map sources'));
+    list.forEach(function (c) {
+      ui.sources.appendChild(el('div', 'eu-sources-kind', c.kind));
+      ui.sources.appendChild(el('div', 'eu-sources-text', c.full));
+    });
+    if (!list.length) ui.sources.appendChild(el('div', 'eu-sources-text', ui.credit.textContent));
+  }
+
+  function toggleSources() {
+    if (ui.sources) {
+      ui.sources.remove();
+      ui.sources = null;
+    } else {
+      ui.sources = el('div', 'eu-sources');
+      fillSources();
+      global.document.body.appendChild(ui.sources);
+    }
+    ui.credit.setAttribute('aria-expanded', ui.sources ? 'true' : 'false');
   }
 
   // With the feed hidden, the answer to something the user just did still shows.
@@ -544,7 +575,6 @@
     reveal: reveal,
     filter: filter,
     snack: snack,
-    credit: credit,
     setOption: setOption,
     setEnabled: function (on) { if (ui) global.document.body.classList.toggle('earth-ui', on !== false); },
     current: function () { return ui ? ui.group : null; },

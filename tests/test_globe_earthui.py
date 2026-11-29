@@ -207,8 +207,11 @@ if (!src) { src = new El('div'); src.id = 'basemap-credit'; document.body.append
 src.textContent = 'Imagery: Esri';
 boot();
 var c = byClass(document.body, 'eu-credit')[0] || document.getElementById('eu-credit');
-var a = c.textContent; UI.credit('Names: OpenFreeMap'); var b = c.textContent; UI.credit('');
-return [a, b, c.textContent];
+window.SDACredits = { list: function () { return [{ kind: 'Terrain', text: 'Esri', full: 'Esri, USGS, NGA' }]; } };
+var a = c.textContent;
+c.fire('click'); var card = byClass(document.body, 'eu-sources')[0];
+var b = card.textContent; c.fire('click');
+return [a, b, byClass(document.body, 'eu-sources').length];
 """,
     "snack": r"""
 boot();
@@ -297,9 +300,10 @@ def test_the_answer_to_a_click_shows_while_the_feed_is_hidden(ran: dict) -> None
                  "feedOpen": False}
 
 
-def test_a_source_can_ask_to_be_named_on_the_map(ran: dict) -> None:
-    both = "Imagery: Esri. Names: OpenFreeMap"
-    assert value(ran, "credit") == ["Imagery: Esri", both, "Imagery: Esri"]
+def test_the_credit_line_opens_the_full_list_of_sources(ran: dict) -> None:
+    line, card, left = value(ran, "credit")
+    assert line == "Imagery: Esri" and left == 0
+    assert "Terrain" in card and "Esri, USGS, NGA" in card
 
 
 def test_pure_helpers(ran: dict) -> None:

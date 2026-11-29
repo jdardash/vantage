@@ -446,7 +446,7 @@
       var chips = keys.indexOf('satellites') >= 0 ? regimeChips() : [];
       var credits = [];
       var bc = doc.getElementById('basemap-credit');
-      if (bc && bc.textContent) credits.push('Imagery: ' + bc.textContent);
+      if (bc && bc.textContent) credits.push(/^Imagery: /.test(bc.textContent) ? bc.textContent : 'Imagery: ' + bc.textContent);
       var cw = viewer.cesiumWidget && viewer.cesiumWidget.creditContainer;
       if (cw && cw.textContent) credits.push(cw.textContent);
       cloudCredits().forEach(function (c) { credits.push('Clouds: ' + c); });
@@ -547,6 +547,8 @@
 
     function shareImage(opts) {
       opts = opts || {};
+      var no = global.SDACredits && global.SDACredits.barred ? global.SDACredits.barred('export') : '';
+      if (no) { setStatus(no); return Promise.reject(new Error(no)); }
       if (m.sharing) return Promise.reject(new Error('A share image is already being made'));
       m.sharing = true;
       setStatus('Making the share image...');

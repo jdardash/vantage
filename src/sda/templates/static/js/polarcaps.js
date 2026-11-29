@@ -199,7 +199,8 @@
     return [['north', max, Math.PI / 2], ['south', -Math.PI / 2, -max]].map(function (z, i) {
       return C.ImageryLayer.fromProviderAsync(C.SingleTileImageryProvider.fromUrl(
         colors ? plain(colors[i]) : 'static/data/polar/' + z[0] + '.jpg',
-        { rectangle: new C.Rectangle(-Math.PI, z[1], Math.PI, z[2]), credit: 'NASA Blue Marble, GIBS' }));
+        { rectangle: new C.Rectangle(-Math.PI, z[1], Math.PI, z[2]),
+          credit: colors ? undefined : 'NASA Blue Marble, GIBS' }));
     });
   }
 

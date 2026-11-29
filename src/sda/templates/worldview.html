@@ -34,7 +34,11 @@
   }
   #cesiumContainer canvas { display: block; }
   .cesium-viewer-bottom { display: none !important; }
-  .cesium-widget-credits { display: none !important; }
+  /* Cesium's credit box, with the ion and Google logos: static/js/credits.js shows it when a contract asks. */
+  #cesium-credits { display: none; position: fixed; z-index: 26; left: calc(var(--eu-rail, 0px) + 8px); bottom: calc(var(--eu-strip, 24px) + 8px); max-width: 70%; padding: 3px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font: 11px/1.3 system-ui, sans-serif; }
+  body.sda-logos #cesium-credits { display: block; }
+  @media print { body.sda-google #cesiumContainer { display: none !important; } }
+  #cesium-credits .cesium-widget-credits { position: static; }
 
   /* ===== VIEW MODE FILTERS ===== */
   body.mode-crt #cesiumContainer canvas {
@@ -566,6 +570,7 @@
 
 <!-- CesiumJS Globe -->
 <div id="cesiumContainer"></div>
+<div id="cesium-credits"></div>
 
 <!-- Filter Overlays -->
 <div id="scanlines" class="filter-overlay"></div>
@@ -1364,6 +1369,7 @@
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/panels.js"></script>
 <script src="static/js/groundview.js"></script>
+<script src="static/js/credits.js"></script>
 <script src="static/js/polarcaps.js"></script>
 <script src="static/js/earthui.js"></script>
 <script src="static/js/camwall.js"></script>
@@ -1730,7 +1736,7 @@ function setBasemap(name, quiet) {
     return layer;
   });
   // Web Mercator stops at 85 degrees: NASA's picture of the ends goes over the base.
-  if ((entry.imagery || entry.poles) && window.SDAPolarCaps) {
+  if ((entry.imagery || entry.poles) && typeof SDAPolarCaps !== 'undefined') {
     var caps = SDAPolarCaps.images(Cesium, entry.poles);
     caps.forEach(function(layer, i) { viewer.imageryLayers.add(layer, 1 + i); });
     basemapLayers.splice.apply(basemapLayers, [1, 0].concat(caps));
@@ -1740,9 +1746,8 @@ function setBasemap(name, quiet) {
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.basemap === name);
   });
-  // Cesium's credit box is detached (see creditContainer below), so name the source here.
-  var credit = $('basemap-credit');
-  if (credit) credit.textContent = 'Imagery: ' + entry.credit;
+  // The credit line names what is drawn: static/js/credits.js.
+  if (typeof SDACredits !== 'undefined') SDACredits.update();
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
   setCityMode(!!entry.city);
   if (typeof SDARefLayers !== 'undefined') SDARefLayers.basemapChanged(name, basemapLayers);
@@ -1908,7 +1913,7 @@ function initCesium() {
     fullscreenButton: false,
     infoBox: false,
     selectionIndicator: false,
-    creditContainer: document.createElement('div'),
+    creditContainer: $('cesium-credits'),
     requestRenderMode: false,
     targetFrameRate: 60,
     orderIndependentTranslucency: false,
@@ -1918,6 +1923,7 @@ function initCesium() {
   });
 
   viewer.imageryLayers.removeAll();
+  if (window.SDACredits) SDACredits.start(Cesium, viewer);
   // Also sets globe.enableLighting, which the day/night basemap needs on.
   setBasemap(currentBasemap, true);
 
@@ -5616,8 +5622,9 @@ async function checkConfig() {
     // Google's Photorealistic 3D Tiles load when the PHOTOREAL 3D basemap is
     // chosen (button, I key or bm=photoreal in a link), through the Google key
     // or, failing that, the ion token: one loader, in static/js/buildings3d.js.
-    // They are not loaded at start, so a page load spends none of either
-    // free monthly allowance.
+    // They are not loaded at start, nor by the buildings that come up below 3 km
+    // (those are OpenStreetMap's alone), so only that choice spends the allowance.
+    // The ion terrain above is loaded at start when a token is set.
     if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setConfig(config);
   } catch (e) { /* no config endpoint */ }
 }

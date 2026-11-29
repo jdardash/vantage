@@ -70,7 +70,9 @@ var v = makeViewer();
 v.creditDisplay = { container: new El('div') };
 var mount = new El('div');
 document.body.appendChild(mount);
-var credit = new El('div'); credit.id = 'basemap-credit'; document.body.appendChild(credit);
+var SET = {}, NEEDS = {};
+window.SDACredits = { set: function (k, kind, t) { SET[k] = t; }, need: function (k, on) { NEEDS[k] = on; } };
+function credit() { return [SET.buildings, SET.google].filter(Boolean).join('; '); }
 var VISIBLE = ['satellites'];
 var ctx = { viewer: v, mount: mount, api: '', isStatic: false,
   addIntelItem: function (t) { INTEL.push(t); },
@@ -149,6 +151,24 @@ return { calls: TILE_CALLS, globe: v.scene.globe.show, primitives: v.scene.primi
   buildings: ents().length, status: mount.textContent.indexOf(SDABuildings3D.FAIL_TEXT) >= 0 };
 """)
 
+scenario("auto_never_google", r"""
+var out = [];
+for (var c of [{ cesium_ion_token: 'free-token' }, { google_maps_api_key: 'key' }]) {
+  setCamera(v, 8.58719, 12.00949, 20000);
+  SDABuildings3D.init(ctx);
+  SDABuildings3D.setConfig(c);
+  SDABuildings3D.setAuto(true);
+  setCamera(v, 8.58719, 12.00949, 2500);
+  v.camera.moveEnd.raiseEvent();
+  await settle();
+  out.push([TILE_CALLS.length, SDABuildings3D.state().layer, !!NEEDS.google, ents().length]);
+}
+await SDABuildings3D.setCityMode(true);   // the person chooses PHOTOREAL 3D
+await settle();
+out.push([TILE_CALLS.length, SDABuildings3D.state().layer, !!NEEDS.google]);
+return out;
+""")
+
 scenario("google_ion", r"""
 setCamera(v, 8.58719, 12.00949, 465);
 window.SDANasaImagery = { isImageryOn: function () { return true; } };
@@ -161,13 +181,13 @@ await settle();
 var on = { layer: SDABuildings3D.state().layer, globe: v.scene.globe.show,
   primitives: v.scene.primitives.list.map(function (p) { return p.kind; }),
   calls: TILE_CALLS.slice(),
-  buildingRequests: buildingCalls().length, credit: credit.textContent,
-  creditsShown: !!v.creditDisplay.container.parentNode,
+  buildingRequests: buildingCalls().length, credit: credit(),
+  creditsShown: !!NEEDS.google,
   hiddenSaid: INTEL.filter(function (t) { return t.indexOf('hides') >= 0; }) };
 await SDABuildings3D.setCityMode(false);
 return { on: on, off: { layer: SDABuildings3D.state().layer, globe: v.scene.globe.show,
   primitives: v.scene.primitives.list.length, tilesShown: TILESETS[0].show,
-  creditsShown: !!v.creditDisplay.container.parentNode } };
+  creditsShown: !!NEEDS.google } };
 """)
 
 scenario("google_key", r"""
@@ -203,7 +223,7 @@ var out = {
   positions: mosque.polygon.hierarchy.positions.length,
   colours: [mosque.polygon.material.css, plain.polygon.material.css],
   tokenNote: mount.textContent.indexOf('CESIUM_ION_TOKEN') >= 0,
-  credit: credit.textContent
+  credit: credit()
 };
 // The same view again asks for nothing new.
 v.camera.moveEnd.raiseEvent();
@@ -238,7 +258,6 @@ return { said: said, retried: buildingCalls().length, count: ents().length };
 scenario("auto", r"""
 var SNACKS = [];
 window.SDAEarthUI = { snack: function (t) { SNACKS.push(t); } };
-credit.textContent = 'Imagery: Earth';
 setCamera(v, 8.58719, 12.00949, 20000);
 SDABuildings3D.init(ctx);
 SDABuildings3D.setConfig({});
@@ -248,7 +267,7 @@ var out = { high: buildingCalls().length, saved: localStorage.getItem('sda.build
 setCamera(v, 8.58719, 12.00949, 900);
 v.camera.moveEnd.raiseEvent();
 await settle();
-out.low = { count: ents().length, layer: SDABuildings3D.state().layer, credit: credit.textContent,
+out.low = { count: ents().length, layer: SDABuildings3D.state().layer, credit: credit(),
   colours: ents().map(function (e) { return e.polygon.material.css; }) };
 // A basemap change while low keeps them; the page calls setCityMode(false) each time.
 await SDABuildings3D.setCityMode(false);
@@ -260,7 +279,7 @@ out.between = SDABuildings3D.state().on;
 setCamera(v, 8.58719, 12.00949, 5000);
 v.camera.moveEnd.raiseEvent();
 await settle();
-out.left = { on: SDABuildings3D.state().on, count: ents().length, credit: credit.textContent };
+out.left = { on: SDABuildings3D.state().on, count: ents().length, credit: credit() };
 // Choosing PHOTOREAL 3D while the automatic city is up hands over to it.
 setCamera(v, 8.58719, 12.00949, 900);
 v.camera.moveEnd.raiseEvent();
@@ -286,7 +305,7 @@ def test_buildings_come_up_by_themselves_below_3_km(ran):
     assert "OpenStreetMap" in r["low"]["credit"]
     assert len(set(r["low"]["colours"])) == 1  # plain walls, not the kind legend
     assert r["kept"] == 2 and r["between"] is True
-    assert r["left"] == {"on": False, "count": 0, "credit": "Imagery: Earth"}
+    assert r["left"] == {"on": False, "count": 0, "credit": ""}
     assert r["photoreal"] not in r["low"]["colours"]
     assert r["off"] is False and r["never"] is False and r["snacks"] == []
 
@@ -364,7 +383,7 @@ var fell = { layer: SDABuildings3D.state().layer, globe: v.scene.globe.show,
   said: INTEL.indexOf(SDABuildings3D.FAIL_TEXT) >= 0,
   status: mount.textContent.indexOf(SDABuildings3D.FAIL_TEXT) >= 0,
   destroyed: t.destroyed, primitives: v.scene.primitives.list.length,
-  creditsShown: !!v.creditDisplay.container.parentNode,
+  creditsShown: !!NEEDS.google,
   buildings: ents().length, tileCalls: TILE_CALLS.length };
 // The next entry asks Google again with a fresh tileset.
 await SDABuildings3D.setCityMode(false);
@@ -571,3 +590,9 @@ def test_module_text_rules():
     assert all(ord(ch) < 128 for ch in text)
     assert ".innerHTML" not in text and "eval(" not in text
     assert "global.SDABuildings3D = " in text
+
+
+def test_the_buildings_that_come_up_by_themselves_are_never_google_s(ran):
+    ion, key, chosen = value(ran, "auto_never_google")
+    assert ion == [0, "osm", False, 2] and key[:3] == [0, "osm", False]
+    assert chosen == [1, "google-key", True]

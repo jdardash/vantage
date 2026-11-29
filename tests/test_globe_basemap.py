@@ -294,10 +294,8 @@ def test_choosing_a_basemap_updates_the_button_the_credit_and_the_feed(run):
     for name, shot in run["each"].items():
         assert shot["current"] == name
         assert shot["active"] == [name]
-        assert shot["credit"].startswith("Imagery: ")
         assert len(shot["intel"]) == 1 and shot["intel"][0].startswith("Basemap: ")
-    assert "NASA" in run["each"]["earth"]["credit"]
-    assert "Esri" in run["each"]["hires"]["credit"]
+        assert shot["credit"] == ""  # named by static/js/credits.js from what is drawn
 
 
 def test_esri_basemaps_ride_the_default_grid_with_labels_on_top(run):
@@ -349,7 +347,6 @@ def test_photoreal_hands_the_city_to_the_3d_module(run):
     assert city["city"]["current"] == "photoreal" and city["city"]["active"] == ["photoreal"]
     assert city["city"]["disabled"] == []
     assert "World_Imagery" in city["city"]["layers"][0]["url"]
-    assert "OpenStreetMap" in city["city"]["credit"]
     assert city["after"]["current"] == "earth"
     assert city["calls"] == [True, False]
     assert city["bare"] == "photoreal"
