@@ -1,10 +1,11 @@
 // 3D cities on the WorldView globe.
 //
-// The 3D cities basemap turns this on. With a Google Maps key, or with a
-// free Cesium ion token (CESIUM_ION_TOKEN: Cesium ion serves Google's
-// Photorealistic 3D Tiles through its own Google asset, so no Google account
-// is needed), it loads Google's photorealistic city mesh and hides the globe
-// surface under it. Without either, or when Google's tiles fail to load, it
+// The 3D cities basemap turns this on. When the person has turned Google's 3D cities on
+// in this tab (static/js/iongate.js), with a Google Maps key or a free Cesium ion token
+// (CESIUM_ION_TOKEN: Cesium ion serves Google's Photorealistic 3D Tiles through its own
+// Google asset, so no Google account is needed), it loads Google's photorealistic city
+// mesh and hides the globe surface under it, and static/js/photorule.js keeps every other
+// map off the screen. Otherwise, or when Google's tiles fail to load, it
 // extrudes OpenStreetMap building footprints from GET /api/buildings, coloured
 // by kind, whenever the camera is below 3,000 m.
 //
@@ -17,7 +18,7 @@
 //   SDABuildings3D.chooseCityLayer(config) -> 'google-key' | 'google-ion' | 'osm'
 //   SDABuildings3D.visibleAt(cameraHeightM) -> true below 3,000 m
 //   SDABuildings3D.hiddenBy3D(layerState)  -> names of the imagery overlays hidden
-//   SDABuildings3D.setConfig(config)        (the page's /api/config answer)
+//   SDABuildings3D.setConfig(config)        (what SDAIonGate.config() gives, null while off)
 //   SDABuildings3D.setCityMode(on) / setEnabled(on)
 (function (global) {
   'use strict';
@@ -40,6 +41,8 @@
 
   var FAIL_TEXT = 'Google 3D tiles did not load (free monthly allowance used, or no network); ' +
     'showing OpenStreetMap buildings.';
+  var ASK_GOOGLE = 'Turn on Google\'s 3D cities in this tab';
+  var ASK_TERRAIN = 'Turn on Cesium World Terrain in this tab';
   var TOKEN_TEXT = 'A free Cesium ion token (CESIUM_ION_TOKEN) adds Google\'s photorealistic 3D ' +
     'cities. Without one the buildings are OpenStreetMap footprints, raised by their height ' +
     'tag, else 3.2 m a level, else 8 m.';
@@ -77,6 +80,20 @@
     if (typeof c.cesium_ion_token === 'string' && c.cesium_ion_token) return 'google-ion';
     return 'osm';
   }
+
+  // Google may draw: a person turned it on in this tab, and everything that keeps its terms
+  // (the credit and logos, the bar on saving, the rule on other maps) is there to do so.
+  function googleMay() {
+    var gate = global.SDAIonGate;
+    var credits = global.SDACredits;
+    var rule = global.SDAPhotoRule;
+    return !!(gate && typeof gate.allows === 'function' && gate.allows('google') &&
+      credits && typeof credits.set === 'function' && typeof credits.need === 'function' &&
+      typeof credits.barred === 'function' && rule && typeof rule.set === 'function' &&
+      typeof rule.ready === 'function' && rule.ready());
+  }
+
+  function routeNow(config) { return googleMay() ? chooseCityLayer(config) : 'osm'; }
 
   function visibleAt(cameraHeightM) {
     return typeof cameraHeightM === 'number' && isFinite(cameraHeightM) && cameraHeightM < VISIBLE_BELOW_M;
@@ -201,6 +218,8 @@
       if (!credits) return;
       credits.set('google', 'Imagery', on ? CREDITS[m.tileRoute] : '');
       credits.need('google', !!on);
+      var rule = global.SDAPhotoRule;
+      if (rule && typeof rule.set === 'function') rule.set(!!on);
       // Google allows no other map with its own: the standing names are OpenStreetMap's.
       var names = global.SDAPlaceLabels;
       if (names && typeof names.refresh === 'function') names.refresh();
@@ -273,10 +292,45 @@
       ui.note.style.opacity = '0.7';
       ui.note.style.marginTop = '6px';
       body.appendChild(ui.note);
-      setNote(chooseCityLayer(config) === 'osm');
+      setNote(routeNow(config) === 'osm');
+      body.appendChild(gateButtons());
       root.appendChild(body);
       ctx.mount.appendChild(root);
       ui.root = root;
+    }
+
+    // Cesium and Google content, off until a person presses one of these (iongate.js).
+    function gateButtons() {
+      var box = el('div', 'b3d-gate');
+      box.style.marginTop = '6px';
+      var gate = global.SDAIonGate;
+      if (!gate || typeof gate.turnOn !== 'function' || ctx.isStatic) return box;
+      ui.gate = {};
+      [['google', ASK_GOOGLE, 'Turn off Google\'s 3D cities'],
+        ['terrain', ASK_TERRAIN, 'Turn off Cesium World Terrain']].forEach(function (g) {
+        var b = el('button', 'mini-btn', g[1]);
+        b.type = 'button';
+        b.style.display = 'block';
+        b.style.marginTop = '4px';
+        b.addEventListener('click', function (e) {
+          if (gate.allows(g[0])) { gate.turnOff(g[0]); return; }
+          gate.turnOn(g[0], e).then(function (r) { if (!r.ok && r.reason) setStatus(r.reason); });
+        });
+        box.appendChild(b);
+        ui.gate[g[0]] = { b: b, ask: g[1], off: g[2] };
+      });
+      paintGate();
+      return box;
+    }
+
+    function paintGate() {
+      var gate = global.SDAIonGate;
+      if (!ui.gate || !gate) return;
+      Object.keys(ui.gate).forEach(function (k) {
+        var on = gate.allows(k);
+        ui.gate[k].b.textContent = on ? ui.gate[k].off : ui.gate[k].ask;
+        ui.gate[k].b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
     }
 
     // -------- where the camera is
@@ -323,6 +377,7 @@
       if (typeof C.createGooglePhotorealistic3DTileset !== 'function') {
         return Promise.reject(new Error('this Cesium build has no Google 3D tiles'));
       }
+      if (!googleMay()) return Promise.reject(new Error('Google content is not turned on in this tab'));
       var key;
       if (route === 'google-key') {
         key = config.google_maps_api_key;
@@ -528,7 +583,7 @@
       m.layer = 'osm';
       scene.globe.show = true;
       ensureSource().show = true;
-      setNote(chooseCityLayer(config) === 'osm');
+      setNote(routeNow(config) === 'osm');
       return refreshOsm();
     }
 
@@ -569,6 +624,8 @@
       m.tileFails = 0;
       listen(tileset.tileLoad, function () { m.tileFails = 0; });
       listen(tileset.tileFailed, function () { onTileFailed(tileset); });
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(tileset);
+      tileset.show = false;   // showGoogle turns it on, with its credit and the rule
       scene.primitives.add(tileset);
     }
 
@@ -600,10 +657,10 @@
 
     function showGoogle() {
       var route = m.tileRoute;
-      m.tileset.show = true;
-      scene.globe.show = false;   // the tiles cover the ground; the globe under them would z-fight
       m.layer = route;
       creditGoogle(true);
+      scene.globe.show = false;   // the tiles cover the ground; the globe under them would z-fight
+      m.tileset.show = true;
       clampGround(true);
       setStatus(CREDITS[route] + '. Click two points with the map ' +
         'tools HGT measure for a height.');
@@ -627,9 +684,9 @@
       var job = { route: route };
       job.done = loadGoogle(route).then(function (tileset) {
         if (m.pending === job) m.pending = null;
-        if (m.destroyed || !m.on || m.route !== route) {
+        if (m.destroyed || !m.on || m.route !== route || !googleMay()) {
           destroyTileset(tileset);
-          return m.layer;
+          return m.on && m.route === route && !m.destroyed ? enter('osm') : m.layer;
         }
         adoptTileset(tileset, route);
         return showGoogle();
@@ -649,9 +706,13 @@
     function enter(only) {
       ++m.gen;
       m.on = true;
-      var route = only || chooseCityLayer(config);
+      var route = only || routeNow(config);
       m.route = route;
-      setNote(chooseCityLayer(config) === 'osm');
+      setNote(routeNow(config) === 'osm');
+      var gate = global.SDAIonGate;
+      if (!only && route === 'osm' && gate && gate.available && gate.available() && !gate.allows('google')) {
+        snack('Google\'s 3D cities are off. The 3D city panel has the button that turns them on in this tab.');
+      }
       if (route === 'osm') return startOsm().then(function () { return m.layer; });
       return startGoogle(route);
     }
@@ -735,13 +796,19 @@
       checkAuto: checkAuto,
       leaveAuto: leaveAuto,
       configChanged: function () {
-        var route = chooseCityLayer(config);
+        var route = routeNow(config);
         setNote(route === 'osm');
-        if (m.tileset && m.tileRoute !== route) dropTileset();
+        paintGate();
+        if (m.tileset && m.tileRoute !== route) {
+          if (m.on && m.layer !== 'osm' && m.layer) { scene.globe.show = true; creditGoogle(false); }
+          dropTileset();
+        }
         if (!m.on) return Promise.resolve(null);
+        // Buildings that came up by themselves are OpenStreetMap's, whatever turns up later.
+        if (m.autoOn) return Promise.resolve(m.layer);
         // Same route as this entry asked for: nothing to redo (no second Overpass box).
         if (route === m.route) return Promise.resolve(m.layer);
-        return leave().then(enter);
+        return leave().then(function () { return m.on ? m.layer : enter(); });
       },
       destroy: destroy
     };

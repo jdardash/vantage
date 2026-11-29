@@ -502,7 +502,7 @@ def test_worldview_page_does_not_use_the_carto_basemap():
 def test_worldview_basemap_survives_a_share_link():
     """A link copied on a basemap other than the default has to reopen on it."""
     page = client.get("/worldview").text
-    assert "if (currentBasemap !== DEFAULT_BASEMAP) parts.push('bm=' + currentBasemap)" in page
+    assert "if (currentBasemap !== DEFAULT_BASEMAP && " in page
     assert "if (q.bm) setBasemap(q.bm" in page
 
 

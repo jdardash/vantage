@@ -93,12 +93,11 @@ def test_the_planet_shows_before_the_catalog_loads(html: str) -> None:
     start = html.index("async function init()")
     body = html[start:html.index("\n}", start)]
     # Only a share link, which names objects, waits for the catalog.
-    assert "fromLink ? startSatLayer() : null" in body
+    assert "if (fromLink) await startSatLayer();" in body
     order = [body.index(s) for s in (
-        "checkConfig()", "SDAPresent.whenSettled(3500)", "settled.then(startSatLayer)",
+        "startIonGate()", "SDAPresent.whenSettled(3500)", "settled.then(startSatLayer)",
         "applyShareState()", "initExtensions()", "settled.then(hideLoading)")]
     assert order == sorted(order)
-    assert "Promise.all([\n      checkConfig(),\n      startSatLayer(),\n    ])" not in body
 
 
 def test_a_view_mode_changes_only_its_own_class(html: str) -> None:

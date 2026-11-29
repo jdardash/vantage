@@ -611,6 +611,7 @@
     function ensureFeedDs() {
       if (m.feedDs) return m.feedDs;
       m.feedDs = new C.CustomDataSource('sdamodels-feeds');
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(m.feedDs);
       var added = viewer.dataSources.add(m.feedDs);
       if (added && typeof added.then === 'function') added.then(null, function () {});
       return m.feedDs;
@@ -844,6 +845,7 @@
     function ensureSpaceDs() {
       if (m.spaceDs) return m.spaceDs;
       m.spaceDs = new C.CustomDataSource('sdamodels-space');
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(m.spaceDs);
       var added = viewer.dataSources.add(m.spaceDs);
       if (added && typeof added.then === 'function') added.then(null, function () {});
       return m.spaceDs;

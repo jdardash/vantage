@@ -132,7 +132,7 @@
     return c;
   }
 
-  // ctx: { set(id), current() }
+  // ctx: { set(id, quiet, event), current() }
   function init(ctx) {
     var doc = global.document;
     if (ui || !doc || !ctx || typeof ctx.set !== 'function') return false;
@@ -155,7 +155,7 @@
       b.title = m.hint;
       b.appendChild(picture(doc, m.ink, 128));
       b.appendChild(el(doc, 'span', null, m.name));
-      b.addEventListener('click', function () { ctx.set(m.id); });
+      b.addEventListener('click', function (e) { ctx.set(m.id, false, e); });
       grid.appendChild(b);
       tiles[m.id] = b;
     });

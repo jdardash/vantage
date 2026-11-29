@@ -2394,7 +2394,7 @@
     var marks = createBookmarkStore(storage, STORE_KEYS.bookmarks);
     var cleanup = [];
     var m = {
-      destroyed: false, session: null, rendered: {}, terrainOn: false, terrainWant: false, terrainSource: '',
+      destroyed: false, session: null, rendered: {}, terrainOn: false, terrainWant: false, terrainSource: '', terrainGen: 0,
       popup: null, cursor: null, lastMove: 0, lastFrame: 0, sunTime: 0, gotoEntity: null, clearArmed: 0,
       savedDbl: null, layerTimer: null, geo: { serverMissing: isStatic, last: 0, cache: {}, queue: Promise.resolve() }
     };
@@ -2637,7 +2637,11 @@
     var ds = new C.CustomDataSource('maptools');
     var gridDs = new C.CustomDataSource('maptools-grid');
     var sunDs = new C.CustomDataSource('maptools-sun');
-    [ds, gridDs, sunDs].forEach(function (d) { try { viewer.dataSources.add(d); } catch (err) { /* headless */ } });
+    // What a person draws is theirs; the place a search found (flyToPoint) is marked.
+    [ds, gridDs, sunDs].forEach(function (d) {
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(d);
+      try { viewer.dataSources.add(d); } catch (err) { /* headless */ }
+    });
 
     function color(css, alpha) {
       var c = C.Color.fromCssColorString(css);
@@ -3701,6 +3705,7 @@
         label: labelGraphics(label.length > 48 ? label.slice(0, 47) + '...' : label, '#00d4ff', true),
         properties: { type: 'annotation', kind: 'goto' }
       });
+      if (kind === 'place' && global.SDAPhotoRule) global.SDAPhotoRule.mark(m.gotoEntity);
       var target = kind === 'place' ? 30000 : 15000;
       camera.flyTo({ destination: deg(lon, lat, Math.max(500, Math.min(cameraHeight(), target))), duration: 1.6 });
       status('Go to ' + label + '  ' + (toMGRS(lat, lon, 5) || ''));
@@ -4004,7 +4009,11 @@
         status('Terrain off.');
         return Promise.resolve(false);
       }
-      var ion = !!(C.Ion && C.Ion.defaultAccessToken) && typeof C.createWorldTerrainAsync === 'function';
+      // Cesium's own terrain only where a person turned it on in this tab (iongate.js).
+      var gate = global.SDAIonGate;
+      var ion = !!(gate && gate.allows('terrain')) && typeof C.createWorldTerrainAsync === 'function';
+      if (ion) C.Ion.defaultAccessToken = gate.config().cesium_ion_token;
+      var made = ++m.terrainGen;
       updateToggles();
       if (!quiet) status('Loading terrain...');
       var p;
@@ -4014,7 +4023,8 @@
         p = Promise.reject(err);
       }
       return Promise.resolve(p).then(function (provider) {
-        if (!m.terrainWant || m.destroyed) return false;
+        if (!m.terrainWant || m.destroyed || made !== m.terrainGen) return false;
+        if (ion && !gate.allows('terrain')) return false;
         // Esri's grid ends at 85 degrees; static/js/polarcaps.js gives it two caps.
         viewer.terrainProvider = global.SDAPolarCaps ? global.SDAPolarCaps.wrap(C, provider) : provider;
         m.terrainOn = true;
@@ -4024,6 +4034,7 @@
         if (prefs.grid) drawGraticule();
         return true;
       }, function (err) {
+        if (made !== m.terrainGen) return false;
         // Not saved: the next visit tries again.
         m.terrainWant = false;
         m.terrainOn = false;
@@ -4703,6 +4714,13 @@
     if (prefs.grid) drawGraticule();
     if (prefs.sun) drawTerminator();
     if (prefs.terrain && !m.terrainOn) setTerrain(true, true);
+    if (global.SDAIonGate) {
+      global.SDAIonGate.onChange(function () {
+        var on = global.SDAIonGate.allows('terrain');
+        if (m.destroyed || on === (m.terrainSource === 'Cesium World Terrain')) return;
+        if (on || m.terrainWant) setTerrain(true, true);
+      });
+    }
 
     return {
       root: rootEl,

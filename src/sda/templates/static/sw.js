@@ -93,6 +93,8 @@ var SHELL = [
   GLOBE_PAGE,
   './index.html',
   './static/js/sgp4-worker.js',
+  './static/js/iongate.js',
+  './static/js/photorule.js',
   './static/js/styles.js',
   './static/js/tactical.js',
   './static/js/satsearch.js',

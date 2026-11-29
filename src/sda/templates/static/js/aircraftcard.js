@@ -366,6 +366,8 @@
       if (m.pts) return;
       m.pts = viewer.scene.primitives.add(new C.PointPrimitiveCollection());
       m.labels = viewer.scene.primitives.add(new C.LabelCollection());
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(m.pts);
+      if (global.SDAPhotoRule) global.SDAPhotoRule.own(m.labels);
       try { viewer.camera.moveEnd.addEventListener(function () { relabel(); }); }
       catch (e) { /* no camera events: labels follow the polls */ }
     }

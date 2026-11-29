@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#14161a">
 <!-- Inline so the page never requests a favicon that is not there. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2300d4ff' stroke-width='2'/%3E%3Cellipse cx='16' cy='16' rx='15' ry='6' fill='none' stroke='%2300d4ff' stroke-width='1.5' transform='rotate(-30 16 16)'/%3E%3Ccircle cx='28' cy='10' r='2.5' fill='%23ff9500'/%3E%3C/svg%3E">
+<script src="static/js/iongate.js"></script>
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js" integrity="sha384-e6V1JVpc+kVNTxT0gEOla7yL4c92Romsw7itPoipfzHbEjzUwPhTv6oeVDMHHzqT" crossorigin="anonymous"></script>
@@ -1323,6 +1324,7 @@
 
 <!-- Relative paths resolve to /static/js/... when FastAPI serves /worldview and
      to <demo-root>/static/js/... in the baked build, so no flag branch here. -->
+<script src="static/js/photorule.js"></script>
 <script src="static/js/styles.js"></script>
 <script src="static/js/tactical.js"></script>
 <script src="static/js/satsearch.js"></script>
@@ -1746,11 +1748,14 @@ function setCityMode(on) {
   if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setCityMode(on);
 }
 
-function setBasemap(name, quiet) {
+// Google's tiles are for a person who chose them by hand: a share link, a saved view, the
+// assistant and every other caller without a real click or key get false (iongate.js).
+function setBasemap(name, quiet, event) {
   // name can come straight from a share link, and "constructor" is a member of
   // every object, so only the registry's own entries count.
-  if (!Object.prototype.hasOwnProperty.call(BASEMAPS, name)) return;
+  if (!Object.prototype.hasOwnProperty.call(BASEMAPS, name)) return false;
   var entry = BASEMAPS[name];
+  if (entry.city && !(typeof SDAIonGate !== 'undefined' && SDAIonGate.person(event))) return false;
   basemapLayers.forEach(function(layer) { viewer.imageryLayers.remove(layer, true); });
   // Inserted from index 0 up, which keeps the basemap underneath any imagery added later.
   basemapLayers = entry.layers().map(function(spec, i) {
@@ -1783,11 +1788,12 @@ function setBasemap(name, quiet) {
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
   setCityMode(!!entry.city);
   if (typeof SDARefLayers !== 'undefined') SDARefLayers.basemapChanged(name, basemapLayers);
+  return true;
 }
 
-function cycleBasemap() {
+function cycleBasemap(event) {
   var names = Object.keys(BASEMAPS);
-  setBasemap(names[(names.indexOf(currentBasemap) + 1) % names.length]);
+  setBasemap(names[(names.indexOf(currentBasemap) + 1) % names.length], false, event);
 }
 
 // ===== EXTENSION MODULES =====
@@ -1881,6 +1887,7 @@ function initExtensions() {
     var mod = window[ext.global];
     var mount = $(ext.mount);
     if (!mod || !mount) return;
+    if (typeof SDAPhotoRule !== 'undefined') SDAPhotoRule.panel(ext.global, mount);
     try {
       mod.init({
         viewer: viewer,
@@ -1962,6 +1969,7 @@ function initCesium() {
   }
   viewer.imageryLayers.removeAll();
   if (window.SDACredits) SDACredits.start(Cesium, viewer);
+  if (window.SDAPhotoRule) SDAPhotoRule.start(Cesium, viewer);
   // Also sets globe.enableLighting, which the day/night basemap needs on.
   setBasemap(currentBasemap, true);
 
@@ -2343,6 +2351,8 @@ async function initSatEngine() {
     if (!satEngine.points) {
       satEngine.points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
       satEngine.labels = viewer.scene.primitives.add(new Cesium.LabelCollection());
+      if (window.SDAPhotoRule) SDAPhotoRule.own(satEngine.points);
+      if (window.SDAPhotoRule) SDAPhotoRule.own(satEngine.labels);
       satEngine.points.show = satEngine.labels.show = layerState.satellites;
       viewer.scene.preUpdate.addEventListener(satEngineFrame);
     }
@@ -4505,7 +4515,7 @@ function encodeShareState() {
   if (satEngine.group) parts.push('g=' + encodeURIComponent(satEngine.group));
   if (camState.mode !== 'free') parts.push('cam=' + camState.mode);
   if (layerState.trails) parts.push('tl=' + trailLength);
-  if (currentBasemap !== DEFAULT_BASEMAP) parts.push('bm=' + currentBasemap);
+  if (currentBasemap !== DEFAULT_BASEMAP && !BASEMAPS[currentBasemap].city) parts.push('bm=' + currentBasemap);
   parts.push('t=' + (timeState.live ? 'live' : timeState.epoch.toISOString()));
   if (viewer && viewer.clock && viewer.clock.multiplier !== 1) {
     parts.push('x=' + viewer.clock.multiplier);
@@ -4702,7 +4712,7 @@ function setupEventListeners() {
   });
 
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(btn) {
-    btn.addEventListener('click', function() { setBasemap(btn.dataset.basemap); });
+    btn.addEventListener('click', function(e) { setBasemap(btn.dataset.basemap, false, e); });
   });
   if (typeof SDAMapPicker !== 'undefined') {
     SDAMapPicker.init({ set: setBasemap, current: function() { return currentBasemap; } });
@@ -4905,7 +4915,7 @@ function setupEventListeners() {
         });
         break;
       case 'g': case 'G': flyToPreset('global'); break;
-      case 'i': case 'I': cycleBasemap(); break;
+      case 'i': case 'I': cycleBasemap(e); break;
       // preventDefault keeps the letter itself out of the box that takes focus.
       case 'u': case 'U':
         if (window.SDASatSearch) { e.preventDefault(); revealPanel('ext-satsearch'); window.SDASatSearch.focus(); }
@@ -5686,27 +5696,15 @@ function renderRiskMatrix(events) {
 
 function closeRiskMatrix() { $('risk-matrix').classList.remove('visible'); }
 
-// ===== CHECK FOR CESIUM ION TOKEN =====
-async function checkConfig() {
-  try {
-    var resp = await fetch(API + '/api/config');
-    if (!resp.ok) return;
-    var config = await resp.json();
-    if (config.cesium_ion_token) {
-      Cesium.Ion.defaultAccessToken = config.cesium_ion_token;
-      try {
-        viewer.terrainProvider = await Cesium.CesiumTerrainProvider.fromIonAssetId(1);
-        addIntelItem('Cesium Ion terrain loaded');
-      } catch (e) { /* terrain not available */ }
-    }
-    // Google's Photorealistic 3D Tiles load when the PHOTOREAL 3D basemap is
-    // chosen (button, I key or bm=photoreal in a link), through the Google key
-    // or, failing that, the ion token: one loader, in static/js/buildings3d.js.
-    // They are not loaded at start, nor by the buildings that come up below 3 km
-    // (those are OpenStreetMap's alone), so only that choice spends the allowance.
-    // The ion terrain above is loaded at start when a token is set.
-    if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setConfig(config);
-  } catch (e) { /* no config endpoint */ }
+// ===== CESIUM ION AND GOOGLE =====
+// Nothing of theirs is asked for at load. A person turns it on in the 3D city panel, and
+// only then is /api/config read (static/js/iongate.js); this hands the keys to the one
+// loader, and takes them back when it is turned off. The terrain is static/js/maptools.js.
+function startIonGate() {
+  if (typeof SDAIonGate === 'undefined') return;
+  SDAIonGate.onChange(function() {
+    if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setConfig(SDAIonGate.config());
+  });
 }
 
 // ===== PWA (live app and static demo) =====
@@ -5797,7 +5795,8 @@ async function init() {
     // catalog before its state is applied; anyone else can look at the globe
     // while the catalog loads behind it.
     var fromLink = !!parseShareHash(location.hash).v;
-    await Promise.all([checkConfig(), fromLink ? startSatLayer() : null]);
+    startIonGate();
+    if (fromLink) await startSatLayer();
     var settled = window.SDAPresent ? SDAPresent.whenSettled(3500) : Promise.resolve();
     if (!fromLink) {
       settled.then(startSatLayer).then(function () {

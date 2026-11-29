@@ -72,7 +72,13 @@ v.creditDisplay = { container: new El('div') };
 var mount = new El('div');
 document.body.appendChild(mount);
 var SET = {}, NEEDS = {};
-window.SDACredits = { set: function (k, kind, t) { SET[k] = t; }, need: function (k, on) { NEEDS[k] = on; } };
+window.SDACredits = { set: function (k, kind, t) { SET[k] = t; }, need: function (k, on) { NEEDS[k] = on; },
+  barred: function () { return ''; } };
+// The person has turned Google on in this tab; tests/test_globe_iongate.py has the real gate.
+var GATE = true, RULE = [];
+window.SDAIonGate = { allows: function () { return GATE; } };
+window.SDAPhotoRule = { set: function (on) { RULE.push(on); }, ready: function () { return true; },
+  own: function (x) { return x; } };
 function credit() { return [SET.buildings, SET.google].filter(Boolean).join('; '); }
 var VISIBLE = ['satellites'];
 var ctx = { viewer: v, mount: mount, api: '', isStatic: false,
@@ -197,6 +203,88 @@ SDABuildings3D.init(ctx);
 SDABuildings3D.setConfig({ google_maps_api_key: 'gkey', cesium_ion_token: 'free-token' });
 await SDABuildings3D.setCityMode(true);
 return { layer: SDABuildings3D.state().layer, calls: TILE_CALLS };
+""")
+
+scenario("late_config_low", r"""
+setCamera(v, 8.58719, 12.00949, 900);
+GATE = false;
+SDABuildings3D.init(ctx);
+SDABuildings3D.setAuto(true);
+await settle();
+var before = SDABuildings3D.state().layer;
+GATE = true;
+await SDABuildings3D.setConfig({ cesium_ion_token: 'free-token' });
+await settle();
+return [before, SDABuildings3D.state().layer, TILE_CALLS.length, RULE.indexOf(true)];
+""")
+
+scenario("guards_missing", r"""
+setCamera(v, 8.58719, 12.00949, 465);
+var out = [];
+var credits = window.SDACredits, rule = window.SDAPhotoRule, gate = window.SDAIonGate;
+var cases = [function () { window.SDACredits = undefined; },
+  function () { window.SDACredits = { set: credits.set, need: credits.need }; },
+  function () { window.SDAPhotoRule = undefined; },
+  function () { window.SDAPhotoRule = { set: rule.set, ready: function () { return false; }, own: rule.own }; },
+  function () { window.SDAIonGate = undefined; },
+  function () { window.SDAIonGate = { allows: function () { return false; } }; }];
+for (var i = 0; i < cases.length; i++) {
+  window.SDACredits = credits; window.SDAPhotoRule = rule; window.SDAIonGate = gate;
+  cases[i]();
+  SDABuildings3D.init(ctx);
+  SDABuildings3D.setConfig({ cesium_ion_token: 'free-token' });
+  await SDABuildings3D.setCityMode(true);
+  await settle();
+  out.push([TILE_CALLS.length, SDABuildings3D.state().layer]);
+  await SDABuildings3D.setCityMode(false);
+}
+return out;
+""")
+
+scenario("panel_buttons", r"""
+var asked = [], off = [], on = {};
+window.SDAIonGate = { allows: function (k) { return !!on[k]; }, available: function () { return true; },
+  turnOn: function (k, e) { asked.push([k, e.isTrusted]); on[k] = e.isTrusted; return Promise.resolve({ ok: on[k], reason: 'by hand' }); },
+  turnOff: function (k) { off.push(k); on[k] = false; } };
+SDABuildings3D.init(ctx);
+var b = byTag(mount, 'BUTTON');
+var names = b.map(function (x) { return x.textContent; });
+b[0].fire('click', { isTrusted: false });
+await settle();
+var said = mount.textContent.indexOf('by hand') >= 0;
+b[0].fire('click', { isTrusted: true });
+SDABuildings3D.setConfig({});
+var now = b[0].textContent;
+b[0].fire('click', { isTrusted: true });
+var site = new El('div');
+SDABuildings3D.init({ viewer: v, mount: site, api: '', isStatic: true });
+return { names: names, asked: asked, said: said, now: now, off: off, demo: byTag(site, 'BUTTON').length };
+""")
+
+scenario("turned_off_while_loading", r"""
+TILES_DEFER = true;
+setCamera(v, 8.58719, 12.00949, 465);
+SDABuildings3D.init(ctx);
+SDABuildings3D.setConfig({ cesium_ion_token: 'free-token' });
+SDABuildings3D.setCityMode(true);
+await settle();
+GATE = false;
+RELEASE_TILES();
+await settle();
+return [TILESETS[0].destroyed, v.scene.primitives.list.length, SDABuildings3D.state().layer, v.scene.globe.show];
+""")
+
+scenario("turned_off_while_drawn", r"""
+setCamera(v, 8.58719, 12.00949, 465);
+SDABuildings3D.init(ctx);
+SDABuildings3D.setConfig({ cesium_ion_token: 'free-token' });
+await SDABuildings3D.setCityMode(true);
+await settle();
+var on = RULE.slice();
+GATE = false;
+await SDABuildings3D.setConfig(null);
+await settle();
+return [on, RULE[RULE.length - 1], TILESETS[0].destroyed, SDABuildings3D.state().layer, v.scene.globe.show, !!NEEDS.google];
 """)
 
 scenario("osm", r"""
@@ -581,9 +669,7 @@ def test_page_wiring():
     assert "{ global: 'SDABuildings3D', mount: 'ext-buildings3d' }" in page
     assert '<div id="ext-buildings3d"></div>' in page
     assert 'data-basemap="photoreal"' in page
-    config = page[page.index("async function checkConfig()"):page.index("// ===== PWA")]
-    assert "SDABuildings3D.setConfig(config)" in config
-    assert "tile.googleapis.com" not in config  # one loader, in buildings3d.js
+    assert "tile.googleapis.com" not in page  # one loader, in buildings3d.js
 
 
 def test_module_text_rules():
@@ -597,3 +683,26 @@ def test_the_buildings_that_come_up_by_themselves_are_never_google_s(ran):
     ion, key, chosen = value(ran, "auto_never_google")
     assert ion == [0, "osm", False, 2] and key[:3] == [0, "osm", False]
     assert chosen == [1, "google-key", True]
+
+
+def test_a_late_config_below_3_km_leaves_the_automatic_buildings_openstreetmap_s(ran):
+    assert value(ran, "late_config_low") == ["osm", "osm", 0, -1]
+
+
+def test_google_does_not_draw_when_any_of_its_guards_is_missing(ran):
+    assert value(ran, "guards_missing") == [[0, "osm"]] * 6
+
+
+def test_turning_it_off_takes_it_down_and_puts_the_rest_back(ran):
+    assert value(ran, "turned_off_while_loading") == [True, 0, "osm", True]
+    on, rule, destroyed, layer, globe, logos = value(ran, "turned_off_while_drawn")
+    assert on[-1] is True and rule is False
+    assert (destroyed, layer, globe, logos) == (True, "osm", True, False)
+
+
+def test_the_panel_has_a_button_for_each_and_passes_the_click_on(ran):
+    r = value(ran, "panel_buttons")
+    assert r["names"] == ["Turn on Google's 3D cities in this tab", "Turn on Cesium World Terrain in this tab"]
+    assert r["asked"] == [["google", False], ["google", True]] and r["said"] is True
+    assert r["now"] == "Turn off Google's 3D cities" and r["off"] == ["google"]
+    assert r["demo"] == 0

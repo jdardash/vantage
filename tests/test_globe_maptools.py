@@ -1515,10 +1515,16 @@ scenario("terrain", r"""
   var elev = mt.ui.rElev.textContent;
   var off = await mt.setTerrain(false);
   var r2 = [off, v.terrainProvider.kind, mt.ui.status.textContent];
+  // A token alone is no consent: the person turns it on in the tab (iongate.js).
   Cesium.Ion.defaultAccessToken = 'token-from-server';
+  await mt.setTerrain(true);
+  r2.push(mt.state.terrainSource);
+  window.SDAIonGate = { allows: function () { return true; }, onChange: function () {},
+    config: function () { return { cesium_ion_token: 'token-from-server' }; } };
   var on2 = await mt.setTerrain(true);
   var r3 = [on2, v.terrainProvider.kind, mt.state.terrainSource];
   Cesium.Ion.defaultAccessToken = undefined;
+  delete window.SDAIonGate;
   var ex = [mt.setExaggeration(3), v.scene.verticalExaggeration, mt.setExaggeration(50), mt.setExaggeration('junk'), mt.ui.exagVal.textContent];
   // A reload with the terrain preference on asks for terrain again.
   var callsBefore = terrainCalls.length;
@@ -1552,7 +1558,7 @@ def test_terrain_toggle_keyless_ion_and_exaggeration(ran):
     assert "active" in r["r1"][4]
     assert r["savedPref"] is True
     assert r["elev"] == "Elev 100 m / 328 ft"
-    assert r["r2"] == [False, "ellipsoid", "Terrain off."]
+    assert r["r2"] == [False, "ellipsoid", "Terrain off.", "Esri World Elevation 3D"]
     assert r["r3"] == [True, "ion", "Cesium World Terrain"]
     assert r["ex"] == [3, 3, 10, 1, "x1"]
     assert r["reloaded"] == [1, True]
@@ -1948,7 +1954,7 @@ scenario("page_terrain", r"""
   var mt = s.mt;
   var v = s.ctx.viewer;
   var before = [mt.state.terrainOn, mt.ui.terrain.className];
-  // The page sets ion terrain after the module started (checkConfig runs later).
+  // Another module sets a terrain after this one started.
   v.terrainProvider = { kind: 'ion-from-page' };
   v.scene.globe.pick = function () { return { lon: 0, lat: 0, h: 1234 }; };
   mt.state.lastMove = 0;

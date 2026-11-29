@@ -97,7 +97,7 @@
         // Esri lists twenty agencies: the line carries the publisher, the card the whole list.
         if (t) add('Terrain', /GIS User Community|Esri/.test(t) ? 'Esri' : t.slice(0, 60), t);
         else if (m.C.Ion && m.C.Ion.defaultAccessToken && m.C.CesiumTerrainProvider &&
-          tp instanceof m.C.CesiumTerrainProvider) add('Terrain', 'Cesium World Terrain');
+          bare(tp) instanceof m.C.CesiumTerrainProvider) add('Terrain', 'Cesium World Terrain');
       }
     }
     Object.keys(m.extra).forEach(function (k) { add(m.extra[k].kind, m.extra[k].text, m.extra[k].full); });
@@ -114,6 +114,9 @@
     return kinds.map(function (k) { return k + ': ' + by[k].join('; '); }).join('. ');
   }
 
+  // static/js/polarcaps.js wraps the terrain, and a wrapper is no CesiumTerrainProvider.
+  function bare(tp) { return (tp && tp.sdaBase) || tp; }
+
   function logos() {
     if (Object.keys(m.needs).length) return true;
     return !!(m.C && m.C.Ion && m.C.Ion.defaultAccessToken);
@@ -121,7 +124,7 @@
 
   // Cesium World Terrain is the only Cesium provider the page loads (worldview.html, maptools.js).
   function ionDrawn() {
-    var tp = m.viewer && m.viewer.terrainProvider;
+    var tp = bare(m.viewer && m.viewer.terrainProvider);
     return !!(tp && m.C.CesiumTerrainProvider && tp instanceof m.C.CesiumTerrainProvider);
   }
 

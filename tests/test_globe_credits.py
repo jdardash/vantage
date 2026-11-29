@@ -151,7 +151,7 @@ def test_google_is_not_sent_or_saved_and_ion_terrain_is_not_sent(ran: dict) -> N
 def test_no_standing_names_beside_google_s_tiles() -> None:
     # OpenStreetMap names next to them would be a non-Google map with Google's content.
     src = (JS_DIR / "buildings3d.js").read_text(encoding="utf-8")
-    block = src[src.index("function creditGoogle(on)"):][:500]
+    block = src[src.index("function creditGoogle(on)"):][:800]
     assert "names.refresh()" in block
     labels = (JS_DIR / "placelabels.js").read_text(encoding="utf-8")
     assert "!scene.globe.show" in labels

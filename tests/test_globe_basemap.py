@@ -94,6 +94,7 @@ function makeWorld() {
         return selector === '.mode-btn[data-basemap]' ? buttons : [];
       },
     },
+    SDAIonGate: { person: function (e) { return !!e && e.isTrusted === true; } },
     $: function (id) { return id === 'basemap-credit' ? credit : null; },
     addIntelItem: function (msg) { log.intel.push(msg); },
   };
@@ -131,6 +132,7 @@ function makeWorld() {
 }
 
 const out = {};
+const PERSON = { isTrusted: true };
 const names = Object.keys(makeWorld().box.BASEMAPS);
 out.names = names;
 out.defaultName = makeWorld().box.DEFAULT_BASEMAP;
@@ -139,7 +141,7 @@ out.initial = makeWorld().snapshot().current;
 out.each = {};
 names.forEach(function (name) {
   const w = makeWorld();
-  w.box.setBasemap(name);
+  w.box.setBasemap(name, false, PERSON);
   out.each[name] = w.snapshot();
 });
 
@@ -167,7 +169,7 @@ names.forEach(function (name) {
   const w = makeWorld();
   const seen = [];
   for (let i = 0; i < names.length + 1; i++) {
-    w.box.cycleBasemap();
+    w.box.cycleBasemap(PERSON);
     seen.push(w.snapshot().current);
   }
   out.cycle = seen;
@@ -177,15 +179,25 @@ names.forEach(function (name) {
   const w = makeWorld();
   const calls = [];
   w.box.SDABuildings3D = { setCityMode: function (on) { calls.push(on); } };
-  w.box.setBasemap('photoreal');
+  w.box.setBasemap('photoreal', false, PERSON);
   const city = w.snapshot();
   w.box.setBasemap('earth');
   out.city = { city: city, after: w.snapshot(), calls: calls };
   // Before the 3D module is on the page the switch still works.
   const bare = makeWorld();
-  bare.box.setBasemap('photoreal');
+  bare.box.setBasemap('photoreal', false, PERSON);
   out.city.bare = bare.snapshot().current;
 })();
+
+const FAKES = [undefined, null, {}, { isTrusted: false }, { isTrusted: 'true' }, 'nogate'];
+out.refused = FAKES.map(function (e) {
+  const w = makeWorld();
+  if (e === 'nogate') { delete w.box.SDAIonGate; e = PERSON; }
+  const calls = [];
+  w.box.SDABuildings3D = { setCityMode: function (on) { calls.push(on); } };
+  const took = w.box.setBasemap('photoreal', true, e);
+  return [took, w.snapshot().current, calls];
+});
 
 process.stdout.write(JSON.stringify(out));
 """
@@ -372,3 +384,8 @@ def test_browser_shortcuts_do_not_trigger_globe_keys():
     handler = page[page.index("// ===== KEYBOARD SHORTCUTS ====="):]
     head = handler[: handler.index("switch(e.key)")]
     assert "e.ctrlKey || e.metaKey || e.altKey" in head
+
+
+def test_google_s_cities_take_a_real_click(run):
+    """A link, a saved view, the assistant or a script has no event the browser trusts."""
+    assert run["refused"] == [[False, "earth", []]] * 6
