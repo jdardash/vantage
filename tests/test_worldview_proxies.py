@@ -79,10 +79,29 @@ def test_config_defaults_to_null_tokens(monkeypatch):
     assert data["google_maps_api_key"] is None
 
 
+LOCAL = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+
+
+@pytest.mark.parametrize("who", [
+    (client, {}),                                       # a peer that is not this machine
+    (LOCAL, {"Host": "maps.example"}),                  # rebinding, or a public name
+    (LOCAL, {"X-Forwarded-For": "203.0.113.9"}),        # a tunnel or proxy on this machine
+    (LOCAL, {"Origin": "https://other.example"}),
+    (LOCAL, {"Sec-Fetch-Site": "cross-site"}),
+])
+def test_config_gives_its_tokens_to_loopback_pages_only(monkeypatch, who):
+    monkeypatch.setenv("CESIUM_ION_TOKEN", "ion-token-123")
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "gmaps-key-456")
+    http, headers = who
+    assert http.get("/api/config", headers=headers).json() == {
+        "cesium_ion_token": None, "google_maps_api_key": None}
+
+
 def test_config_reads_environment(monkeypatch):
     monkeypatch.setenv("CESIUM_ION_TOKEN", "ion-token-123")
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "gmaps-key-456")
-    resp = client.get("/api/config")
+    monkeypatch.setenv("SDA_ASSISTANT", "0")  # the assistant's off switch is not the map's
+    resp = LOCAL.get("/api/config")
     data = resp.json()
     assert data["cesium_ion_token"] == "ion-token-123"
     assert data["google_maps_api_key"] == "gmaps-key-456"
@@ -505,11 +524,10 @@ def test_worldview_basemap_survives_a_share_link():
 
 
 def test_worldview_basemap_credit_is_shown_on_the_page():
-    """Cesium's own credit box is detached, so the imagery source has to be
-    named somewhere a viewer can read it."""
+    """The credit line names what is drawn (static/js/credits.js, test_globe_credits.py)."""
     page = client.get("/worldview").text
     assert 'id="basemap-credit"' in page
-    assert "$('basemap-credit')" in page
+    assert "SDACredits.start(Cesium, viewer)" in page
 
 
 # --- /static/{asset_path} ---

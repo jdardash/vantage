@@ -140,6 +140,15 @@ def owner_check(client_host: str | None, headers: Mapping[str, str]) -> str | No
     """
     if os.environ.get("SDA_ASSISTANT", "").strip() == "0":
         return REFUSAL
+    return None if local_request(client_host, headers) else REFUSAL
+
+
+def local_request(client_host: str | None, headers: Mapping[str, str]) -> bool:
+    """Rules 1 to 5: a page on this machine asking its own server."""
+    return _local_refusal(client_host, headers) is None
+
+
+def _local_refusal(client_host: str | None, headers: Mapping[str, str]) -> str | None:
     if client_host not in LOOPBACK_CLIENTS:
         return REFUSAL
 

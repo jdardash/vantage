@@ -4106,6 +4106,8 @@
     // The globe's WebGL buffer is valid only inside the frame that drew it
     // (preserveDrawingBuffer is off), so the copy happens in postRender.
     function screenshot() {
+      var no = global.SDACredits && global.SDACredits.barred ? global.SDACredits.barred('export') : '';
+      if (no) { status(no); return Promise.reject(new Error(no)); }
       return new Promise(function (resolve, reject) {
         var done = false;
         var remove = null;

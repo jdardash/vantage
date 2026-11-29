@@ -31,7 +31,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from sda import __version__ as SDA_VERSION
-from sda import spaceweather
+from sda import owner_gate, spaceweather
 from sda import warnings as weather_warnings
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
@@ -1007,7 +1007,7 @@ _LONDON_CAMERAS_URL = "https://api.tfl.gov.uk/Place/Type/JamCam"
     tags=["WorldView"],
     summary="Optional map-provider tokens for the WorldView frontend",
 )
-def worldview_config():
+def worldview_config(request: Request) -> dict[str, str | None]:
     """Expose optional map tokens read from environment variables.
 
     CESIUM_ION_TOKEN enables Cesium World Terrain and, on the PHOTOREAL 3D
@@ -1015,7 +1015,18 @@ def worldview_config():
     monthly allowance); GOOGLE_MAPS_API_KEY loads the same tiles directly.
     Both are optional; without them the city view extrudes OpenStreetMap
     buildings from /api/buildings.
+
+    Only a page on this machine gets them (owner_gate.local_request): a token
+    sent to the LAN, through a tunnel or to another site could be used by anyone.
     """
+    client = request.client.host if request.client else None
+    if not owner_gate.local_request(client, request.headers):
+        return {"cesium_ion_token": None, "google_maps_api_key": None}
+    return map_tokens()
+
+
+def map_tokens() -> dict[str, str | None]:
+    """The map keys in this process's environment."""
     return {
         "cesium_ion_token": os.environ.get("CESIUM_ION_TOKEN") or None,
         "google_maps_api_key": os.environ.get("GOOGLE_MAPS_API_KEY") or None,

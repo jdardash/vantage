@@ -22,14 +22,14 @@ FAKE_ION = "FAKE-TEST-ION-TOKEN-0002"
 @pytest.fixture(scope="module")
 def built(tmp_path_factory: pytest.TempPathFactory):
     """Build once with both keys in the environment; return (out_dir, live payload)."""
-    from sda.routes.worldview import worldview_config
+    from sda.routes.worldview import map_tokens
 
     out = tmp_path_factory.mktemp("demo-keys") / "dist"
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("GOOGLE_MAPS_API_KEY", FAKE_GOOGLE)
         mp.setenv("CESIUM_ION_TOKEN", FAKE_ION)
         mp.delenv("SDA_TLE_CACHE_DIR", raising=False)
-        live = worldview_config()
+        live = map_tokens()
         build_static_demo(out)
     return out, live
 

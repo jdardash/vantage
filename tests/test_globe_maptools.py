@@ -1420,6 +1420,20 @@ scenario("screenshot_fullscreen", r"""
 """)
 
 
+scenario("screenshot_barred", r"""
+  var s = start();
+  var scene = s.ctx.viewer.scene, before = scene.postRender.fns.length;
+  window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+  await s.mt.action('screenshot');
+  delete window.SDACredits;
+  return { asked: scene.postRender.fns.length - before, status: s.mt.ui.status.textContent };
+""")
+
+
+def test_google_imagery_is_not_saved_as_a_png(ran):
+    assert ran["screenshot_barred"] == {"asked": 0, "status": "Google does not allow it."}
+
+
 def test_screenshot_copies_inside_post_render_and_fullscreen_toggles(ran):
     r = ran["screenshot_fullscreen"]
     # One listener of its own (compass and scale), one more while the shot waits for a frame.

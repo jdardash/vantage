@@ -591,6 +591,7 @@
       opts = opts || {};
       if (m.busy) return Promise.reject(new Error('A capture is already running'));
       if (m.rec) return Promise.reject(new Error('Stop the recording before saving an image'));
+      if (barred()) { setStatus(barred()); return Promise.reject(new Error(barred())); }
       var src0 = canvasEl();
       if (!src0) return Promise.reject(new Error('The globe has no canvas'));
       var want = clampScale(scale);
@@ -635,6 +636,7 @@
 
         function grab() {
           if (done) return;
+          if (barred()) { finish(new Error(barred())); return; }
           var src = canvasEl();
           var resized = s === 1 || src.width >= Math.floor(W0 * s * 0.98);
           var waited = clockFn() - started;
@@ -721,8 +723,15 @@
         : 'REC starting';
     }
 
+    // Google's tiles may not leave the map (static/js/credits.js).
+    function barred() {
+      var credits = global.SDACredits;
+      return credits && credits.barred ? credits.barred('export') : '';
+    }
+
     function record(seconds, opts) {
       opts = opts || {};
+      if (barred()) { setStatus(barred()); return Promise.reject(new Error(barred())); }
       if (m.rec) return Promise.reject(new Error('Already recording'));
       if (m.busy) return Promise.reject(new Error('A capture is already running'));
       var MR = global.MediaRecorder;
@@ -756,6 +765,7 @@
       var k = size.w / 1280 > 1 ? size.w / 1280 : 1;
 
       function frame() {
+        if (barred()) { stop('barred'); return; }
         var c = canvasEl();
         try {
           var cr = coverRect(c.width, c.height, size.w, size.h);

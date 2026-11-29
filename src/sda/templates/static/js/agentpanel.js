@@ -1075,7 +1075,14 @@
 
     // preserveDrawingBuffer is false, so the canvas is only readable in the
     // tick it was drawn: render, then read, with nothing in between.
+    // Why the picture on screen may not go to a model (static/js/credits.js); '' when it may.
+    function pictureBarred() {
+      var credits = global.SDACredits;
+      return credits && typeof credits.barred === 'function' ? credits.barred('ai') : '';
+    }
+
     function snapshotNow(maxWidth) {
+      if (pictureBarred()) return '';
       return guard(function () {
         var viewer = ctx.viewer;
         if (!viewer || !viewer.scene || !viewer.scene.canvas) return '';
@@ -1186,7 +1193,8 @@
       }
       var picture = snapshotNow(SNAPSHOT_MAX_WIDTH);
       if (!picture) {
-        addEntry({ kind: 'note', text: 'The globe view could not be captured, so Claude did not get its picture.' });
+        addEntry({ kind: 'note', text: pictureBarred() ||
+          'The globe view could not be captured, so Claude did not get its picture.' });
         return;
       }
       state.autoLook = true;
@@ -1423,7 +1431,7 @@
       var typed = input.value.trim();
       var picture = snapshotNow(SNAPSHOT_MAX_WIDTH);
       if (!picture) {
-        showStatus('The globe view could not be captured, so nothing was sent.');
+        showStatus(pictureBarred() || 'The globe view could not be captured, so nothing was sent.');
         return;
       }
       if (typed) input.value = '';

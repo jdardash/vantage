@@ -240,6 +240,20 @@ window.SDAPresent = { shareParts: function () {
 await SDACapture.saveImage(1, { download: false });
 return OPS.filter(function (o) { return o[0] === 'text'; }).map(function (o) { return o[1]; });
 """,
+    "barred": r"""
+var p = start();
+var out = [];
+window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+await SDACapture.saveImage(1, { download: false }).catch(function (e) { out.push(e.message); });
+await SDACapture.record(5, { download: false }).catch(function (e) { out.push(e.message); });
+window.SDACredits = undefined;
+var pr = SDACapture.record(5, { download: false });
+pr.catch(function () {});
+window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+for (var i = 0; i < 4; i++) p.viewer.scene.postRender.raiseEvent(p.viewer.scene);
+out.push(byClass(p.mount, 'sdacapture-status')[0].textContent, OPS.filter(function (o) { return o[0] === 'image'; }).length);
+return out;
+""",
     "image_waits_for_tiles": r"""
 var p = start();
 p.viewer.scene.globe.tilesLoaded = false;
@@ -585,3 +599,9 @@ def test_page_wires_the_module():
     assert '<script src="static/js/capture.js"></script>' in page
     text = MODULE.read_text(encoding="utf-8")
     assert not [ch for ch in text if ord(ch) > 126]
+
+
+def test_google_imagery_is_not_saved_or_filmed(ran):
+    """Refused at the start, and a recording stops when the tiles come on under it."""
+    said = "Google does not allow it."
+    assert value(ran, "barred") == [said, said, "Finishing the movie...", 1]

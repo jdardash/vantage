@@ -257,6 +257,32 @@ def test_look_sends_one_picture_back_as_the_next_turn(
     assert out["users"][1].endswith("[with a picture of the view]")
 
 
+def test_no_picture_of_ion_or_google_content_goes_to_a_model(
+    afx: dict[str, Any], answers: dict[str, Any]
+) -> None:
+    out = _adom("""
+        let reads = 0;
+        t.ctx.viewer.scene = { canvas: { get width() { reads++; return 1600; }, height: 900 },
+                               globe: { tilesLoaded: true } };
+        t.ctx.viewer.render = function () {};
+        t.ctx.lookWaitMs = 30;
+        (typeof window !== 'undefined' ? window : globalThis).SDACredits = {
+            barred: (use) => use === 'ai' ? 'Not to an AI model.' : '' };
+        h.routes['POST /api/assistant/chat'] = () => h.input.look;
+        await ready();
+        ask('What does Dhaka look like from above?');
+        await h.waitFor(() => h.text(t.mount, 'agentpanel-note').length > 0);
+        await idle();
+        h.one(t.mount, 'agentpanel-look').dispatch('click', {});
+        await new Promise((r) => setTimeout(r, 60));
+        return { images: h.posts().filter((p) => p.body.image).length, reads: reads,
+                 notes: h.text(t.mount, 'agentpanel-note'),
+                 status: t.mount.textContent.indexOf('Not to an AI model.') >= 0 };
+    """, afx, look=answers["look"])
+    assert out["images"] == 0 and out["reads"] == 0
+    assert out["notes"] == ["Not to an AI model."] and out["status"] is True
+
+
 def test_the_server_agent_cannot_look(afx: dict[str, Any], answers: dict[str, Any]) -> None:
     out = _adom("""
         await ready();
