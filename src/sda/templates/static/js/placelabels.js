@@ -14,6 +14,7 @@
   var CREDIT = 'OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap';
   var LOW_M = 100000;
   var TILTED_DEG = -60;
+  var NEAR_M = 60000;      // from here down at any tilt: sharper than the flat names
   var ROTATED_M = 400000;
   var ROTATED_DEG = 35;
   var MAX_LABELS = 80;
@@ -29,9 +30,9 @@
   // Smaller number wins a place on the screen; px is the text size.
   var STYLES = {
     city: [1, 17], town: [2, 15], village: [4, 13], peak: [5, 12], volcano: [5, 12], lake: [6, 12],
-    suburb: [6, 12], quarter: [8, 12], hamlet: [8, 12], neighbourhood: [9, 11], isolated_dwelling: [11, 11],
-    island: [5, 13], islet: [9, 11], airport: [6, 12], park: [10, 11], poi: [12, 11],
-    motorway: [9, 11], trunk: [10, 11], primary: [10, 11], secondary: [13, 11], tertiary: [14, 10], minor: [15, 10]
+    suburb: [6, 12], quarter: [8, 12], hamlet: [8, 12], neighbourhood: [9, 12], isolated_dwelling: [11, 11],
+    island: [5, 13], islet: [9, 11], airport: [6, 12], park: [10, 12], poi: [10, 12], station: [14, 11],
+    motorway: [9, 12], trunk: [10, 12], primary: [11, 12], secondary: [13, 12], tertiary: [15, 11], minor: [16, 11]
   };
   var WATER = '#9cc9ee';
   var PEAK = '#f1e6cf';
@@ -114,7 +115,7 @@
   // What style a feature takes, or '' for one that is not named on the map.
   function styleOf(layer, cls, rank, z) {
     if (layer === 'transportation_name') return z >= 12 && ROADS[cls] ? cls : '';
-    if (layer === 'poi') return z >= 13 && POI[cls] && rank <= POI_RANK ? 'poi' : '';
+    if (layer === 'poi') return z >= 13 && POI[cls] && rank <= POI_RANK ? (cls === 'railway' ? 'station' : 'poi') : '';
     if (layer === 'park') return 'park';
     if (layer === 'aerodrome_label') return 'airport';
     return STYLES[cls] && cls !== 'park' && cls !== 'poi' && !ROADS[cls] ? cls : '';
@@ -181,8 +182,9 @@
   // ---------------------------------------------------------------------
 
   // Tile zoom for a camera this many metres above the ground.
-  function zoomFor(heightM) {
-    var z = Math.round(Math.log(4e7 / Math.max(200, heightM)) / Math.LN2) - 2;
+  // Looking down there is no distance to fill, so the nine tiles can be finer.
+  function zoomFor(heightM, pitchDeg) {
+    var z = Math.round(Math.log(4e7 / Math.max(200, heightM)) / Math.LN2) - (pitchDeg < -55 ? 1 : 2);
     return Math.max(6, Math.min(14, z));
   }
 
@@ -211,6 +213,7 @@
   // their heads when it is turned: either way these take over.
   function wantsLabels(heightM, pitchDeg, style, headingDeg) {
     if (!(heightM > 0) || style === 'clean') return false;
+    if (heightM < NEAR_M) return true;
     if (heightM < LOW_M && pitchDeg > TILTED_DEG) return true;
     var turn = Math.abs(((Number(headingDeg) || 0) % 360 + 540) % 360 - 180);
     return heightM < ROTATED_M && turn > ROTATED_DEG;
@@ -366,7 +369,7 @@
       var seq = ++m.seq;
       m.failed = false;
       var t = target();
-      var z = zoomFor(Math.max(h, 300));
+      var z = zoomFor(Math.max(h, 300), pitch);
       return Promise.all(tilesAround(t.lon, t.lat, z).map(load)).then(function (lists) {
         if (seq !== m.seq) return 0;
         var all = [];
@@ -427,7 +430,7 @@
     decode: decode,
     zoomFor: zoomFor,
     tilesAround: tilesAround,
-    wantsLabels: wantsLabels,
+    wantsLabels: wantsLabels, styleOf: styleOf, STYLES: STYLES,
     styleOf: styleOf,
     declutter: declutter
   };

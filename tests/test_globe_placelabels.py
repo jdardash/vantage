@@ -131,11 +131,12 @@ var P = global.SDAPlaceLabels; var out = {};
 out.decoded = P.decode(bytes, 12, 2136, 1456);
 try { P.decode(bytes.subarray(0, 60), 12, 1, 1); out.cut = 'no error'; }
 catch (e) { out.cut = e.message; }
-out.zooms = [P.zoomFor(100), P.zoomFor(5000), P.zoomFor(90000), P.zoomFor(1e9)];
+out.zooms = [P.zoomFor(100), P.zoomFor(5000), P.zoomFor(90000), P.zoomFor(1e9), P.zoomFor(60000, -88), P.zoomFor(60000, -25)];
 out.around = P.tilesAround(179.9, 0, 6).map(function (t) { return t.x; }).slice(0, 3);
 out.poles = P.tilesAround(0, 89, 6).length;
-out.wants = [P.wantsLabels(5000, -30, 'on'), P.wantsLabels(5000, -80, 'on'),
+out.wants = [P.wantsLabels(5000, -30, 'on'), P.wantsLabels(8e4, -80, 'on'), P.wantsLabels(5000, -80, 'on'),
   P.wantsLabels(2e5, -30, 'on'), P.wantsLabels(5000, -30, 'clean')];
+out.priority = ['museum', 'railway'].map(function (c) { return P.STYLES[P.styleOf('poi', c, 1, 14)][0]; });
 out.turned = [P.wantsLabels(2e5, -89, 'on', 180), P.wantsLabels(2e5, -89, 'on', 350),
   P.wantsLabels(9e5, -89, 'on', 180), P.wantsLabels(2e5, -89, 'clean', 180)];
 out.city = P.decode(new Uint8Array(Buffer.from(process.argv[4], 'base64')), 14, 4823, 6160);
@@ -168,7 +169,7 @@ var viewer = { camera: { moveEnd: new Ev(), pitch: -0.5, positionWC: new V(7.75,
   GROUND_HIT = new V(7.75, 46, 5900);        // a ridge right in front of the camera
   out.behind = await P.refresh();
   GROUND_HIT = null;
-  viewer.camera.pitch = -1.5;
+  viewer.camera.pitch = -1.5; viewer.camera.positionCartographic.height = 8e4;
   out.above = await P.refresh();
   out.shownRaster = rasterHidden.slice(-1)[0]; out.noCredit = credit.slice(-1)[0];
   viewer.camera.pitch = -0.5; wanted = false;
@@ -211,10 +212,10 @@ def test_tiles_give_named_points_only(ran):
 
 
 def test_zoom_tiles_and_when(ran):
-    assert ran["zooms"] == [14, 11, 7, 6]
+    assert ran["zooms"] == [14, 11, 7, 6, 8, 7]
     assert ran["around"] == [62, 63, 0]  # across the antimeridian
     assert 3 <= ran["poles"] <= 9
-    assert ran["wants"] == [True, False, False, False]
+    assert ran["wants"] == [True, False, True, False, False]
 
 
 def test_a_turned_view_never_shows_the_flat_names_upside_down(ran):
@@ -226,6 +227,7 @@ def test_a_city_has_streets_parks_and_landmarks(ran):
     assert [(r["name"], r["cls"]) for r in ran["city"]] == [
         ("Big museum", "poi"), ("The park", "park"), ("Broadway", "primary"),
         ("Airport", "airport")]
+    assert ran["priority"][0] < ran["priority"][1]  # a museum before a subway station
     assert ran["far"] == 2  # only the park and the airport from further away
 
 
