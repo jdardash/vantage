@@ -108,6 +108,7 @@ STATIC_CONTENT_TYPES: dict[str, str] = {
     ".webmanifest": "application/manifest+json",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".jpg": "image/jpeg",
     ".ico": "image/vnd.microsoft.icon",
     ".txt": "text/plain; charset=utf-8",
     # the 3D aircraft, ship and spacecraft models (static/models, from

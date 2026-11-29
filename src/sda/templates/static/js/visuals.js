@@ -35,6 +35,7 @@
   var PANEL_TITLE = 'Visual quality';
   var STYLE_ID = 'sda-visuals-style';
   var STORE_KEY = 'sda.visuals.v1';
+  var STORE_REV = 2;
   var FPS_WINDOW_MS = 2000;
   var BASEMAP_CHECK_MS = 1000;
   var MIN_SCALE = 0.5;
@@ -55,7 +56,9 @@
       perFragment: true, models: 'high' }
   };
 
-  var DEFAULT_OPTS = { daylight: false, lighting: true, cityLights: true, atmosphere: true, fog: true,
+  // Daylight is the default, as on any map: the night side is a choice, not something
+  // that hides half the planet from whoever opens the page at 06:40 UTC.
+  var DEFAULT_OPTS = { daylight: true, lighting: true, cityLights: true, atmosphere: true, fog: true,
     fxaa: true, glow: true, sunMoon: true };
 
   var OPTION_LABELS = [
@@ -72,7 +75,12 @@
   ];
 
   // Lighting fades out below these camera heights so a close view stays lit.
-  var FADES = { lightingOut: 2.0e6, lightingIn: 6.0e6, nightOut: 2.0e6, nightIn: 6.0e6 };
+  // The night pair is measured from the Earth's centre and works the other way: at
+  // nightFadeOut the dark side shows its imagery and city lights in full, at
+  // nightFadeIn only a twentieth of them. At 2,000 and 6,000 km the whole far view
+  // sat past the dark end, so the night side was plain black.
+  var FADES = { lightingOut: 2.0e6, lightingIn: 6.0e6, nightOut: 1.0e7, nightIn: 2.0e8 };
+  var CITY_LIGHT_BRIGHTNESS = 3.0;
   // Coming back out, the sun takes over again only above lightingOut * this.
   var CLOSE_HYSTERESIS = 1.1;
   // Cesium's SunLight shines at 2.0; the flashlight matches it.
@@ -193,6 +201,14 @@
     }
   }
 
+  // Settings saved before rev 2 carry daylight: false because that was the default,
+  // not because anyone chose it, so that one value is dropped once.
+  function mergeOpts(stored) {
+    var opts = Object.assign({}, DEFAULT_OPTS, (stored && stored.opts) || {});
+    if (!stored || stored.rev !== STORE_REV) opts.daylight = DEFAULT_OPTS.daylight;
+    return opts;
+  }
+
   function saveStored(v) {
     try {
       if (global.localStorage) global.localStorage.setItem(STORE_KEY, JSON.stringify(v));
@@ -232,7 +248,7 @@
       enabled: true,
       preset: PRESETS[stored.preset] ? stored.preset : 'medium',
       auto: stored.auto !== false,
-      opts: Object.assign({}, DEFAULT_OPTS, stored.opts || {}),
+      opts: mergeOpts(stored),
       scale: 1, low: 0, high: 0, fps: 0, frames: 0, winStart: 0,
       glow: null, glowBroken: false, night: null, lastBasemap: null, lastBasemapCheck: 0,
       note: '', lightMode: null, flashlight: null, hiddenNight: [], applied: null
@@ -289,7 +305,7 @@
           var layer = new C.ImageryLayer(blackMarbleProvider());
           layer.dayAlpha = 0.0;
           layer.nightAlpha = 1.0;
-          layer.brightness = 2.0;
+          layer.brightness = CITY_LIGHT_BRIGHTNESS;
           var at = Array.isArray(global.basemapLayers) ? global.basemapLayers.length : 1;
           layers.add(layer, Math.min(at, layers.length));
           m.night = layer;
@@ -531,7 +547,7 @@
     }
 
     function persist() {
-      saveStored({ preset: m.preset, auto: m.auto, opts: m.opts });
+      saveStored({ rev: STORE_REV, preset: m.preset, auto: m.auto, opts: m.opts });
     }
 
     function setPreset(name) {

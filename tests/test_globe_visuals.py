@@ -44,7 +44,8 @@ Layers.prototype.remove = function (l) { var at = this.list.indexOf(l);
 Object.defineProperty(Layers.prototype, 'length',
   { get: function () { return this.list.length; } });
 
-var STORE = {};
+// Sun lighting chosen: the module's own default is daylight, tested on its own below.
+var STORE = { 'sda.visuals.v1': JSON.stringify({ rev: 2, opts: { daylight: false } }) };
 var localStorage = { getItem: function (k) { return k in STORE ? STORE[k] : null; },
   setItem: function (k, v) { STORE[k] = String(v); } };
 this.localStorage = localStorage;
@@ -350,6 +351,25 @@ return { before: before, on: on, off: off, nightBasemap: nightBase.show,
   lighting: g.enableLighting };
 """)
 
+scenario("daylight_is_the_default", r"""
+delete STORE['sda.visuals.v1'];
+SDAVisuals.init(ctx);
+var s = SDAVisuals.state();
+return { daylight: SDAVisuals.isDaylight(), mode: s.lightMode, lighting: g.enableLighting };
+""")
+
+scenario("old_store_takes_the_new_default", r"""
+STORE['sda.visuals.v1'] = JSON.stringify(
+  { preset: 'high', opts: { daylight: false, fog: false } });
+SDAVisuals.init(ctx);
+var first = SDAVisuals.state();
+SDAVisuals.setOption('daylight', false);
+SDAVisuals.init({ viewer: v, mount: new El('div') });
+var again = SDAVisuals.state();
+return { first: first.opts.daylight, fog: first.opts.fog, preset: first.preset,
+  chosen: again.opts.daylight };
+""")
+
 scenario("daylight_persists", r"""
 SDAVisuals.init(ctx);
 SDAVisuals.setOption('daylight', true);
@@ -445,7 +465,7 @@ def test_defaults_on_init(ran):
     assert r["fog"] and r["fxaa"] and r["glow"]
     assert r["builtInBloom"] is False          # the page's detection glow is left alone
     assert r["sse"] == 2 and r["scale"] == 1.0
-    assert r["fades"] == [2.0e6, 6.0e6, 2.0e6, 6.0e6]
+    assert r["fades"] == [2.0e6, 6.0e6, 1.0e7, 2.0e8]
     assert r["layers"][:2] == ["blue", "esri"]
     assert "VIIRS_Black_Marble" in r["layers"][2] and len(r["layers"]) == 3
     assert r["night"] == {"day": 0, "night": 1}
@@ -558,6 +578,19 @@ def test_the_sun_and_moon_show_on_the_globe(ran):
         "init": [True, True], "off": [False, False], "on": [True, True],
         "skyOpen": [True, True], "afterSky": [False, False],
         "disabled": [False, False], "stored": True}
+
+
+@needs_node
+def test_daylight_is_the_default_view(ran):
+    assert value(ran, "daylight_is_the_default") == {
+        "daylight": True, "mode": "daylight", "lighting": False}
+
+
+@needs_node
+def test_settings_from_before_the_default_changed(ran):
+    """The old stored false was never a choice; a false stored since then is."""
+    assert value(ran, "old_store_takes_the_new_default") == {
+        "first": True, "fog": False, "preset": "high", "chosen": False}
 
 
 @needs_node

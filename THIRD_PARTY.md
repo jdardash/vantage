@@ -604,3 +604,11 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 | Point rain beside the nowcast | Open-Meteo forecast API, `minutely_15=precipitation`, read by the browser | CC BY 4.0 data, non-commercial use; credited on screen |
 | Nowcast method in `loops.js` (`blockMotion`, `extrapolate`) | The extrapolation baseline of pysteps (`pysteps.motion` block and Lucas-Kanade motion fields, `pysteps.extrapolation.semilagrangian`), https://github.com/pySTEPS/pysteps; method only, written here, no code copied | BSD-3-Clause, Copyright (c) 2019, PySteps developers |
 | Donor search | `reference/satvis` shows live IEM N0R through WMS only; nothing in `reference/` loops archived radar or nowcasts, so the loop player follows this repo's `weather.js` and the rest is ours | Ours |
+
+## Star map (round 1 of the Google Earth look)
+
+| What | Source | Terms |
+| --- | --- | --- |
+| Milky Way in `static/data/starmap/*.jpg` (the sky box of the globe) | Deep Star Maps 2020, `milkyway_2020_4k.exr`, NASA/Goddard Space Flight Center Scientific Visualization Studio, https://svs.gsfc.nasa.gov/4851 (fetched 2026-11-28); Gaia DR2: ESA/Gaia/DPAC. Cut into six faces and tone-mapped by `scripts/build_starmap.py` | Public domain (NASA SVS); credit asked and given here |
+| Stars drawn on the faces | The Hipparcos and Tycho stars already in `static/data/sky.json` and `sky8.json` (d3-celestial) | BSD-3-Clause, see the sky data row above |
+| Orientation | Checked against Cesium's own `tycho2t3_80` faces by correlation; no Cesium image is shipped | Ours |

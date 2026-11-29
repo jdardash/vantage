@@ -700,7 +700,7 @@
     <h3>Data Layers</h3>
     <div class="panel-body">
       <label class="layer-toggle">
-        <input type="checkbox" id="layer-satellites" checked>
+        <input type="checkbox" id="layer-satellites">
         <span>Satellites [S]</span>
         <span class="count" id="count-sat">0</span>
       </label>
@@ -784,7 +784,7 @@
         <span class="count" id="count-infra">0</span>
       </label>
       <label class="layer-toggle">
-        <input type="checkbox" id="layer-orbitviz" checked>
+        <input type="checkbox" id="layer-orbitviz">
         <span>Orbit visuals</span>
         <span class="count" id="count-orbitviz">0</span>
       </label>
@@ -1442,8 +1442,8 @@ var detectionLevel = 'off'; // off, sparse, full
 var currentViewMode = 'normal';
 
 var layerState = {
-  satellites: true, orbits: false, flights: false, military: false,
-  quakes: false, traffic: false, cctv: false, aurora: false, conflict: false, orbitviz: true, infra: false, aviation: false, intel: false, maritime: false, peaks: false, weather: false, eonet: false, conjunctions: true,
+  satellites: false, orbits: false, flights: false, military: false,
+  quakes: false, traffic: false, cctv: false, aurora: false, conflict: false, orbitviz: false, infra: false, aviation: false, intel: false, maritime: false, peaks: false, weather: false, eonet: false, conjunctions: false,
   covariance: false, sensors: false, trails: false, declutter: true
 };
 
@@ -1845,6 +1845,21 @@ function initExtensions() {
   });
 }
 
+// The Milky Way and the bright stars around the globe: NASA's Deep Star Maps 2020
+// with Hipparcos and Tycho stars (scripts/build_starmap.py). Cesium's own low
+// resolution sky stays when a face does not load.
+function applyStarMap(scene) {
+  var base = 'static/data/starmap/';
+  Promise.all(['px', 'mx', 'py', 'my', 'pz', 'mz'].map(function(face) {
+    return Cesium.Resource.fetchImage({ url: base + face + '.jpg' });
+  })).then(function(f) {
+    scene.skyBox = new Cesium.SkyBox({ sources: {
+      positiveX: f[0], negativeX: f[1], positiveY: f[2],
+      negativeY: f[3], positiveZ: f[4], negativeZ: f[5]
+    } });
+  }).catch(function() { /* the default sky box stays */ });
+}
+
 // ===== CESIUM INIT =====
 function initCesium() {
   setLoadingProgress(10, 'LOADING GLOBE ENGINE...');
@@ -1889,10 +1904,10 @@ function initCesium() {
   globe.baseColor = Cesium.Color.fromCssColorString('#0b1c2c');
   globe.showGroundAtmosphere = false;
 
+  // The plain physical blue limb: no hue, saturation or brightness shifts, which
+  // used to leave a thin grey ring. visuals.js turns the ground haze on.
   scene.skyAtmosphere.show = true;
-  scene.skyAtmosphere.hueShift = -0.05;
-  scene.skyAtmosphere.saturationShift = -0.4;
-  scene.skyAtmosphere.brightnessShift = -0.3;
+  applyStarMap(scene);
   scene.sun.show = false;
   scene.moon.show = false;
 
@@ -2249,6 +2264,7 @@ async function initSatEngine() {
     if (!satEngine.points) {
       satEngine.points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
       satEngine.labels = viewer.scene.primitives.add(new Cesium.LabelCollection());
+      satEngine.points.show = satEngine.labels.show = layerState.satellites;
       viewer.scene.preUpdate.addEventListener(satEngineFrame);
     }
     initSatWorker();
@@ -2366,13 +2382,47 @@ async function switchCatalogGroup(group) {
   }
 }
 
+// With the layer off nothing is drawn, but search, the sky view, what's here and a
+// selected object still read positions, so they are refreshed slowly, not frozen.
+var SAT_OFF_IDLE_MS = 20000;
+var SAT_OFF_BUSY_MS = 1000;
+function satOffGapMs() {
+  var busy = satEngine.selectedId != null || roster.length > 0 || camState.mode !== 'free' ||
+    !!(window.SDASkyView && SDASkyView.isActive && SDASkyView.isActive());
+  return busy ? SAT_OFF_BUSY_MS : SAT_OFF_IDLE_MS;
+}
+
+// The selected satellite while the layer is off: one dot and its name.
+var soloSatEntity = null;
+function syncSoloSat() {
+  var s = satEngine.selectedId != null ? satEngine.byNoradId[satEngine.selectedId] : null;
+  var want = s && !layerState.satellites ? s : null;
+  if (soloSatEntity && (!want || soloSatEntity.sdaNorad !== want.noradId)) {
+    viewer.entities.remove(soloSatEntity);
+    soloSatEntity = null;
+  }
+  if (!want || soloSatEntity) return;
+  soloSatEntity = viewer.entities.add({
+    name: s.name,
+    properties: { type: 'satellite', detail_rows: [['NORAD ID', String(s.noradId)], ['REGIME', s.regime]] },
+    position: new Cesium.CallbackProperty(function() { return s.point.position; }, false),
+    point: { pixelSize: 9, color: s.color, outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
+    label: { text: s.name, font: '13px Roboto, "Segoe UI", sans-serif', outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -16) }
+  });
+  soloSatEntity.sdaNorad = s.noradId;
+}
+
 function satEngineFrame() {
-  if (!satEngine.active || !layerState.satellites) return;
+  if (!satEngine.active) return;
   var sats = satEngine.sats;
   var n = sats.length;
   if (!n) return;
 
   var nowMs = performance.now();
+  var off = !layerState.satellites;
+  if (off && satEngine.offAt !== undefined && nowMs - satEngine.offAt < satOffGapMs()) return;
+  if (off && (!satEngine.worker || satEngine.workerReady || satEngine.workerFailed)) satEngine.offAt = nowMs;
 
   if (satEngine.workerReady && !satEngine.workerFailed) {
     var minGap = 1000 / satEngine.workerHz;
@@ -2519,6 +2569,7 @@ function selectSatellite(noradId) {
   info.appendChild(makeInfoRow('REGIME', s.regime));
 
   drawSelectedOrbit(s);
+  syncSoloSat();
   satEngine.lastLabelRebuild = 0;
   sendServerTrackSubscription();
   updatePinButton();
@@ -2549,6 +2600,7 @@ function clearSatSelection() {
     prev.point.outlineWidth = 1;
   }
   satEngine.selectedId = null;
+  syncSoloSat();
   removeSelectedTrack();
   updatePinButton();
   if (sensorState.covering && Object.keys(sensorState.covering).length) {
@@ -4148,6 +4200,8 @@ function toggleLayer(layer, enabled) {
     if (satEngine.active) {
       satEngine.points.show = enabled;
       satEngine.labels.show = enabled;
+      satEngine.offAt = undefined;
+      syncSoloSat();
       if (!enabled) { clearSatSelection(); }
     } else {
       for (id in satEntities) { satEntities[id].show = enabled; }
@@ -5647,6 +5701,9 @@ async function init() {
     initExtensions();
     if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
     registerServiceWorker();
+
+    // Orbit visuals start with their layer box; the module itself starts on.
+    if (window.SDAOrbitViz && !layerState.orbitviz) SDAOrbitViz.setEnabled(false);
 
     // Orbits and earthquakes load on-demand when user enables the layer
     // This matches how LeoLabs/keeptrack handle it: globe plus dots first, detail on interaction
