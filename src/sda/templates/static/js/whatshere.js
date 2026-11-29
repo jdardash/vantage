@@ -216,30 +216,45 @@
   // ---------------------------------------------------------------------
 
   var STYLE_CSS = [
-    '.wh-card { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); z-index: 46;',
-    '  width: 360px; max-width: 92vw; max-height: 52vh; overflow-y: auto; box-sizing: border-box;',
-    '  background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #ffb000); border-radius: 4px;',
-    '  font-family: "JetBrains Mono", monospace; color: var(--hud-text, #ffb000); font-size: 10px;',
-    '  padding: 6px 8px 8px; }',
-    '.wh-head { display: flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: 1px;',
-    '  margin-bottom: 4px; color: var(--hud-color, #ffb000); }',
-    '.wh-head span { flex: 1; }',
-    '.wh-btn { background: none; border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color, #ffb000);',
-    '  font: inherit; font-size: 9px; padding: 1px 6px; cursor: pointer; border-radius: 2px; }',
-    '.wh-place { font-size: 11px; margin-bottom: 3px; line-height: 1.35; }',
-    '.wh-row { margin: 2px 0; line-height: 1.4; }',
-    '.wh-label { color: var(--hud-dim, #7a5500); margin-right: 4px; }',
-    '.wh-sec { margin-top: 5px; border-top: 1px solid rgba(255,176,0,0.12); padding-top: 3px; }',
-    '.wh-sec-title { color: var(--hud-dim, #7a5500); font-size: 9px; letter-spacing: 1px; }',
-    '.wh-link { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 1px 0;',
-    '  color: var(--hud-color, #ffb000); font: inherit; cursor: pointer; overflow: hidden;',
-    '  text-overflow: ellipsis; white-space: nowrap; }',
+    '.wh-card { position: fixed; right: 16px; top: 16px; z-index: 46; width: 360px; max-width: calc(100vw - 16px);',
+    '  max-height: calc(100vh - 330px); min-height: 180px; overflow-y: auto; box-sizing: border-box; background: #24272c; color: #e8eaed;',
+    '  border-radius: 16px; box-shadow: 0 2px 16px rgba(0,0,0,0.5); font-size: 13px; line-height: 1.45; padding: 0 16px 14px; }',
+    '.wh-card, .wh-card button { font-family: Roboto, "Segoe UI", system-ui, sans-serif; }',
+    '.wh-photo { display: block; width: calc(100% + 32px); margin: 0 -16px; height: 150px; object-fit: cover; border-radius: 16px 16px 0 0; cursor: pointer; }',
+    '.wh-head { display: flex; align-items: flex-start; gap: 8px; padding-top: 14px; }',
+    '.wh-title { flex: 1; margin: 0; font-size: 20px; line-height: 1.25; font-weight: 400; letter-spacing: 0; color: #fff;',
+    '  text-transform: none; border: 0; padding: 0; overflow-wrap: anywhere; }',
+    '.wh-btn { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.08);',
+    '  color: #e8eaed; font-size: 18px; line-height: 1; cursor: pointer; }',
+    '.wh-btn:hover { background: rgba(255,255,255,0.16); }',
+    '.wh-place { color: #bdc1c6; margin: 2px 0 10px; }',
+    '.wh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }',
+    '.wh-act { min-height: 34px; padding: 0 14px; border: 1px solid #5f6368; border-radius: 17px; background: transparent;',
+    '  color: #8ab4f8; font-size: 13px; font-weight: 500; cursor: pointer; }',
+    '.wh-act:hover { background: rgba(138,180,248,0.1); }',
+    '.wh-act.wh-main { background: #8ab4f8; border-color: #8ab4f8; color: #101418; }',
+    '.wh-about { margin: 0 0 12px; }',
+    '.wh-about a { color: #8ab4f8; text-decoration: none; }',
+    '.wh-about a:hover { text-decoration: underline; }',
+    '.wh-row { display: flex; gap: 12px; margin: 4px 0; }',
+    '.wh-label { flex: none; width: 76px; color: #9aa0a6; }',
+    '.wh-more { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px; }',
+    '.wh-more > summary { cursor: pointer; color: #8ab4f8; font-weight: 500; padding: 6px 0; }',
+    '.wh-sec { margin-top: 8px; }',
+    '.wh-sec-title { color: #9aa0a6; font-size: 12px; text-transform: lowercase; }',
+    '.wh-sec-title::first-letter { text-transform: uppercase; }',
+    '.wh-link { display: block; width: 100%; min-height: 26px; text-align: left; background: none; border: 0; padding: 2px 0;',
+    '  color: #8ab4f8; font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
     '.wh-link:hover { text-decoration: underline; }',
-    '.wh-muted { color: var(--hud-dim, #7a5500); }',
-    '.wh-foot { margin-top: 5px; font-size: 8px; color: var(--hud-dim, #7a5500); }',
-    '.wh-help { font-size: 9px; color: var(--hud-dim, #7a5500); margin-bottom: 6px; line-height: 1.4; }',
-    '.wh-check { display: flex; gap: 5px; align-items: center; font-size: 9px; margin-bottom: 5px; }',
-    '@media (max-width: 760px) { .wh-card { bottom: 110px; } }'
+    '.wh-muted { color: #bdc1c6; }',
+    '.wh-foot { margin-top: 12px; font-size: 11px; color: #9aa0a6; }',
+    '.wh-help { margin-bottom: 8px; line-height: 1.45; }',
+    '.wh-check { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }',
+    'body.wh-open .eu-snack { z-index: 47; }',
+    '@media (max-width: 760px) { .wh-card { left: 8px; right: 8px; top: auto; width: auto;',
+    '  bottom: calc(60px + var(--eu-strip, 24px)); max-height: 46vh; }',
+    '  .wh-btn, .wh-act, .wh-link { min-height: 44px; } .wh-btn { width: 44px; } .wh-act { border-radius: 22px; }',
+    '  body.wh-open .mt-nav { display: none; } }'
   ].join('\n');
 
   function injectStyle(doc) {
@@ -384,6 +399,149 @@
       if (m.card && m.card.parentNode) m.card.parentNode.removeChild(m.card);
       m.card = null;
       m.point = null;
+      dropPin();
+      if (doc.body && doc.body.classList) doc.body.classList.remove('wh-open');
+    }
+
+    // -- the pin ----------------------------------------------------------
+
+    // A drop with a white dot, its point on the place. Drawn here, so it is nobody's artwork.
+    function pinImage() {
+      if (m.pinImage !== undefined) return m.pinImage;
+      m.pinImage = null;
+      try {
+        var c = doc.createElement('canvas');
+        c.width = 56; c.height = 80;
+        var g = c.getContext('2d');
+        g.beginPath();
+        g.moveTo(28, 78);
+        g.bezierCurveTo(24, 58, 4, 48, 4, 27);
+        g.arc(28, 27, 24, Math.PI, 0, false);
+        g.bezierCurveTo(52, 48, 32, 58, 28, 78);
+        g.closePath();
+        g.fillStyle = '#ea4335';
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = 'rgba(80, 10, 5, 0.55)';
+        g.stroke();
+        g.beginPath();
+        g.arc(28, 27, 9, 0, Math.PI * 2);
+        g.fillStyle = '#fff';
+        g.fill();
+        m.pinImage = c;
+      } catch (e) { m.pinImage = null; }
+      return m.pinImage;
+    }
+
+    function dropPin(p) {
+      try {
+        if (m.pin) viewer.entities.remove(m.pin);
+      } catch (e) { /* gone */ }
+      m.pin = null;
+      if (!p || !C || !viewer.entities || typeof viewer.entities.add !== 'function') return;
+      var img = pinImage();
+      try {
+        m.pin = viewer.entities.add({
+          name: p.name || 'Dropped pin',
+          position: C.Cartesian3.fromDegrees(p.lon, p.lat),
+          billboard: img ? { image: img, width: 28, height: 40,
+            verticalOrigin: C.VerticalOrigin && C.VerticalOrigin.BOTTOM,
+            heightReference: C.HeightReference && C.HeightReference.CLAMP_TO_GROUND,
+            disableDepthTestDistance: 1e7 } : undefined
+        });
+        m.pin.sdaPick = function () {};
+      } catch (e) { m.pin = null; }
+    }
+
+    function say(text) {
+      var ui = global.SDAEarthUI;
+      if (ui && typeof ui.snack === 'function' && ui.snack(text)) return;
+      note(text);
+    }
+
+    function nameOf() { return (m.title && m.title.textContent) || 'Dropped pin'; }
+
+    function shareLink(p) {
+      var loc = global.location || {};
+      var h = viewer.camera && viewer.camera.positionCartographic ? viewer.camera.positionCartographic.height : 6000;
+      return (loc.origin || '') + (loc.pathname || '/worldview') + '#v=1&c=' + p.lon.toFixed(6) + ',' + p.lat.toFixed(6) +
+        ',' + Math.round(Math.max(500, Math.min(h, 2e7))) + ',0,-90,0';
+    }
+
+    function actions(p) {
+      var row = el('div', 'wh-actions');
+      function act(label, title, run, main) {
+        var b = button('wh-act' + (main ? ' wh-main' : ''), label, title);
+        b.addEventListener('click', run);
+        row.appendChild(b);
+      }
+      var mt = mapTools();
+      var dirs = global.SDADirections;
+      if (dirs && typeof dirs.setTo === 'function') {
+        act('Directions', 'Directions to here', function () {
+          dirs.setTo({ lat: p.lat, lon: p.lon, name: nameOf() });
+          var ui = global.SDAEarthUI;
+          if (ui && typeof ui.reveal === 'function') ui.reveal('ext-directions');
+        }, true);
+      }
+      if (mt && typeof mt.addPin === 'function') {
+        act('Save', 'Save this place to your pins', function () {
+          mt.addPin(p.lat, p.lon, nameOf());
+          say(nameOf() + ' is saved to your pins (Measure, Drawings).');
+        });
+      }
+      if (mt && typeof mt.startTool === 'function' && typeof mt.addPoint === 'function') {
+        act('Measure', 'Measure a distance from here', function () {
+          close();
+          mt.startTool('dist');
+          mt.addPoint({ lat: p.lat, lon: p.lon, height: 0 });
+        });
+      }
+      act('Copy link', 'Copy a link that opens here', function () {
+        var url = shareLink(p);
+        var clip = global.navigator && global.navigator.clipboard;
+        if (!clip || typeof clip.writeText !== 'function') { say(url); return; }
+        clip.writeText(url).then(function () { say('Link copied.'); }, function () { say(url); });
+      });
+      if (global.SDASummit && typeof global.SDASummit.open === 'function') {
+        act('Conditions', 'Mountain weather and conditions here', function () {
+          close();
+          global.SDASummit.open({ lat: p.lat, lon: p.lon });
+        });
+      }
+      return row;
+    }
+
+    // The Wikipedia article of a searched place, when one by that name stands where it does.
+    function about(card, slot, p, name, live) {
+      if (ctx.isStatic || !name) return;
+      getJson(api + '/api/wiki/summary?title=' + encodeURIComponent(name)).then(function (a) {
+        if (!live() || !a || a.error || !a.extract || !isNum(a.lat) || !isNum(a.lon)) return;
+        var dLat = (a.lat - p.lat) * 111.2;
+        var dLon = ((a.lon - p.lon + 540) % 360 - 180) * 111.2 * Math.cos(p.lat * D2R);
+        if (Math.sqrt(dLat * dLat + dLon * dLon) > (p.reachKm || 30)) return; // another place of that name
+        var K = global.SDAKnowledge || {};
+        var img = K.safeImage ? K.safeImage(a.thumb_url) : null;
+        var page = K.safeLink ? K.safeLink(a.page_url) : null;
+        if (img) {
+          var pic = el('img', 'wh-photo');
+          pic.setAttribute('src', img);
+          pic.setAttribute('alt', String(a.title || name));
+          pic.addEventListener('error', function () { if (pic.parentNode) pic.parentNode.removeChild(pic); });
+          if (page) pic.addEventListener('click', function () { global.open(page, '_blank', 'noopener'); });
+          card.insertBefore(pic, card.children[0]);
+        }
+        var text = String(a.extract);
+        slot.appendChild(el('span', null, text.length > 260 ? text.slice(0, 260).replace(/\s+\S*$/, '') + '...  ' : text + '  '));
+        if (page) {
+          var link = el('a', null, 'Wikipedia (CC BY-SA 4.0)');
+          link.setAttribute('href', page);
+          link.setAttribute('target', '_blank');
+          link.setAttribute('rel', 'noopener');
+          slot.appendChild(link);
+        }
+        slot.className = 'wh-about';
+      }, function () { /* the card stands without it */ });
     }
 
     function flyTo(lat, lon, heightM) {
@@ -436,18 +594,27 @@
       m.point = { lat: lat, lon: lon };
       var nowMs = Date.now();
 
+      var known = opts && opts.name ? String(opts.name) : '';
       var card = el('div', 'wh-card');
       card.setAttribute('role', 'dialog');
-      card.setAttribute('aria-label', "What's here");
+      card.setAttribute('aria-label', known || "What's here");
       var head = el('div', 'wh-head');
-      head.appendChild(el('span', null, "WHAT'S HERE"));
-      var shut = button('wh-btn', 'X', 'Close (Esc)');
+      var title = el('h2', 'wh-title', known || 'Dropped pin');
+      m.title = title;
+      head.appendChild(title);
+      var shut = button('wh-btn', '\u00d7', 'Close (Esc)');
       shut.setAttribute('aria-label', 'Close');
       shut.addEventListener('click', close);
       head.appendChild(shut);
       card.appendChild(head);
-      var place = el('div', 'wh-place wh-muted', 'Finding the place...');
+      var place = el('div', 'wh-place wh-muted', (opts && opts.detail) || 'Finding the place...');
       card.appendChild(place);
+      card.appendChild(actions({ lat: lat, lon: lon }));
+      var slot = el('div', null);
+      card.appendChild(slot);
+      dropPin({ lat: lat, lon: lon, name: known });
+      if (doc.body && doc.body.classList) doc.body.classList.add('wh-open');
+      if (known) about(card, slot, { lat: lat, lon: lon, reachKm: opts.reachKm }, known, live);
       var coordRow = row('Coords', coordsText(lat, lon));
       coordRow.children[1].className = '';
       card.appendChild(coordRow);
@@ -457,9 +624,12 @@
       card.appendChild(elevRow);
       card.appendChild(timeRow);
       card.appendChild(wxRow);
-      var sats = section(card, 'SATELLITES OVERHEAD');
-      var cams = section(card, 'NEAREST CAMERAS');
-      var peaks = section(card, 'NEAREST PEAKS');
+      var more = el('details', 'wh-more');
+      more.appendChild(el('summary', null, 'Cameras, peaks and satellites here'));
+      card.appendChild(more);
+      var sats = section(more, 'SATELLITES OVERHEAD');
+      var cams = section(more, 'NEAREST CAMERAS');
+      var peaks = section(more, 'NEAREST PEAKS');
       card.appendChild(el('div', 'wh-foot',
         'Weather and elevation: Open-Meteo (CC BY 4.0). Place: OpenStreetMap Nominatim (ODbL).'));
       doc.body.appendChild(card);
@@ -472,12 +642,13 @@
       }
 
       // Place
-      placeName(lat, lon).then(function (name) {
+      if (!(opts && opts.detail)) placeName(lat, lon).then(function (name) {
         if (!live()) return;
         if (name === null) {
           place.textContent = 'Place lookup needs the live server or map tools.';
           return;
         }
+        if (!known && name) title.textContent = String(name).split(',')[0];
         place.textContent = name || 'No named place here (open water or remote land).';
         place.className = name ? 'wh-place' : 'wh-place wh-muted';
       }, function () {
@@ -696,7 +867,7 @@
 
   global.SDAWhatsHere = {
     init: init,
-    open: function (p) { return instance ? instance.open(p) : false; },
+    open: function (p, opts) { return instance ? instance.open(p, opts) : false; },
     openAtCentre: function () { return instance ? instance.openAtCentre() : false; },
     close: function () { if (instance) instance.close(); },
     isOpen: function () { return !!(instance && instance.isOpen()); },

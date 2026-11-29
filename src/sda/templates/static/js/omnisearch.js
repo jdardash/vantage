@@ -236,10 +236,10 @@
     var d = bboxKm(extra.bbox);
     if (kind === 'peak' || type === 'peak' || type === 'volcano') return { range: 9000, pitch: -20 };
     if (kind === 'coordinate') return { range: 6000, pitch: -35 };
-    if (SETTLEMENT.indexOf(type) >= 0) {
+    if (SETTLEMENT.indexOf(type) >= 0 && (type === 'valley' || d === null || d < 12)) {
       return { range: d === null ? 5000 : clampTo(d * 900, 2000, 9000), pitch: -30 };
     }
-    if (type === 'city' || type === 'municipality') {
+    if (type === 'city' || type === 'municipality' || SETTLEMENT.indexOf(type) >= 0) {
       return { range: d === null ? 15000 : clampTo(d * 800, 6000, 35000), pitch: -45 };
     }
     var land = mainland(row);
@@ -642,7 +642,13 @@
         note('Search: peak ' + r.name + (isNum(extra.elev_m) ? ' (' + Math.round(extra.elev_m) + ' m)' : ''));
         return true;
       }
-      flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)));
+      var view = placeView(r, aspectOf(viewer));
+      flew = flyToTarget(viewer, r.lon, r.lat, view);
+      var wh = global.SDAWhatsHere;
+      if (wh && typeof wh.open === 'function') {
+        wh.open({ lat: r.lat, lon: r.lon }, { quiet: true, name: r.kind === 'coordinate' ? '' : r.name,
+          detail: r.kind === 'coordinate' ? '' : r.detail, reachKm: Math.max(30, (bboxKm(extra.bbox) || 0) / 2, view.range / 1000) });
+      }
       note('Search: flying to ' + r.name);
       return flew;
     }

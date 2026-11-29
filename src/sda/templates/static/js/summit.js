@@ -697,7 +697,11 @@
       }
       if (!m.rightClick || !viewer || !C || !C.ScreenSpaceEventHandler || !viewer.scene) return;
       m.handler = new C.ScreenSpaceEventHandler(viewer.scene.canvas);
-      m.handler.setInputAction(function (ev) { openAtScreen(ev && ev.position); },
+      m.handler.setInputAction(function (ev) {
+        // Asked for here, so the place card steps aside: one click, one card.
+        if (global.SDAWhatsHere && typeof global.SDAWhatsHere.close === 'function') global.SDAWhatsHere.close();
+        openAtScreen(ev && ev.position);
+      },
         C.ScreenSpaceEventType.RIGHT_CLICK);
     }
 

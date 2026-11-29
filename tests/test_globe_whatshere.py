@@ -1,9 +1,11 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the "What's here?" card (static/js/whatshere.js), run under Node."""
 
 from __future__ import annotations
 
 import math
 import re
+from pathlib import Path
 
 import pytest
 
@@ -199,7 +201,7 @@ scenario("right_click_card", r"""
   byClass(sec('SATELLITES OVERHEAD'), 'wh-link')[1].fire('click');
   out.opened = opened; out.summit = summit; out.selected = k.ctx.selected;
   out.camFly = [camFly.lon, camFly.lat, camFly.h];
-  byText(card(), 'X')[0].fire('click');
+  byText(card(), '\u00d7')[0].fire('click');
   out.closed = card() === null;
   return out;
 """)
@@ -393,3 +395,63 @@ scenario("panel_collapse", r"""
 
 def test_panel_head_toggles_once_alongside_the_page_binding(ran):
     assert ran["panel_collapse"] is True
+
+
+scenario("a_searched_place", r"""
+  serveAll();
+  route('/api/wiki/summary', { title: 'Matterhorn', lat: 45.9763, lon: 7.6586,
+    extract: 'The Matterhorn is a mountain of the Alps.', thumb_url: 'https://upload.wikimedia.org/m.jpg',
+    page_url: 'https://en.wikipedia.org/wiki/Matterhorn' });
+  window.SDAKnowledge = { safeImage: function (u) { return u; }, safeLink: function (u) { return u; } };
+  var to = []; var shown = []; var pins = []; var tool = [];
+  window.SDADirections = { setTo: function (p) { to.push([p.lat, p.lon, p.name]); } };
+  window.SDAEarthUI = { reveal: function (id) { shown.push(id); }, snack: function () { return true; } };
+  var k = makeCtx({});
+  var added = []; var removed = [];
+  k.ctx.viewer.entities = { values: [], add: function (e) { added.push(e); return e; },
+    remove: function (e) { removed.push(e); } };
+  var MT = { addPin: function (a, b, n) { pins.push([a, b, n]); },
+    startTool: function (t) { tool.push(t); }, addPoint: function (p) { tool.push([p.lat, p.lon]); } };
+  window.SDAMapTools = { instance: function () { return MT; } };
+  window.SDAWhatsHere.init(k.ctx);
+  window.SDAWhatsHere.open({ lat: 45.9766, lon: 7.6585 },
+    { quiet: true, name: 'Matterhorn', detail: 'Zermatt, Valais, Switzerland' });
+  await settle();
+  function act(label) { return byText(card(), label)[0]; }
+  var out = { title: byClass(card(), 'wh-title')[0].textContent,
+    place: byClass(card(), 'wh-place')[0].textContent,
+    photo: byClass(card(), 'wh-photo').map(function (i) { return i.getAttribute('src'); }),
+    about: byClass(card(), 'wh-about')[0].children[0].textContent,
+    reverse: requested('/api/geocode/reverse').length, pin: added.length,
+    pinName: added[0] && added[0].name };
+  act('Directions').fire('click'); act('Save').fire('click'); act('Measure').fire('click');
+  out.to = to; out.shown = shown; out.pins = pins; out.tool = tool;
+  out.gone = [card() === null, removed.length];
+  // an article by that name somewhere else is not shown
+  window.SDAWhatsHere.open({ lat: -33.9, lon: 18.4 }, { quiet: true, name: 'Matterhorn', detail: 'x' });
+  await settle();
+  out.wrong = byClass(card(), 'wh-about').length;
+  return out;
+""")
+
+
+def test_a_searched_place_gets_a_card_a_pin_and_the_things_to_do_with_it(ran):
+    r = ran["a_searched_place"]
+    assert r["title"] == "Matterhorn" and r["place"] == "Zermatt, Valais, Switzerland"
+    assert r["photo"] == ["https://upload.wikimedia.org/m.jpg"]
+    assert r["about"].startswith("The Matterhorn is a mountain of the Alps.")
+    assert r["reverse"] == 0 and r["pin"] == 1 and r["pinName"] == "Matterhorn"
+    assert r["to"] == [[45.9766, 7.6585, "Matterhorn"]] and r["shown"] == ["ext-directions"]
+    assert r["pins"] == [[45.9766, 7.6585, "Matterhorn"]]
+    assert r["tool"] == ["dist", [45.9766, 7.6585]]
+    assert r["gone"] == [True, 1]
+    assert r["wrong"] == 0
+
+
+def test_one_card_for_a_right_click():
+    base = Path(__file__).parent.parent / "src" / "sda" / "templates" / "static" / "js"
+    maptools = (base / "maptools.js").read_text(encoding="utf-8")
+    right = maptools[maptools.index("wh.enabled()") :][:200]
+    assert "return;" in right.split("showPopup")[0] and "T.RIGHT_CLICK" in right
+    omni = (base / "omnisearch.js").read_text(encoding="utf-8")
+    assert "wh.open({ lat: r.lat, lon: r.lon }" in omni

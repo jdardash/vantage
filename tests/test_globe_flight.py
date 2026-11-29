@@ -25,7 +25,7 @@ function globe() {
   var canvas = new El('canvas'); canvas.clientWidth = 1440; canvas.clientHeight = 900;
   var looks = [];
   var cam = { positionCartographic: { latitude: 0.5, longitude: 0.2, height: 2e7 }, heading: 0, pitch: -1.57,
-    directionWC: { x: 0, y: 0, z: -1 }, upWC: { x: 0, y: 1, z: 0 }, direction: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 },
+    right: { x: 1, y: 0, z: 0 }, directionWC: { x: 0, y: 0, z: -1 }, upWC: { x: 0, y: 1, z: 0 }, direction: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 },
     getPickRay: function () { return null; }, pickEllipsoid: function () { return null; },
     lookAt: function (c, hpr) { looks.push(hpr); }, lookAtTransform: function () {}, setView: function () {},
     cancelFlight: function () {} };
@@ -37,6 +37,7 @@ Cesium.Cartesian3.lerp = Cesium.Cartesian3.lerp || function (a) { return a; };
 Cesium.Cartesian3.normalize = Cesium.Cartesian3.normalize || function (a) { return a; };
 Cesium.Cartesian3.clone = Cesium.Cartesian3.clone || function (a) { return a; };
 Cesium.Matrix4 = Cesium.Matrix4 || { IDENTITY: {} };
+Cesium.Cartesian3.dot = function (a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
 """
 
 SCENARIOS = {
@@ -96,6 +97,8 @@ def test_a_long_flight_starts_and_ends_exactly_and_looks_down_at_the_top(ran: di
     assert (b["lat"], b["lon"]) == (pytest.approx(48.86), pytest.approx(2.35))
     assert (b["range"], b["pitch"]) == (pytest.approx(12000), pytest.approx(-40))
     assert (b["heading"] - 20) % 360 == pytest.approx(0, abs=1e-6)
+    # The place is never swung out of the frame: from 600 km up the view looks straight down.
+    assert all(p["pitch"] < -80 for p in r["at"] if p["range"] > 1e6)
     assert 2e6 < top["range"] <= 1.5e7 and top["pitch"] < -85
     assert 3 < r["seconds"] <= 5.5
 

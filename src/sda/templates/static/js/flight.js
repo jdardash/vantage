@@ -16,8 +16,8 @@
   var MIN_S = 1.4;
   var MAX_S = 5.5;
   var MAX_RANGE = 1.5e7;        // the whole globe and some sky
-  var LOOK_DOWN_FROM = 8e4;     // metres: from here the view starts to turn straight down
-  var LOOK_DOWN_AT = 1.5e6;     // and by here it has
+  var LOOK_DOWN_FROM = 3e4;     // metres: from here the view starts to turn straight down
+  var LOOK_DOWN_AT = 6e5;       // and by here it has
   var D2R = Math.PI / 180;
 
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
@@ -45,6 +45,8 @@
       return { u: clamp(u / u1, 0, 1), w: w0 * Math.cosh(r0) / Math.cosh(x) };
     } };
   }
+
+  function height(range) { return smooth(Math.log(LOOK_DOWN_FROM), Math.log(LOOK_DOWN_AT), Math.log(range)); }
 
   function unit(p) {
     var la = p.lat * D2R;
@@ -92,9 +94,9 @@
       var p = way.at(s);
       var range = Math.min(p.w, Math.max(MAX_RANGE, from.range, to.range));
       var at = between(from, to, p.u);
-      // A bump over the middle of the trip, so both ends keep the pitch they asked for.
-      var high = smooth(Math.log(LOOK_DOWN_FROM), Math.log(LOOK_DOWN_AT), Math.log(range));
-      var down = high * Math.min(1, 4 * s * (1 - s) * 1.6);
+      // How much higher this is than the two ends are, so both keep the pitch they asked for.
+      var ends = height(from.range) + (height(to.range) - height(from.range)) * s;
+      var down = ends > 0.999 ? 0 : clamp((height(range) - ends) / (1 - ends), 0, 1);
       var pitch = from.pitch + (to.pitch - from.pitch) * s;
       return { lat: at.lat, lon: at.lon, ground: from.ground + (to.ground - from.ground) * p.u,
         range: range, heading: turn(from.heading, to.heading, s), pitch: pitch + (-89.5 - pitch) * down };
@@ -149,13 +151,7 @@
     cam.lookAt(C.Cartesian3.fromDegrees(v.lon, v.lat, v.ground),
       new C.HeadingPitchRange(v.heading * D2R, clamp(v.pitch, -89.9, -1) * D2R, Math.max(v.range, 10)));
     cam.lookAtTransform(C.Matrix4.IDENTITY);
-    if (keep && keep.weight > 0) { // ease out of the view the person had, tilt and roll included
-      var d = C.Cartesian3.lerp(cam.direction, keep.direction, keep.weight, new C.Cartesian3());
-      var u = C.Cartesian3.lerp(cam.up, keep.up, keep.weight, new C.Cartesian3());
-      C.Cartesian3.normalize(d, d);
-      C.Cartesian3.normalize(u, u);
-      cam.setView({ orientation: { direction: d, up: u } });
-    }
+    if (keep) keep(cam);
     if (viewer.scene.requestRender) viewer.scene.requestRender();
   }
 
@@ -185,7 +181,26 @@
       return 0;
     }
     var trip = plan(now(C, viewer), end);
-    var keep = { direction: C.Cartesian3.clone(cam.directionWC), up: C.Cartesian3.clone(cam.upWC), weight: 1 };
+    var weight = 1;
+    var was = { direction: C.Cartesian3.clone(cam.directionWC), up: C.Cartesian3.clone(cam.upWC) };
+    var off = null;
+    // The trip starts looking at the ground with no roll. Whatever the person's view had on
+    // top of that (a roll, a look at the sky) is kept as a turn of the camera and eased out.
+    function keep(c) {
+      var axes = [c.right, c.up, c.direction];
+      function parts(v) { return axes.map(function (a) { return C.Cartesian3.dot(v, a); }); }
+      if (!off) off = { direction: parts(was.direction), up: parts(was.up) };
+      if (weight <= 0 || off.direction[2] < -0.2 || (off.direction[2] > 0.99999 && off.up[1] > 0.99999)) return;
+      function mix(p, axis) {
+        var out = new C.Cartesian3();
+        axes.forEach(function (a, i) {
+          var k = p[i] * weight + (i === axis ? 1 - weight : 0);
+          C.Cartesian3.add(out, C.Cartesian3.multiplyByScalar(a, k, new C.Cartesian3()), out);
+        });
+        return C.Cartesian3.normalize(out, out);
+      }
+      c.setView({ orientation: { direction: mix(off.direction, 2), up: mix(off.up, 1) } });
+    }
     var canvas = scene.canvas;
     var stops = [[canvas, 'pointerdown'], [canvas, 'wheel'], [canvas, 'touchstart']];
     var f = { onCancel: o.cancel, off: function () {
@@ -200,7 +215,7 @@
       if (cam._currentFlight) { cancel(); return; } // another module took the camera
       if (began === null) began = t;
       var k = Math.min(1, (t - began) / 1000 / trip.seconds);
-      keep.weight = 1 - smooth(0, 0.4, k);
+      weight = 1 - smooth(0, 0.4, k);
       put(C, viewer, k >= 1 ? end : trip.at(k), keep);
       if (k < 1) { global.requestAnimationFrame(frame); return; }
       flying = null;

@@ -4584,6 +4584,9 @@
         else finish();
         return;
       }
+      // What's here opens the one card for this click; this box is for pages without it.
+      var wh = global.SDAWhatsHere;
+      if (wh && typeof wh.enabled === 'function' && wh.enabled()) return;
       showPopup(ev && ev.position);
     }, T.RIGHT_CLICK);
     handler.setInputAction(function () {

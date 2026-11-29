@@ -237,7 +237,7 @@ def test_places_join_the_list_after_a_pause_in_typing(ran):
     assert r["early"] == []  # nothing is asked between keystrokes
     assert r["rows"] == ["Issaquah [PLACE]", "Issaquah Hwy 900 [CAMERA]",
                          'Search places for "issaq"']
-    assert r["range"] == 9000 and r["lon"] == -104.99
+    assert r["range"] == pytest.approx(10733, abs=1) and r["lon"] == -104.99
     assert r["digits"] == 0  # a catalog number is never a place
     assert r["before"] == r["after"]  # rows arriving late leave the cursor row alone
     assert r["cached"] == 1  # 'issaq' answered from memory, the new word asked once
