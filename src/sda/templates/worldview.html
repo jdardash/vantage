@@ -1598,11 +1598,13 @@ function esriImagery() {
 }
 // Esri's keyless ArcGIS Online tile services: the same {z}/{y}/{x} Web
 // Mercator grid as World Imagery, so they sit on Cesium's default scheme too.
+// blankTile=false: where Esri has no picture it answers 404 and the coarser tile stays,
+// rather than a grey square reading "Map data not yet available".
 // The Reference services are transparent PNG label and road overlays.
 function esriTiles(service, maxLevel, credit) {
   return new Cesium.UrlTemplateImageryProvider({
     url: 'https://services.arcgisonline.com/arcgis/rest/services/' + service +
-      '/MapServer/tile/{z}/{y}/{x}',
+      '/MapServer/tile/{z}/{y}/{x}?blankTile=false',
     maximumLevel: maxLevel,
     credit: new Cesium.Credit(credit),
   });

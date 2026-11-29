@@ -303,7 +303,8 @@ def test_esri_basemaps_ride_the_default_grid_with_labels_on_top(run):
     for name in ("hires", "hybrid", "streets", "topo", "dark", "photoreal"):
         for layer in each[name]["layers"]:
             assert layer["url"].startswith(ESRI_TILES), (name, layer["url"])
-            assert layer["url"].endswith("/MapServer/tile/{z}/{y}/{x}"), layer["url"]
+            assert layer["url"].endswith(
+                "/MapServer/tile/{z}/{y}/{x}?blankTile=false"), layer["url"]
             assert layer["tilingScheme"] is None
             assert layer["credit"]
     hybrid = [x["url"] for x in each["hybrid"]["layers"]]
