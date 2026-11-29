@@ -679,3 +679,10 @@ def test_movement_text_rules():
     assert "GPS traces: OpenStreetMap contributors" in text
     assert "/api/traffic-counts" in text and "Live congestion" in text
     assert "level of service" in text  # said to be out, never drawn
+
+
+@needs_node
+def test_counts_in_a_tilted_view_and_a_place_with_none_is_said(ran):
+    r = value(ran, "counts_tilted")
+    assert "south=33.750&west=-118.562&north=34.350&east=-117.838" in r["asked"]
+    assert r["said"].startswith("No free official traffic counts here")
