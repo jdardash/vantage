@@ -71,6 +71,16 @@ TILE = (
     + tile_layer("water_name", [({"class": "lake", "name": "A line"}, 1, 1)], kind=2)
 )
 
+CITY = (
+    tile_layer("poi", [({"class": "museum", "name": "Big museum", "rank": 2}, 100, 100),
+                       ({"class": "museum", "name": "Crowded out", "rank": 90}, 110, 100),
+                       ({"class": "bench", "name": "Not a landmark", "rank": 1}, 120, 100)])
+    + tile_layer("park", [({"class": "public_park", "name": "The park", "rank": 1}, 900, 900)])
+    + tile_layer("transportation_name", [({"class": "primary", "name": "Broadway"}, 500, 500)], 2)
+    + tile_layer("transportation_name", [({"class": "path", "name": "A path"}, 500, 600)], 2)
+    + tile_layer("aerodrome_label", [({"class": "international", "name": "Airport"}, 9, 9)])
+)
+
 RUN = r"""
 var fs = require('fs'); var vm = require('vm');
 var window = this; global.window = global;
@@ -126,6 +136,10 @@ out.around = P.tilesAround(179.9, 0, 6).map(function (t) { return t.x; }).slice(
 out.poles = P.tilesAround(0, 89, 6).length;
 out.wants = [P.wantsLabels(5000, -30, 'on'), P.wantsLabels(5000, -80, 'on'),
   P.wantsLabels(2e5, -30, 'on'), P.wantsLabels(5000, -30, 'clean')];
+out.turned = [P.wantsLabels(2e5, -89, 'on', 180), P.wantsLabels(2e5, -89, 'on', 350),
+  P.wantsLabels(9e5, -89, 'on', 180), P.wantsLabels(2e5, -89, 'clean', 180)];
+out.city = P.decode(new Uint8Array(Buffer.from(process.argv[4], 'base64')), 14, 4823, 6160);
+out.far = P.decode(new Uint8Array(Buffer.from(process.argv[4], 'base64')), 11, 4823, 6160).length;
 out.kept = P.declutter([{ order: 2, box: [0, 0, 10, 10] }, { order: 1, box: [5, 5, 15, 15] },
   { order: 3, box: [20, 0, 30, 10] }, { order: 4, box: [40, 0, 50, 10] }], 2)
   .map(function (r) { return r.order; });
@@ -141,7 +155,9 @@ var viewer = { camera: { moveEnd: new Ev(), pitch: -0.5, positionWC: new V(7.75,
       pick: function (ray) { return ray.origin ? GROUND_HIT : new V(7.75, 46, 700); } } } };
 (async function () {
   out.init = P.init({ viewer: viewer });
-  out.shown = await P.refresh();
+  var going = P.refresh();
+  out.rasterWhileLoading = rasterHidden.slice(-1)[0];
+  out.shown = await going;
   out.texts = labels[0].items.map(function (l) { return l.text; });
   out.order = out.texts[0];
   out.snap = labels[0].items.every(function (l) { return l.sdaSnap; });
@@ -177,7 +193,8 @@ def ran(tmp_path_factory) -> dict:
     path = tmp_path_factory.mktemp("placelabels") / "run.js"
     path.write_text(RUN, encoding="utf-8")
     res = subprocess.run(
-        [node, str(path), str(JS_DIR / "placelabels.js"), base64.b64encode(TILE).decode()],
+        [node, str(path), str(JS_DIR / "placelabels.js"), base64.b64encode(TILE).decode(),
+         base64.b64encode(CITY).decode()],
         capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout)
@@ -194,10 +211,22 @@ def test_tiles_give_named_points_only(ran):
 
 
 def test_zoom_tiles_and_when(ran):
-    assert ran["zooms"] == [13, 11, 7, 6]
+    assert ran["zooms"] == [14, 11, 7, 6]
     assert ran["around"] == [62, 63, 0]  # across the antimeridian
     assert 3 <= ran["poles"] <= 9
     assert ran["wants"] == [True, False, False, False]
+
+
+def test_a_turned_view_never_shows_the_flat_names_upside_down(ran):
+    assert ran["turned"] == [True, False, False, False]
+    assert ran["rasterWhileLoading"] is True  # gone before the first tile arrives
+
+
+def test_a_city_has_streets_parks_and_landmarks(ran):
+    assert [(r["name"], r["cls"]) for r in ran["city"]] == [
+        ("Big museum", "poi"), ("The park", "park"), ("Broadway", "primary"),
+        ("Airport", "airport")]
+    assert ran["far"] == 2  # only the park and the airport from further away
 
 
 def test_the_more_important_name_wins_the_space(ran):

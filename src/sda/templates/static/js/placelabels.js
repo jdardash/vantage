@@ -14,19 +14,28 @@
   var CREDIT = 'OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap';
   var LOW_M = 100000;
   var TILTED_DEG = -60;
-  var MAX_LABELS = 60;
+  var ROTATED_M = 400000;
+  var ROTATED_DEG = 35;
+  var MAX_LABELS = 80;
   var MAX_TILES = 64;
   var WAIT_MS = 300;
   var RETRY_MS = 5000;
-  var LAYERS = ['place', 'mountain_peak', 'water_name'];
+  var LAYERS = ['place', 'mountain_peak', 'water_name', 'park', 'poi', 'transportation_name', 'aerodrome_label'];
+  // Of the points of interest, the ones a person steers by, and the first few of each tile.
+  var POI = { attraction: 1, museum: 1, stadium: 1, castle: 1, monument: 1, railway: 1, hospital: 1, college: 1,
+    zoo: 1, theatre: 1, town_hall: 1, library: 1, harbor: 1, art_gallery: 1, park: 1, golf: 1, place_of_worship: 1, bus: 0 };
+  var POI_RANK = 12;
+  var ROADS = { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 1, minor: 1 };
   // Smaller number wins a place on the screen; px is the text size.
   var STYLES = {
     city: [1, 17], town: [2, 15], village: [4, 13], peak: [5, 12], volcano: [5, 12], lake: [6, 12],
     suburb: [6, 12], quarter: [8, 12], hamlet: [8, 12], neighbourhood: [9, 11], isolated_dwelling: [11, 11],
-    island: [5, 13], islet: [9, 11]
+    island: [5, 13], islet: [9, 11], airport: [6, 12], park: [10, 11], poi: [12, 11],
+    motorway: [9, 11], trunk: [10, 11], primary: [10, 11], secondary: [13, 11], tertiary: [14, 10], minor: [15, 10]
   };
   var WATER = '#9cc9ee';
   var PEAK = '#f1e6cf';
+  var INK = { water_name: WATER, mountain_peak: PEAK, park: '#c3e8b5', poi: '#ffe7c2', transportation_name: '#dfe3e8', aerodrome_label: '#cfe0ff' };
 
   // ---------------------------------------------------------------------
   // Mapbox Vector Tile reading: the parts a point with a name needs
@@ -83,6 +92,34 @@
     return out;
   }
 
+  // The vertices of a point or a line, in tile units.
+  function readPath(g) {
+    var out = [];
+    var x = 0;
+    var y = 0;
+    while (g.p < g.e) {
+      var head = g.varint();
+      var cmd = head & 7;
+      var n = Math.floor(head / 8);
+      if (cmd !== 1 && cmd !== 2) continue;
+      while (n-- > 0 && g.p < g.e) {
+        x += zigzag(g.varint());
+        y += zigzag(g.varint());
+        out.push([x, y]);
+      }
+    }
+    return out;
+  }
+
+  // What style a feature takes, or '' for one that is not named on the map.
+  function styleOf(layer, cls, rank, z) {
+    if (layer === 'transportation_name') return z >= 12 && ROADS[cls] ? cls : '';
+    if (layer === 'poi') return z >= 13 && POI[cls] && rank <= POI_RANK ? 'poi' : '';
+    if (layer === 'park') return 'park';
+    if (layer === 'aerodrome_label') return 'airport';
+    return STYLES[cls] && cls !== 'park' && cls !== 'poi' && !ROADS[cls] ? cls : '';
+  }
+
   function readFeature(r, keys, values) {
     var f = { type: 0, props: {}, tags: [], x: null, y: null };
     r.each(function (id, rd, type) {
@@ -90,7 +127,8 @@
       if (id === 3 && type === 0) { f.type = rd.varint(); return true; }
       if (id === 4 && type === 2) {
         var g = rd.sub();
-        if (g.p < g.e && (g.varint() & 7) === 1) { f.x = zigzag(g.varint()); f.y = zigzag(g.varint()); }
+        f.path = readPath(g);
+        if (f.path.length) { f.x = f.path[0][0]; f.y = f.path[0][1]; }
         return true;
       }
       return false;
@@ -123,11 +161,13 @@
       feats.forEach(function (fr) {
         var ft = readFeature(fr, keys, values);
         var label = ft.props['name:en'] || ft.props['name:latin'] || ft.props.name;
-        if (ft.type !== 1 || ft.x === null || !label) return;
+        var road = name === 'transportation_name';
+        if (ft.type !== (road ? 2 : 1) || ft.x === null || !label) return;
+        if (road) { var mid = ft.path[Math.floor(ft.path.length / 2)]; ft.x = mid[0]; ft.y = mid[1]; }
         // Tiles overlap a little at the edges; the neighbour has this one.
         if (ft.x < 0 || ft.y < 0 || ft.x >= extent || ft.y >= extent) return;
-        var cls = String(ft.props['class'] || '');
-        if (!STYLES[cls]) return;
+        var cls = styleOf(name, String(ft.props['class'] || ''), Number(ft.props.rank) || 20, z);
+        if (!cls) return;
         var n = Math.pow(2, z);
         var lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + ft.y / extent) / n))) * 180 / Math.PI;
         out.push({ name: String(label), cls: cls, layer: name, rank: Number(ft.props.rank) || 20,
@@ -143,7 +183,7 @@
   // Tile zoom for a camera this many metres above the ground.
   function zoomFor(heightM) {
     var z = Math.round(Math.log(4e7 / Math.max(200, heightM)) / Math.LN2) - 2;
-    return Math.max(6, Math.min(13, z));
+    return Math.max(6, Math.min(14, z));
   }
 
   function tileOf(lon, lat, z) {
@@ -167,8 +207,13 @@
     return out;
   }
 
-  function wantsLabels(heightM, pitchDeg, style) {
-    return heightM > 0 && heightM < LOW_M && pitchDeg > TILTED_DEG && style !== 'clean';
+  // The flat names lie on the ground, so they smear when the view leans and stand on
+  // their heads when it is turned: either way these take over.
+  function wantsLabels(heightM, pitchDeg, style, headingDeg) {
+    if (!(heightM > 0) || style === 'clean') return false;
+    if (heightM < LOW_M && pitchDeg > TILTED_DEG) return true;
+    var turn = Math.abs(((Number(headingDeg) || 0) % 360 + 540) % 360 - 180);
+    return heightM < ROTATED_M && turn > ROTATED_DEG;
   }
 
   // Most important first, then whatever fits without touching one already
@@ -288,7 +333,7 @@
       if (!m.labels) m.labels = scene.primitives.add(new C.LabelCollection());
       m.labels.removeAll();
       kept.forEach(function (r) {
-        var css = r.p.layer === 'water_name' ? WATER : r.p.layer === 'mountain_peak' ? PEAK : '#ffffff';
+        var css = INK[r.p.layer] || '#ffffff';
         m.labels.add({
           position: r.pos, text: r.p.name,
           font: (r.size > 13 ? '600 ' : '500 ') + (r.size * 2) + "px 'Segoe UI', Roboto, Arial, sans-serif",
@@ -310,11 +355,13 @@
       var h = aboveGround();
       var pitch = viewer.camera.pitch * 180 / Math.PI;
       var is3d = !C.SceneMode || scene.mode === C.SceneMode.SCENE3D;
-      if (!m.enabled || !is3d || !scene.globe.show || !wantsLabels(h, pitch, refStyle())) {
+      if (!m.enabled || !is3d || !scene.globe.show || !wantsLabels(h, pitch, refStyle(), viewer.camera.heading * 180 / Math.PI)) {
         if (m.shown || m.active) clear();
         m.active = false;
         return Promise.resolve(0);
       }
+      // The flat names go at once: while the tiles load they would lie upside down.
+      if (!m.active) hideRaster(true);
       m.active = true;
       var seq = ++m.seq;
       m.failed = false;
@@ -381,6 +428,7 @@
     zoomFor: zoomFor,
     tilesAround: tilesAround,
     wantsLabels: wantsLabels,
+    styleOf: styleOf,
     declutter: declutter
   };
 })(typeof window !== 'undefined' ? window : this);
