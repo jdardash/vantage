@@ -19,6 +19,7 @@
   var MAX_RETRIES = 3;
   var RETRY_WINDOW_MS = 20000;
   var WAIT_MS = 2500;     // for the browser to give the context back before building again
+  var CHECK_MS = 500;
   var SHOW_MS = 900;      // the card is never only a flash
 
   var m = { card: null, lost: false, losses: 0, retries: [], opts: {} };
@@ -113,8 +114,9 @@
       lost('context');
     });
     canvas.addEventListener('webglcontextrestored', function () { if (m.restored) m.restored(); });
-    scene.renderError.addEventListener(function (sc, error) {
-      if (m.lost) return;
+    var due = false; // a retry is on its way
+    function stopped(error) {
+      if (m.lost || due) return;
       // The event for a lost context comes after the render that met it.
       if (isLost(scene)) { lost('context'); return; }
       var now = Date.now();
@@ -122,8 +124,15 @@
       m.retries.push(now);
       try { global.console.warn('Vantage: render error, drawing again. ' + error); } catch (e) { /* quiet */ }
       if (m.retries.length > MAX_RETRIES) { lost('error'); return; }
-      global.setTimeout(function () { if (!m.lost) viewer.useDefaultRenderLoop = true; }, 50);
-    });
+      due = true;
+      global.setTimeout(function () { due = false; if (!m.lost) viewer.useDefaultRenderLoop = true; }, 50);
+    }
+    scene.renderError.addEventListener(function (sc, error) { stopped(error); });
+    // An error thrown by a listener (preRender, clock tick) stops the loop without raising
+    // renderError, and nothing would ever start it again.
+    global.setInterval(function () {
+      if (!viewer.useDefaultRenderLoop && !(viewer.isDestroyed && viewer.isDestroyed())) stopped('the loop had stopped');
+    }, CHECK_MS);
     return true;
   }
 

@@ -21,6 +21,8 @@ window.sessionStorage = { getItem: function (k) { return k in mem ? mem[k] : nul
 window.location = { pathname: '/worldview', search: '', hash: '', reload: function () { reloads++; } };
 window.history = { replaceState: function (a, b, u) { replaced.push(u); } };
 window.setTimeout = function (f) { timers.push(f); return timers.length; };
+var ticks = []; window.setInterval = function (f) { ticks.push(f); return ticks.length; };
+function tick() { ticks.forEach(function (f) { f(); }); }
 function run() { timers.splice(0).forEach(function (f) { f(); }); }
 function world() {
   var canvas = new El('canvas'), errs = [];
@@ -51,6 +53,12 @@ SCENARIOS = {
   for (var i = 0; i < 3; i++) { v.useDefaultRenderLoop = false; v.errs[0]({}, 'x'); run(); seen.push(v.useDefaultRenderLoop); }
   var calm = reloads; v.useDefaultRenderLoop = false; v.errs[0]({}, 'x'); run();
   return { seen: seen, calm: calm, after: reloads };
+""",
+    "listener_error": r"""
+  var v = start(), seen = []; tick(); var idle = timers.length;
+  for (var i = 0; i < 3; i++) { v.useDefaultRenderLoop = false; tick(); tick(); run(); seen.push(v.useDefaultRenderLoop); }
+  var calm = reloads; v.useDefaultRenderLoop = false; tick(); run();
+  return { idle: idle, seen: seen, calm: calm, after: reloads };
 """,
     "round_and_round": r"""
   mem['sda.recover.v1'] = JSON.stringify({ times: [Date.now() - 1000, Date.now() - 2000, Date.now() - 3000] });
@@ -92,6 +100,12 @@ def test_a_lost_context_keeps_the_view_and_starts_the_globe_again(ran: dict) -> 
 def test_a_render_error_is_tried_again_before_anything_else(ran: dict) -> None:
     r = value(ran, "render_error")
     assert r["seen"] == [True, True, True] and r["calm"] == 0 and r["after"] == 1
+
+
+def test_a_loop_stopped_by_a_listener_is_started_again(ran: dict) -> None:
+    r = value(ran, "listener_error")
+    assert r["idle"] == 0 and r["seen"] == [True, True, True]
+    assert r["calm"] == 0 and r["after"] == 1
 
 
 def test_it_stops_going_round_and_asks(ran: dict) -> None:
