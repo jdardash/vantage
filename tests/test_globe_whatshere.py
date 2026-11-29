@@ -479,3 +479,10 @@ def test_one_card_for_a_right_click():
     assert "return;" in right.split("showPopup")[0] and "T.RIGHT_CLICK" in right
     omni = (base / "omnisearch.js").read_text(encoding="utf-8")
     assert "wh.open({ lat: r.lat, lon: r.lon }" in omni
+
+
+def test_on_a_phone_the_card_leaves_the_pin_in_sight():
+    """The place is put in the middle of the screen, so the card must stay below it."""
+    js = (h.JS_DIR / "whatshere.js").read_text(encoding="utf-8")
+    phone = js[js.index("@media (max-width: 760px) { .wh-card"):]
+    assert "max-height: calc(48vh - 76px" in phone[:400]
