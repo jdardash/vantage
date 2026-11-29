@@ -217,7 +217,11 @@
       var n = doc.getElementById(id);
       if (n) ui.strip.appendChild(n);
     });
+    var logos = doc.getElementById('cesium-credits');
+    if (logos) ui.strip.appendChild(logos);
     doc.body.appendChild(ui.strip);
+    // Google's credits change with every tile, and a narrow window wraps the line.
+    if (typeof global.ResizeObserver === 'function') new global.ResizeObserver(stripHeight).observe(ui.strip);
     ui.snack = el('div', 'eu-snack');
     ui.snack.setAttribute('role', 'status');
     doc.body.appendChild(ui.snack);
@@ -548,12 +552,12 @@
     return true;
   }
 
-  // The credit line wraps rather than cut a source off; what floats above the strip moves up.
+  // The credit line wraps rather than cut a source off; what floats ends above it (--sda-band).
   function stripHeight() {
     var h = ui.strip.offsetHeight;
     if (h && h !== ui.stripH && global.document.body.style.setProperty) {
       ui.stripH = h;
-      global.document.body.style.setProperty('--eu-strip', h + 'px');
+      global.document.body.style.setProperty('--sda-band', h + 'px');
     }
   }
 

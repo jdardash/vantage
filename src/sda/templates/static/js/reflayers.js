@@ -199,8 +199,8 @@
     var doc = global.document;
     while (mount.children && mount.children.length) mount.removeChild(mount.children[0]);
     var head = doc.createElement('div');
-    head.textContent = 'MAP STYLE';
-    head.style.cssText = 'margin-top: 8px; font-size: 9px; letter-spacing: 1px; opacity: 0.7;';
+    head.textContent = 'Map style';
+    head.style.cssText = 'margin-top: 8px; opacity: 0.7;';
     var row = doc.createElement('div');
     row.className = 'mode-buttons';
     row.style.gridTemplateColumns = '1fr 1fr 1fr';

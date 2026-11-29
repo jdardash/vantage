@@ -252,7 +252,11 @@
     '.wh-check { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }',
     'body.wh-open .eu-snack { z-index: 47; }',
     '@media (max-width: 760px) { .wh-card { left: 8px; right: 8px; top: auto; width: auto;',
-    '  bottom: calc(60px + var(--eu-strip, 24px)); max-height: calc(48vh - 76px - var(--eu-strip, 24px)); }',
+    '  bottom: 60px; max-height: calc(48vh - 76px - var(--sda-band, 24px)); }',
+    '  .wh-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .wh-act { flex: none; }',
+    // the rest is a scroll away: the last line fades, it is not cut
+    '  .wh-card::after { content: ""; position: sticky; bottom: -14px; display: block; height: 28px; margin: -14px -16px;',
+    '    background: linear-gradient(transparent, #24272c); pointer-events: none; }',
     '  .wh-photo { height: 96px; }', // the pin in the middle stays in sight above the card
     '  .wh-btn, .wh-act, .wh-link { min-height: 44px; } .wh-btn { width: 44px; } .wh-act { border-radius: 22px; }',
     '  body.wh-open .mt-nav { display: none; } }'

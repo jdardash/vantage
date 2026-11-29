@@ -154,6 +154,18 @@ return { before: before, look: document.body.has('earth-ui'), open: document.bod
     function (t) { return titled(t).has('collapsed'); }),
   again: UI.layout() };
 """,
+    "credits_band": r"""
+var band = {}, seen = [];
+document.body.style.setProperty = function (k, v) { band[k] = v; };
+window.ResizeObserver = function (fn) {
+  this.observe = function (n) { seen.push(n.className); n.grown = fn; }; };
+var box = named('div', 'cesium-credits'); document.body.appendChild(box);
+boot();
+var strip = byClass(document.body, 'eu-strip')[0];
+strip.offsetHeight = 43;
+if (strip.grown) strip.grown();
+return { inside: box.parentNode === strip, seen: seen, band: band };
+""",
     "one_group": r"""
 boot();
 var out = [UI.current(), shown()];
@@ -359,3 +371,9 @@ def test_shouting_labels_are_calmed_and_every_field_has_a_name(tmp_path) -> None
                           "Day / night", "COSMOS-2251", "Already calm"]
     assert r["calmed"] == 1 and r["button"] == "Start tracking" and r["option"] == "ALL SENSORS"
     assert r["named"] == 2 and r["labels"] == ["Trail length", "Metric"]
+
+
+def test_the_logos_are_in_the_strip_and_everything_else_ends_above_it(ran: dict) -> None:
+    """The rectangles themselves are read in a browser; this is what they rest on."""
+    r = value(ran, "credits_band")
+    assert r == {"inside": True, "seen": ["eu-strip"], "band": {"--sda-band": "43px"}}

@@ -35,7 +35,8 @@
   #cesiumContainer canvas { display: block; }
   .cesium-viewer-bottom { display: none !important; }
   /* Cesium's credit box, with the ion and Google logos: static/js/credits.js shows it when a contract asks. */
-  #cesium-credits { display: none; position: fixed; z-index: 26; left: calc(var(--eu-rail, 0px) + 8px); bottom: calc(var(--eu-strip, 24px) + 8px); max-width: 70%; padding: 3px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font: 11px/1.3 system-ui, sans-serif; }
+  #cesium-credits { display: none; position: fixed; z-index: 9998; left: 8px; bottom: 8px; max-width: 70%; padding: 3px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font: 11px/1.3 system-ui, sans-serif; pointer-events: none; }
+  #cesium-credits :is(a, .cesium-credit-expand-link) { pointer-events: auto; }
   body.sda-logos #cesium-credits { display: block; }
   @media print { body.sda-google #cesiumContainer { display: none !important; } }
   #cesium-credits .cesium-widget-credits { position: static; }

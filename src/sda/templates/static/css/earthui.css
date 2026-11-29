@@ -11,6 +11,13 @@ body.earth-ui {
   --eu-dim: #a5abb3;
   --eu-accent: #7cc4ff;
   --eu-rail: 56px;
+  /* The frame everything fixed is placed in ends above the strip, which carries the map
+     credits and the logos: no card, drawer, picker or dialog can reach it. The globe is
+     the one thing that goes on behind the strip. --sda-band is its height (earthui.js). */
+  --eu-strip: 0px;
+  transform: translate(0);
+  height: calc(100% - var(--sda-band, 24px));
+  overflow: visible;
   --eu-drawer: 372px;
   font-family: var(--eu-font);
   font-size: 13px;
@@ -18,6 +25,7 @@ body.earth-ui {
 }
 body.earth-ui.mode-normal { --hud-color: #e8eaed; --hud-dim: #a5abb3; --hud-glow: transparent; }
 body.earth-ui .hud { text-shadow: none; }
+body.earth-ui :is(#cesiumContainer, #loading-overlay) { height: calc(100% + var(--sda-band, 24px)); bottom: auto; }
 /* Never drawn: their parts live in the strip and in Settings. */
 body.earth-ui #header, body.earth-ui #status-bar { display: none; }
 body.earth-ui #crosshair { display: none; }
@@ -47,7 +55,7 @@ body.earth-ui :is(#controls, #info-panel, #conj-detail, #keyboard-help, #time-co
 
 .eu-rail, .eu-strip, .eu-snack { display: none; }
 body.earth-ui .eu-rail {
-  position: fixed; z-index: 32; left: 0; top: 0; bottom: 0; width: var(--eu-rail);
+  position: fixed; z-index: 32; left: 0; top: 0; bottom: calc(-1 * var(--sda-band, 24px)); width: var(--eu-rail);
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0;
   background: rgba(20, 22, 25, 0.9); border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
@@ -180,7 +188,7 @@ body.earth-ui #controls .vm-float { position: static; border: 0; background: tra
 /* ----- strip ----- */
 
 body.earth-ui .eu-strip {
-  position: fixed; z-index: 12; right: 0; bottom: 0; left: var(--eu-rail); min-height: 24px; padding: 3px 12px; box-sizing: border-box;
+  position: fixed; z-index: 9998; right: 0; bottom: calc(-1 * var(--sda-band, 24px)); left: var(--eu-rail); min-height: 24px; padding: 3px 12px; box-sizing: border-box;
   display: flex; align-items: center; justify-content: flex-end; gap: 16px; white-space: nowrap;
   color: #e8eaed; background: linear-gradient(0deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.16)); pointer-events: none;
 }
@@ -196,6 +204,9 @@ body.earth-ui .eu-sources {
 }
 .eu-sources-title { font-size: 14px; font-weight: 500; }
 .eu-sources-kind { margin-top: 10px; color: var(--eu-dim); font-size: 12px; }
+/* Cesium's own box with the ion and Google logos: a line of its own above the rest. */
+body.earth-ui.sda-logos .eu-strip { flex-wrap: wrap; }
+body.earth-ui .eu-strip #cesium-credits { position: static; order: -2; flex: 1 1 100%; max-width: none; padding: 0; background: none; white-space: normal; }
 body.earth-ui .eu-strip #imagery-date { pointer-events: auto; color: inherit !important; }
 body.earth-ui .eu-strip .mt-readout {
   position: static; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0; border: 0;
@@ -256,10 +267,10 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
 @media (max-width: 700px) {
   body.earth-ui { --eu-drawer: calc(100vw - 16px); }
   body.earth-ui .eu-rail {
-    top: auto; right: 0; width: auto; height: 52px; flex-direction: row; padding: 0 6px; gap: 0; overflow-x: auto;
+    top: auto; right: 0; bottom: calc(-1 * var(--sda-band, 24px)); width: auto; height: 52px; flex-direction: row; padding: 0 6px; gap: 0; overflow-x: auto;
     justify-content: space-between; border-right: 0; border-top: 1px solid rgba(255, 255, 255, 0.06); scrollbar-width: none;
   }
-  .eu-rail-btn { flex: 1 1 0; min-width: 34px; max-width: 48px; border-radius: 20px; }
+  body.earth-ui .eu-rail-btn { flex: 1 1 0; min-width: 0; max-width: 48px; border-radius: 20px; }
   .eu-rail-btn.eu-mark { margin: 0; }
   .eu-rail-btn.eu-last { margin-top: 0; }
   body.earth-ui #search-box { left: 8px; top: 8px; }
@@ -267,10 +278,9 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
     left: 0; right: 0; top: auto; bottom: 52px; width: auto; max-height: 56vh; transform: none; padding: 0;
     border-radius: 16px 16px 0 0; border: 0;
   }
-  body.earth-ui .eu-strip { left: 0; bottom: 52px; gap: 2px 10px; padding: 3px 8px; flex-wrap: wrap; }
+  body.earth-ui .eu-strip { left: 0; bottom: calc(52px - var(--sda-band, 24px)); gap: 2px 10px; padding: 3px 8px; flex-wrap: wrap; }
   body.earth-ui .eu-strip .eu-credit { order: 9; flex: 1 1 100%; font-size: 10px !important; line-height: 12px; }
   body.earth-ui .eu-sources { left: 12px; bottom: calc(52px + var(--eu-strip, 24px) + 8px); }
-  body.earth-ui #cesium-credits { left: 8px; bottom: calc(52px + var(--eu-strip, 24px) + 6px); }
   body.earth-ui .eu-strip .mt-lat, body.earth-ui .eu-strip .mt-dms, body.earth-ui .eu-strip .mt-mgrs { display: none; }
   body.earth-ui .mt-nav { bottom: calc(52px + var(--eu-strip, 24px) + 10px); right: 10px; }
   body.earth-ui #time-control, body.earth-ui #timeline-strip { width: calc(100vw - 72px); left: 8px; transform: none; bottom: 80px; overflow-x: auto; }
@@ -338,8 +348,10 @@ body.earth-ui #search-box #search-input:focus, body.earth-ui #search-box #search
 
 /* ----- fingers: nothing smaller than 44 px ----- */
 
+/* All of the rail fits across a phone: the full 44 px up, an equal share of the width across. */
+@media (max-width: 700px) { body.earth-ui .eu-rail-btn { height: 44px; } }
+@media (pointer: coarse) and (min-width: 701px) { body.earth-ui .eu-rail-btn { min-width: 44px; max-width: none; height: 44px; } }
 @media (max-width: 700px), (pointer: coarse) {
-  body.earth-ui .eu-rail-btn { min-width: 44px; max-width: none; height: 44px; }
   body.earth-ui .mt-nav :is(.mt-btn, .mt-compass) { width: 44px; height: 44px; }
   body.earth-ui #controls .eu-close, .eu-card-close, .sda-recover-card button { min-width: 44px; min-height: 44px; }
   body.earth-ui #controls .panel h3 { min-height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; }
