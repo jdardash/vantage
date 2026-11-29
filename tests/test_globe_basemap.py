@@ -112,6 +112,7 @@ function makeWorld() {
           tilingScheme: o.tilingScheme ? o.tilingScheme.kind : null,
           tileWidth: o.tileWidth === undefined ? null : o.tileWidth,
           credit: o.credit ? o.credit.text : null,
+          tone: [layer.brightness, layer.saturation, layer.contrast, layer.gamma, layer.hue],
           dayAlpha: layer.dayAlpha === undefined ? null : layer.dayAlpha,
           minLevel: layer.opts && layer.opts.minimumTerrainLevel !== undefined
             ? layer.opts.minimumTerrainLevel : null,
@@ -249,6 +250,18 @@ def test_no_basemap_names_a_tiling_scheme_or_a_credential(run):
             assert layer["tilingScheme"] is None, name
             assert not re.search(r"key=|token|apikey", layer["url"], re.IGNORECASE), name
             assert layer["url"].startswith("https://"), name
+
+
+def test_the_imagery_is_corrected_a_little_and_the_maps_are_left_alone(run):
+    for name, shot in run["each"].items():
+        for layer in shot["layers"]:
+            tone = layer["tone"]
+            if "World_Imagery" in layer["url"] or "BlueMarble" in layer["url"]:
+                bright, colour, contrast, gamma, hue = tone
+                assert all(abs(x - 1) <= 0.15 for x in (bright, colour, contrast, gamma)), name
+                assert colour < 1 and abs(hue) <= 0.05, name
+            else:
+                assert tone[1:] == [None] * 4, (name, layer["url"])
 
 
 def test_each_basemap_stacks_the_layers_it_promises(run):

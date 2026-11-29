@@ -423,20 +423,20 @@
   var CSS = [
     '.sdamodels-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
     '.sdamodels-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }',
-    '.sdamodels-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(255,176,0,0.3); font: inherit; font-size: 10px; }',
-    '.sdamodels-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; min-height: 2.4em; }',
+    '.sdamodels-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.3); font: inherit; font-size: 10px; }',
+    '.sdamodels-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; min-height: 2.4em; }',
     '#' + HUD_ID + ' { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 30;',
     '  display: none; align-items: center; gap: 8px; padding: 6px 10px; pointer-events: auto;',
-    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(255,176,0,0.35); border-radius: 4px;',
-    '  color: var(--hud-color, #ffb000); font: 11px "JetBrains Mono", monospace; letter-spacing: 1px;',
+    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(138,180,248,0.35); border-radius: 4px;',
+    '  color: var(--hud-color, #8ab4f8); font: 11px Roboto, "Segoe UI", sans-serif; letter-spacing: 1px;',
     '  max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center; }',
     '#' + HUD_ID + '.on { display: flex; }',
     '#' + HUD_ID + ' .sdaride-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }',
-    '#' + HUD_ID + ' button { background: rgba(255,176,0,0.08); color: inherit; border: 1px solid rgba(255,176,0,0.35);',
+    '#' + HUD_ID + ' button { background: rgba(138,180,248,0.08); color: inherit; border: 1px solid rgba(138,180,248,0.35);',
     '  font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; border-radius: 2px; }',
-    '#' + HUD_ID + ' button.active { background: rgba(255,176,0,0.3); }',
+    '#' + HUD_ID + ' button.active { background: rgba(138,180,248,0.3); }',
     '#' + HUD_ID + ' button.sdaride-exit { border-color: rgba(255,90,60,0.7); color: #ff7a5c; }',
-    '#' + HUD_ID + ' .sdaride-hint { font-size: 9px; color: var(--hud-dim, #7a5500); }'
+    '#' + HUD_ID + ' .sdaride-hint { font-size: 9px; color: var(--hud-dim, #a5abb3); }'
   ].join('\n');
 
   function injectStyle(doc) {

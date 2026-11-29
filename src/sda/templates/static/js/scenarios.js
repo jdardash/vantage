@@ -320,17 +320,17 @@
   var CSS = [
     '.sdascen-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }',
     '.sdascen-row input[type=text], .sdascen-rename { flex: 1; min-width: 0;',
-    '  background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(255,176,0,0.35);',
+    '  background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.35);',
     '  font: inherit; font-size: 10px; padding: 3px 6px; }',
     '.sdascen button { background: rgba(0,0,0,0.6); color: inherit; cursor: pointer;',
-    '  border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 9px;',
+    '  border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 9px;',
     '  letter-spacing: 1px; padding: 2px 6px; }',
-    '.sdascen button:hover { border-color: var(--hud-color, #ffb000); }',
+    '.sdascen button:hover { border-color: var(--hud-color, #8ab4f8); }',
     '.sdascen button.sdascen-warn { border-color: #ff4040; color: #ff6060; }',
     '.sdascen-list { max-height: 340px; overflow-y: auto; margin: 6px 0; }',
-    '.sdascen-item { border-top: 1px solid rgba(255,176,0,0.15); padding: 5px 0; }',
-    '.sdascen-name { color: var(--hud-color, #ffb000); font-size: 11px; word-break: break-word; }',
-    '.sdascen-meta, .sdascen-hint { color: var(--hud-dim, #9a6c00); font-size: 9px;',
+    '.sdascen-item { border-top: 1px solid rgba(138,180,248,0.15); padding: 5px 0; }',
+    '.sdascen-name { color: var(--hud-color, #8ab4f8); font-size: 11px; word-break: break-word; }',
+    '.sdascen-meta, .sdascen-hint { color: var(--hud-dim, #a5abb3); font-size: 9px;',
     '  line-height: 1.4; margin: 2px 0; word-break: break-word; }',
     '.sdascen-status { font-size: 9px; min-height: 12px; margin-top: 4px; }',
     '.sdascen-file { display: none; }'
@@ -490,7 +490,7 @@
     }
 
     function askDelete(b, s) {
-      if (b.textContent !== 'CONFIRM') {
+      if (b.textContent.toUpperCase() !== 'CONFIRM') {
         b.textContent = 'CONFIRM';
         b.className = 'sdascen-warn';
         b.title = 'Click again to delete ' + s.name;

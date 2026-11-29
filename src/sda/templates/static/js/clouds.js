@@ -190,9 +190,9 @@
   var CSS = [
     '.sdaclouds-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
     '.sdaclouds-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }',
-    '.sdaclouds-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(255,176,0,0.3); font: inherit; font-size: 10px; max-width: 100%; }',
+    '.sdaclouds-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.3); font: inherit; font-size: 10px; max-width: 100%; }',
     '.sdaclouds-row input[type=range] { flex: 1; }',
-    '.sdaclouds-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; min-height: 2.4em; }'
+    '.sdaclouds-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; min-height: 2.4em; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {

@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the presentation module (static/js/presentation.js).
 
 Runs under Node's `vm` with the DOM stub and fake Cesium from tests/globe_vm.py, plus a

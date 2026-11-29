@@ -1192,7 +1192,7 @@ scenario("init_mounts", r"""
   var styles2 = findAll(document.head, function (c) { return c.id === window.SDAMapTools.STYLE_ID; }).length;
   var readout2 = byClass(document.body, 'mt-readout').length;
   var layers = byClass(mount, 'mt-layer').map(function (r) { return r.children[1].textContent; });
-  var units = byText(mount, 'UNITS KM') !== null;
+  var units = byText(mount, 'Units: km') !== null;
   var noMount = window.SDAMapTools.init(makeCtx({ noMount: true }));
   var bare = makeCtx();
   var saved = window.Cesium; window.Cesium = undefined;
@@ -1214,7 +1214,8 @@ def test_init_mounts_panels_toolbar_and_floating_widgets(ran):
     assert r["panels"] == [
         ["Map tools", "panel"], ["Map view", "panel collapsed"], ["Saved views", "panel collapsed"],
     ]
-    assert r["tools"] == ["DIST", "AREA", "HGT", "PIN", "LINE", "POLY", "RING", "PROF", "LOS"]
+    assert r["tools"] == ["Distance", "Area", "Height", "Pin", "Line", "Shape",
+                           "Range rings", "Elevation profile", "Line of sight"]
     assert r["untitled"] == []
     assert r["buttonCount"] > 30
     assert r["readout"] == 1 and r["readout2"] == 1
@@ -1232,7 +1233,7 @@ scenario("measure_session", r"""
   var mt = s.mt;
   var T = Cesium.ScreenSpaceEventType;
   var viewerDbl = s.ctx.viewer.screenSpaceEventHandler;
-  byText(s.ctx.mount, 'DIST').click();
+  byText(s.ctx.mount, 'Distance').click();
   var during = { body: document.body.className, dbl: typeof viewerDbl.actions[T.LEFT_DOUBLE_CLICK], active: window.SDAMapTools.isActive() };
   act(mt, 'LEFT_CLICK', at(lonX(0), latY(0)));
   act(mt, 'LEFT_CLICK', at(lonX(0), latY(0)));       // second click of a double-click: ignored
@@ -1292,7 +1293,7 @@ scenario("height_measure", r"""
   var surface = 480;
   sc.pickPositionSupported = true;
   sc.pickPosition = function (pos) { meshCalls++; return { lon: -10 + pos.x * 0.02, lat: 6 - pos.y * 0.02, h: surface }; };
-  byText(s.ctx.mount, 'HGT').click();
+  byText(s.ctx.mount, 'Height').click();
   var first = mt.ui.live.textContent;
   act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
   surface = 505.4;
@@ -1304,7 +1305,7 @@ scenario("height_measure", r"""
   var after = { active: window.SDAMapTools.isActive(), status: mt.ui.status.textContent };
   // The other measures keep reading the globe, not the mesh.
   var before = meshCalls;
-  byText(s.ctx.mount, 'DIST').click();
+  byText(s.ctx.mount, 'Distance').click();
   act(mt, 'LEFT_CLICK', at(lonX(2), latY(2)));
   mt.cancel();
   return { first: first, live: live, after: after, distMesh: meshCalls - before,
@@ -1348,14 +1349,14 @@ scenario("area_pin_ring_popup", r"""
   var pop = byClass(document.body, 'mt-pop')[0];
   await mt.state.popupPlace;
   var lines = pop.children.filter(function (c) { return c.tagName === 'DIV' && c.className !== 'mt-row'; }).map(function (c) { return c.textContent; });
-  byText(pop, 'COPY').click();
+  byText(pop, 'Copy').click();
   await flush();
-  byText(pop, 'PIN').click();
+  byText(pop, 'Pin').click();
   var popGone = byClass(document.body, 'mt-pop').length === 0;
   act(mt, 'RIGHT_CLICK', at(lonX(4), latY(-1)));
   var pop2 = byClass(document.body, 'mt-pop')[0];
   await mt.state.popupPlace;
-  byText(pop2, 'CONDITIONS').click();
+  byText(pop2, 'Conditions').click();
   var condGone = byClass(document.body, 'mt-pop').length === 0;
   delete window.SDASummit;
   var list = window.SDAMapTools.drawings().map(function (d) { return [d.kind, d.name, d.radii]; });
@@ -1441,10 +1442,10 @@ def test_screenshot_copies_inside_post_render_and_fullscreen_toggles(ran):
     assert r["url"] == "data:image/png;base64,RkFLRQ=="
     assert len(r["downloads"]) == 1
     assert r["downloads"][0]["href"] == r["url"]
-    assert re.fullmatch(r"sda-globe-\d{8}-\d{6}\.png", r["downloads"][0]["name"])
+    assert re.fullmatch(r"vantage-globe-\d{8}-\d{6}\.png", r["downloads"][0]["name"])
     assert r["size"] == [1000, 622]
     assert r["calls"] == ["drawImage", "fillRect", "fillText"]
-    assert r["footer"].startswith("SDA WorldView   2026-06-21T08:24:00Z   camera ")
+    assert r["footer"].startswith("Vantage   2026-06-21T08:24:00Z   camera ")
     assert r["footer"].endswith("   Imagery NASA GIBS")
     assert r["status"] == "Screenshot saved."
     assert r["full"] == [True, True, False, True]
@@ -1651,7 +1652,7 @@ scenario("goto", r"""
   await flush();
   var f4 = lastFly();
   mt.ui.goto.value = '9C3XGV4C+XV';
-  byText(s.ctx.mount, 'GO').click();
+  byText(s.ctx.mount, 'Go').click();
   await flush();
   var f5 = lastFly();
   var focusBefore = mt.ui.goto.focused;
@@ -1697,7 +1698,7 @@ scenario("views_layers_toggles", r"""
   var M = window.SDAMapTools;
   // Saved views.
   mt.ui.viewName.value = 'Pacific';
-  byText(mount, 'SAVE').click();
+  byText(mount, 'Save').click();
   var stored = JSON.parse(localStorage.getItem(M.STORE_KEYS.bookmarks));
   var names = byClass(mt.ui.views, 'mt-name').map(function (b) { return b.textContent; });
   byClass(mt.ui.views, 'mt-name')[0].click();
@@ -1798,7 +1799,7 @@ def test_saved_views_layers_grid_sun_scale_and_navigation(ran):
     # 100 px across the middle spans 2 degrees of equator, 222.6 km.
     assert r["scale"] == ["90px", "200 km", "72px", "100 mi"]
     assert r["mode2"] == ["mt-btn active", "mt-btn"] and r["modeCv"] == "mt-btn active"
-    assert r["units"] == ["imperial", "UNITS MI", "nautical", "metric", "UNITS KM"]
+    assert r["units"] == ["imperial", "Units: miles", "nautical", "metric", "Units: km"]
     assert r["nav"] == [
         ["zoomIn", 2500000], ["zoomOut", 5000000], ["flyHome", 1.5],
         ["flyToBoundingSphere", 0, -1.2, 5000000],
@@ -1835,8 +1836,8 @@ scenario("import_export_ui", r"""
   var bad = mt.importText('this is not a map file', 'notes.txt');
   var badMsg = mt.ui.status.textContent;
   downloads.length = 0;
-  byText(s.ctx.mount, 'KML').click();
-  byText(s.ctx.mount, 'GEOJSON').click();
+  byText(s.ctx.mount, 'Save as KML').click();
+  byText(s.ctx.mount, 'Save as GeoJSON').click();
   var files = downloads.map(function (d) { return d.name.replace(/\d{8}-\d{6}/, 'STAMP'); });
   var blobTypes = blobs.map(function (b) { return b.type; });
   var kmlText = blobs[0].parts[0];
@@ -1850,7 +1851,7 @@ scenario("import_export_ui", r"""
   var x = byClass(s.ctx.mount, 'mt-x')[0];
   x.click();
   var afterX = M.drawings().length;
-  byText(s.ctx.mount, 'UNDO LAST').click();
+  byText(s.ctx.mount, 'Undo last').click();
   var afterUndo = M.drawings().length;
   var clear1 = mt.clearAll();
   var armed = mt.ui.clearBtn.textContent;
@@ -1880,7 +1881,7 @@ def test_import_export_and_list_buttons(ran):
     assert r["kmlHasBase"] is True
     assert r["afterFile"] == ["Base", "Route", "Camp"]
     assert r["afterX"] == 2 and r["afterUndo"] == 1
-    assert r["clear"] == [False, "SURE?", 1, True, "CLEAR"]
+    assert r["clear"] == [False, "Sure?", 1, True, "Clear"]
     assert r["left"] == 0 and r["ents"] == 0
     assert "Imported 2 from trip.geojson, skipped 1." in r["intel"]
 
@@ -2051,19 +2052,19 @@ scenario("placemark_card", r"""
   act(mt, 'LEFT_CLICK', at(lonX(3), latY(2)));
   var card = byClass(document.body, 'mt-card')[0];
   var emptyText = byClass(card, 'mt-card-text')[0].textContent;
-  byText(card, 'EDIT').click();
+  byText(card, 'Edit').click();
   card = byClass(document.body, 'mt-card')[0];
   var area = findAll(card, function (c) { return c.tagName === 'TEXTAREA'; })[0];
   var url = byClass(card, 'mt-card-url')[0];
   area.value = 'Gate 3\nopen 08:00 <b>not bold</b>';
   url.value = 'http://example.org/a.jpg';
-  byText(card, 'SAVE').click();
+  byText(card, 'Save').click();
   var refused = byClass(card, 'mt-card-msg')[0].textContent;
   var unsaved = M.drawings()[0].photo;
   url.value = 'https://example.org/a.jpg';
   area.fire('input');
   var count = byClass(card, 'mt-card-count')[0].textContent;
-  byText(card, 'SAVE').click();
+  byText(card, 'Save').click();
   var card2 = byClass(document.body, 'mt-card')[0];
   var text = byClass(card2, 'mt-card-text')[0];
   var img = findAll(card2, function (c) { return c.tagName === 'IMG'; })[0];
@@ -2117,7 +2118,7 @@ scenario("height_exaggerated", r"""
   sc.pickPositionSupported = true;
   sc.pickPosition = function (pos) { return { lon: -10 + pos.x * 0.02, lat: 6 - pos.y * 0.02, h: surface }; };
   mt.setExaggeration(2);
-  byText(s.ctx.mount, 'HGT').click();
+  byText(s.ctx.mount, 'Height').click();
   act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
   surface = 150;
   mt.state.lastMove = 0;

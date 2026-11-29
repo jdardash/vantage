@@ -1084,6 +1084,17 @@
     return s.length > (max || 120) ? s.slice(0, max || 120) : s;
   }
 
+  // Words into lines no wider than the space; width(text) measures.
+  function wrapText(text, space, width) {
+    var out = [];
+    String(text || '').split(/ (?=\S)/).forEach(function (w) {
+      var last = out.length ? out[out.length - 1] : null;
+      if (last !== null && width(last + ' ' + w) <= space) out[out.length - 1] = last + ' ' + w;
+      else out.push(w);
+    });
+    return out.length ? out : [''];
+  }
+
   function cleanColor(v) {
     if (typeof v !== 'string') return '';
     var s = v.trim().toLowerCase();
@@ -2218,13 +2229,13 @@
   var STYLE_CSS = [
     '.mt-row{display:flex;gap:4px;align-items:center;margin:3px 0;flex-wrap:wrap}',
     '.mt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:4px 0}',
-    '.mt-btn{font:inherit;font-size:10px;letter-spacing:.5px;background:rgba(0,0,0,.5);color:var(--hud-color,#ffb000);',
-    '  border:1px solid var(--hud-dim,#9a6c00);padding:3px 4px;cursor:pointer;line-height:1.2}',
-    '.mt-btn:hover{border-color:var(--hud-color,#ffb000)}',
-    '.mt-btn.active{background:var(--hud-color,#ffb000);color:#000}',
+    '.mt-btn{font:inherit;font-size:10px;letter-spacing:.5px;background:rgba(0,0,0,.5);color:var(--hud-color,#8ab4f8);',
+    '  border:1px solid var(--hud-dim, #a5abb3);padding:3px 4px;cursor:pointer;line-height:1.2}',
+    '.mt-btn:hover{border-color:var(--hud-color,#8ab4f8)}',
+    '.mt-btn.active{background:var(--hud-color,#8ab4f8);color:#000}',
     '.mt-btn[disabled]{opacity:.4;cursor:default}',
-    '.mt-input{font:inherit;font-size:11px;background:rgba(0,0,0,.6);color:var(--hud-color,#ffb000);',
-    '  border:1px solid var(--hud-dim,#9a6c00);padding:3px 4px;min-width:0;flex:1}',
+    '.mt-input{font:inherit;font-size:11px;background:rgba(0,0,0,.6);color:var(--hud-color,#8ab4f8);',
+    '  border:1px solid var(--hud-dim, #a5abb3);padding:3px 4px;min-width:0;flex:1}',
     '.mt-label{font-size:9px;opacity:.75;min-width:34px}',
     '.mt-status{font-size:10px;opacity:.85;min-height:12px;word-break:break-word;margin:3px 0}',
     '.mt-hint{font-size:9px;opacity:.7;margin:2px 0}',
@@ -2240,43 +2251,43 @@
     '.mt-note{background:none;border:none;color:inherit;font:inherit;font-style:italic;cursor:pointer;opacity:.6;padding:0 3px}',
     '.mt-note:hover{opacity:1}',
     '.mt-swatch{width:16px;height:14px;border:1px solid #000;cursor:pointer;padding:0}',
-    '.mt-swatch.active{outline:2px solid var(--hud-color,#ffb000);outline-offset:1px}',
+    '.mt-swatch.active{outline:2px solid var(--hud-color,#8ab4f8);outline-offset:1px}',
     '.mt-file{display:none}',
-    '.mt-chart{width:100%;height:110px;display:block;background:rgba(0,0,0,.45);border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-chart{width:100%;height:110px;display:block;background:rgba(0,0,0,.45);border:1px solid var(--hud-dim, #a5abb3)}',
     '.mt-chart-info{white-space:pre-line;opacity:.9;line-height:1.45}',
-    '.mt-cutfill{margin:6px 0 4px;padding-top:5px;border-top:1px solid rgba(255,176,0,.25)}',
+    '.mt-cutfill{margin:6px 0 4px;padding-top:5px;border-top:1px solid rgba(138,180,248,.25)}',
     '.mt-cutfill .mt-input{width:72px;margin:0}',
     '.mt-cutfill-out{white-space:pre-line;font-size:10px;margin-top:4px;line-height:1.45}',
     '.mt-cutfill-key{display:inline-block;width:9px;height:9px;margin:0 3px 0 0;vertical-align:middle}',
     '.mt-layer{display:flex;align-items:center;gap:4px;font-size:9px}',
     '.mt-layer span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.mt-layer input[type=range]{width:70px}',
-    '.mt-readout{position:fixed;left:260px;bottom:102px;z-index:11;font-family:"JetBrains Mono",monospace;font-size:10px;',
-    '  color:var(--hud-color,#ffb000);background:rgba(0,0,0,.55);border:1px solid var(--hud-dim,#9a6c00);',
+    '.mt-readout{position:fixed;left:260px;bottom:102px;z-index:11;font-family:Roboto,"Segoe UI",sans-serif;font-size:10px;',
+    '  color:var(--hud-color,#8ab4f8);background:rgba(0,0,0,.55);border:1px solid var(--hud-dim, #a5abb3);',
     '  padding:4px 6px;pointer-events:none;line-height:1.4;min-width:200px}',
     '.mt-readout div{white-space:nowrap}',
     '.mt-scale{display:flex;align-items:flex-end;gap:6px;margin-top:2px}',
-    '.mt-bar{height:5px;border:1px solid var(--hud-color,#ffb000);border-top:none}',
+    '.mt-bar{height:5px;border:1px solid var(--hud-color,#8ab4f8);border-top:none}',
     '.mt-nav{position:fixed;right:12px;top:44%;z-index:11;display:flex;flex-direction:column;gap:3px;align-items:center;',
-    '  font-family:"JetBrains Mono",monospace}',
+    '  font-family:Roboto,"Segoe UI",sans-serif}',
     '#info-panel:not(.hidden) ~ .mt-nav{right:302px}',
     '.mt-nav .mt-btn{width:36px;padding:3px 0}',
     '.eu-ico{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}',
-    '.mt-compass{width:36px;height:36px;border-radius:50%;border:1px solid var(--hud-color,#ffb000);',
+    '.mt-compass{width:36px;height:36px;border-radius:50%;border:1px solid var(--hud-color,#8ab4f8);',
     '  background:rgba(0,0,0,.6);position:relative;cursor:pointer;padding:0}',
     '.mt-needle{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}',
     '.mt-needle b{position:absolute;left:50%;top:2px;transform:translateX(-50%);font-size:10px;color:#ff4040}',
     '.mt-needle i{position:absolute;left:50%;top:14px;width:2px;height:16px;margin-left:-1px;',
-    '  background:linear-gradient(#ff4040 50%,var(--hud-color,#ffb000) 50%)}',
-    '.mt-pop{position:fixed;z-index:40;font-family:"JetBrains Mono",monospace;font-size:10px;line-height:1.45;',
-    '  color:var(--hud-color,#ffb000);background:rgba(0,0,0,.88);border:1px solid var(--hud-color,#ffb000);',
-    '  padding:6px 8px;max-width:280px;box-shadow:0 0 8px rgba(255,176,0,.25)}',
+    '  background:linear-gradient(#ff4040 50%,var(--hud-color,#8ab4f8) 50%)}',
+    '.mt-pop{position:fixed;z-index:40;font-family:Roboto,"Segoe UI",sans-serif;font-size:10px;line-height:1.45;',
+    '  color:var(--hud-color,#8ab4f8);background:rgba(0,0,0,.88);border:1px solid var(--hud-color,#8ab4f8);',
+    '  padding:6px 8px;max-width:280px;box-shadow:0 0 8px rgba(138,180,248,.25)}',
     '.mt-pop div{word-break:break-word}',
     '.mt-pop .mt-row{margin-top:5px}',
     '.mt-card{max-width:320px;width:320px}',
     '.mt-card-title{font-size:12px;font-weight:bold;margin-bottom:2px}',
     '.mt-card-text{white-space:pre-wrap;margin:5px 0;max-height:180px;overflow-y:auto}',
-    '.mt-card-photo img{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid var(--hud-dim,#9a6c00)}',
+    '.mt-card-photo img{display:block;max-width:100%;max-height:220px;margin:4px 0;border:1px solid var(--hud-dim, #a5abb3)}',
     '.mt-card-photo a{color:inherit;opacity:.75;font-size:9px}',
     '.mt-card textarea{width:100%;box-sizing:border-box;height:96px;resize:vertical;white-space:pre-wrap}',
     '.mt-card .mt-input{width:100%;box-sizing:border-box;margin-top:3px}',
@@ -2297,23 +2308,23 @@
   }
 
   var TOOLS = [
-    { id: 'dist', label: 'DIST', kind: 'line', tag: 'measure', min: 2,
+    { id: 'dist', label: 'Distance', kind: 'line', tag: 'measure', min: 2,
       title: 'Measure distance and bearing: click points, right-click, double-click or Enter to finish' },
-    { id: 'area', label: 'AREA', kind: 'polygon', tag: 'measure', min: 3,
+    { id: 'area', label: 'Area', kind: 'polygon', tag: 'measure', min: 3,
       title: 'Measure area and perimeter: click corners, right-click, double-click or Enter to finish; click the area afterwards for cut and fill' },
-    { id: 'height', label: 'HGT', kind: 'line', tag: 'measure', min: 2, max: 2,
+    { id: 'height', label: 'Height', kind: 'line', tag: 'measure', min: 2, max: 2,
       title: 'Measure a height: click the foot, then the top (a roof, a tower, the 3D city mesh)' },
-    { id: 'pin', label: 'PIN', kind: 'pin', tag: '', min: 1,
+    { id: 'pin', label: 'Pin', kind: 'pin', tag: '', min: 1,
       title: 'Drop a pin at each click, named from the Label box (Esc to stop)' },
-    { id: 'line', label: 'LINE', kind: 'line', tag: '', min: 2,
+    { id: 'line', label: 'Line', kind: 'line', tag: '', min: 2,
       title: 'Draw a line: click points, right-click, double-click or Enter to finish' },
-    { id: 'poly', label: 'POLY', kind: 'polygon', tag: '', min: 3,
+    { id: 'poly', label: 'Shape', kind: 'polygon', tag: '', min: 3,
       title: 'Draw a polygon: click corners, right-click, double-click or Enter to finish; click it afterwards for cut and fill' },
-    { id: 'ring', label: 'RING', kind: 'circle', tag: '', min: 1,
+    { id: 'ring', label: 'Range rings', kind: 'circle', tag: '', min: 1,
       title: 'Range rings at each click, radii from the Rings box (Esc to stop)' },
-    { id: 'profile', label: 'PROF', kind: 'line', tag: 'profile', min: 2,
+    { id: 'profile', label: 'Elevation profile', kind: 'line', tag: 'profile', min: 2,
       title: 'Elevation profile along a path (needs terrain): click points, then finish' },
-    { id: 'los', label: 'LOS', kind: 'line', tag: 'los', min: 2, max: 2,
+    { id: 'los', label: 'Line of sight', kind: 'line', tag: 'los', min: 2, max: 2,
       title: 'Line of sight between two clicks: terrain, earth curvature and refraction' }
   ];
 
@@ -2457,7 +2468,7 @@
     var pTools = panel('Map tools', false);
     ui.goto = input('lat, lon / MGRS / place', 'Go to a decimal or DMS coordinate, MGRS, UTM, plus code, geo: URI, map link, or a place name');
     on(ui.goto, 'keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); goTo(ui.goto.value); } });
-    row(pTools.body, [ui.goto, button('GO', 'Fly to the coordinate or place', function () { goTo(ui.goto.value); })]);
+    row(pTools.body, [ui.goto, button('Go', 'Fly to the coordinate or place', function () { goTo(ui.goto.value); })]);
     var toolGrid = el('div', 'mt-grid');
     TOOLS.forEach(function (t) {
       var b = button(t.label, t.title, function () { toggleTool(t.id); });
@@ -2465,9 +2476,9 @@
       toolGrid.appendChild(b);
     });
     pTools.body.appendChild(toolGrid);
-    ui.finish = button('FINISH', 'Finish the drawing (Enter, right-click or double-click)', function () { finish(); });
-    ui.undo = button('UNDO PT', 'Remove the last point (Backspace)', function () { undoPoint(); });
-    ui.cancel = button('CANCEL', 'Stop drawing (Esc)', function () { cancel(); });
+    ui.finish = button('Finish', 'Finish the drawing (Enter, right-click or double-click)', function () { finish(); });
+    ui.undo = button('Undo point', 'Remove the last point (Backspace)', function () { undoPoint(); });
+    ui.cancel = button('Cancel', 'Stop drawing (Esc)', function () { cancel(); });
     ui.sessionRow = row(pTools.body, [ui.finish, ui.undo, ui.cancel]);
     ui.sessionRow.style.display = 'none';
     ui.live = el('div', 'mt-hint', '');
@@ -2509,12 +2520,12 @@
       ui.file.value = '';
     });
     pTools.body.appendChild(ui.file);
-    ui.clearBtn = button('CLEAR', 'Remove every drawing (click twice)', function () { clearAll(); });
-    row(pTools.body, [button('UNDO LAST', 'Remove the newest drawing', function () { removeLast(); }), ui.clearBtn]);
+    ui.clearBtn = button('Clear', 'Remove every drawing (click twice)', function () { clearAll(); });
+    row(pTools.body, [button('Undo last', 'Remove the newest drawing', function () { removeLast(); }), ui.clearBtn]);
     row(pTools.body, [
-      button('GEOJSON', 'Download every drawing as GeoJSON', function () { exportFile('geojson'); }),
-      button('KML', 'Download every drawing as KML for Google Earth', function () { exportFile('kml'); }),
-      button('IMPORT', 'Load drawings from GeoJSON, KML or GPX; KML with time, network links or photo overlays (and KMZ) opens as a live KML layer', function () { ui.file.click(); })
+      button('Save as GeoJSON', 'Download every drawing as GeoJSON', function () { exportFile('geojson'); }),
+      button('Save as KML', 'Download every drawing as KML for Google Earth', function () { exportFile('kml'); }),
+      button('Import a file', 'Load drawings from GeoJSON, KML or GPX; KML with time, network links or photo overlays (and KMZ) opens as a live KML layer', function () { ui.file.click(); })
     ]);
     ui.status = el('div', 'mt-status', '');
     pTools.body.appendChild(ui.status);
@@ -2522,11 +2533,11 @@
     pTools.body.appendChild(ui.kmlList);
 
     var pView = panel('Map view', true);
-    ui.modes['3d'] = button('3D', 'Globe', function () { setSceneMode('3d'); });
-    ui.modes['2d'] = button('2D', 'Flat map', function () { setSceneMode('2d'); });
-    ui.modes.cv = button('CV', 'Columbus view: flat map that keeps height', function () { setSceneMode('cv'); });
+    ui.modes['3d'] = button('Globe', 'Globe', function () { setSceneMode('3d'); });
+    ui.modes['2d'] = button('Flat map', 'Flat map', function () { setSceneMode('2d'); });
+    ui.modes.cv = button('Flat map with height', 'Columbus view: flat map that keeps height', function () { setSceneMode('cv'); });
     row(pView.body, [ui.modes['3d'], ui.modes['2d'], ui.modes.cv]);
-    ui.terrain = button('TERRAIN', 'Terrain on or off: Esri World Elevation 3D (keyless), or Cesium World Terrain when the server has an ion token', function () { setTerrain(!m.terrainWant); });
+    ui.terrain = button('Terrain', 'Terrain on or off: Esri World Elevation 3D (keyless), or Cesium World Terrain when the server has an ion token', function () { setTerrain(!m.terrainWant); });
     ui.exag = el('input');
     ui.exag.type = 'range';
     ui.exag.min = '1';
@@ -2537,17 +2548,17 @@
     on(ui.exag, 'input', function () { setExaggeration(Number(ui.exag.value)); });
     ui.exagVal = el('span', 'mt-label', 'x' + prefs.exaggeration);
     row(pView.body, [ui.terrain, ui.exag, ui.exagVal]);
-    ui.gridBtn = button('GRID', 'Latitude and longitude graticule', function () { setGraticule(!prefs.grid); });
-    ui.sunBtn = button('SUN', 'Day and night terminator, with civil, nautical and astronomical twilight, at the simulation time', function () { setTerminator(!prefs.sun); });
-    ui.hudBtn = button('HUD', 'Cursor readout and scale bars', function () { setReadout(!prefs.readout); });
-    ui.navBtn = button('NAV', 'Compass and zoom buttons', function () { setNav(!prefs.nav); });
+    ui.gridBtn = button('Grid', 'Latitude and longitude graticule', function () { setGraticule(!prefs.grid); });
+    ui.sunBtn = button('Day and night', 'Day and night terminator, with civil, nautical and astronomical twilight, at the simulation time', function () { setTerminator(!prefs.sun); });
+    ui.hudBtn = button('Coordinates', 'Cursor readout and scale bars', function () { setReadout(!prefs.readout); });
+    ui.navBtn = button('Compass and zoom', 'Compass and zoom buttons', function () { setNav(!prefs.nav); });
     row(pView.body, [ui.gridBtn, ui.sunBtn, ui.hudBtn, ui.navBtn]);
-    ui.unitsBtn = button('UNITS', 'Measurement units: metric, imperial, nautical', function () {
+    ui.unitsBtn = button('Units', 'Measurement units: metric, imperial, nautical', function () {
       setUnits(UNITS[(UNITS.indexOf(prefs.units) + 1) % UNITS.length]);
     });
     row(pView.body, [
-      button('PNG', 'Save a screenshot of the globe', function () { screenshot().catch(function () { /* status set */ }); }),
-      button('FULL', 'Fullscreen on or off', function () { toggleFullscreen(); }),
+      button('Save picture', 'Save a screenshot of the globe', function () { screenshot().catch(function () { /* status set */ }); }),
+      button('Full screen', 'Fullscreen on or off', function () { toggleFullscreen(); }),
       ui.unitsBtn
     ]);
     pView.body.appendChild(el('div', 'mt-hint', 'Imagery layers (show, opacity)'));
@@ -2557,7 +2568,7 @@
     var pViews = panel('Saved views', true);
     ui.viewName = input('name this view', 'Name for the current camera view', '');
     on(ui.viewName, 'keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveView(ui.viewName.value); } });
-    row(pViews.body, [ui.viewName, button('SAVE', 'Save the current camera view', function () { saveView(ui.viewName.value); })]);
+    row(pViews.body, [ui.viewName, button('Save', 'Save the current camera view', function () { saveView(ui.viewName.value); })]);
     ui.views = el('div', 'mt-list');
     pViews.body.appendChild(ui.views);
 
@@ -2641,7 +2652,7 @@
     function labelGraphics(text, css, small) {
       return {
         text: text,
-        font: (small ? '10px' : '12px') + ' "JetBrains Mono", monospace',
+        font: (small ? '10px' : '12px') + ' Roboto, "Segoe UI", sans-serif',
         fillColor: color(css),
         outlineColor: C.Color.BLACK,
         outlineWidth: 3,
@@ -2938,17 +2949,17 @@
       if (!store.list().length) { status('No drawings to clear.'); return false; }
       if (now - m.clearArmed > 4000) {
         m.clearArmed = now;
-        ui.clearBtn.textContent = 'SURE?';
+        ui.clearBtn.textContent = 'Sure?';
         setTimeout(function () {
           if (m.destroyed || m.clearArmed !== now) return;
           m.clearArmed = 0;
-          ui.clearBtn.textContent = 'CLEAR';
+          ui.clearBtn.textContent = 'Clear';
         }, 4000);
-        status('Click CLEAR again to remove all ' + store.list().length + ' drawings.');
+        status('Click Clear again to remove all ' + store.list().length + ' drawings.');
         return false;
       }
       m.clearArmed = 0;
-      ui.clearBtn.textContent = 'CLEAR';
+      ui.clearBtn.textContent = 'Clear';
       store.list().forEach(function (d) { unrender(d.id); });
       dropCutFill();
       store.clear();
@@ -3072,7 +3083,7 @@
         }, false),
         label: {
           text: new C.CallbackProperty(liveText, false),
-          font: '11px "JetBrains Mono", monospace',
+          font: '11px Roboto, "Segoe UI", sans-serif',
           fillColor: color(css),
           outlineColor: C.Color.BLACK,
           outlineWidth: 3,
@@ -3168,7 +3179,7 @@
       if (t.id === 'line') return label || 'Line ' + formatDistance(pathLength(pts), u);
       if (t.id === 'poly') return label || 'Polygon ' + formatArea(polygonArea(pts), u);
       if (t.id === 'profile') return (label || 'Profile') + ' ' + formatDistance(pathLength(pts), u);
-      return (label || 'LOS') + ' ' + formatDistance(pathLength(pts), u);
+      return (label || 'Line of sight') + ' ' + formatDistance(pathLength(pts), u);
     }
 
     function finish() {
@@ -3280,11 +3291,11 @@
       samples.forEach(function (s, i) { g.lineTo(X(s.d), Y(ys[i])); });
       g.lineTo(X(D), H - 12);
       g.closePath();
-      g.fillStyle = 'rgba(255,176,0,0.22)';
+      g.fillStyle = 'rgba(138,180,248,0.22)';
       g.fill();
       g.beginPath();
       samples.forEach(function (s, i) { if (i) g.lineTo(X(s.d), Y(ys[i])); else g.moveTo(X(s.d), Y(ys[i])); });
-      g.strokeStyle = '#ffb000';
+      g.strokeStyle = '#8ab4f8';
       g.lineWidth = 1;
       g.stroke();
       if (los) {
@@ -3305,7 +3316,7 @@
         g.lineWidth = 3;
         g.stroke();
       }
-      g.fillStyle = '#ffb000';
+      g.fillStyle = '#8ab4f8';
       g.font = '9px monospace';
       g.fillText(elevText(Math.max.apply(null, samples.map(function (s) { return s.h; }))), 3, 9);
       if (stats) g.fillText(elevText(stats.min), 3, H - 2);
@@ -3523,7 +3534,7 @@
       var midLat = clamp((r.south + r.north) / 2, -85, 85);
       var span = Math.max(r.north - r.south, (east - r.west) * Math.cos(midLat * D2R));
       var g = graticuleLines(r, graticuleStep(span, 8));
-      var lineColor = color('#ffb000', 0.35);
+      var lineColor = color('#ffffff', 0.35);
       var midLon = r.west + (east - r.west) / 2;
       // A whole-globe view rectangle puts every label on the equator and the
       // central meridian of the full map, half of them on the far side; anchor
@@ -3551,7 +3562,7 @@
         for (var lat = mm.south; lat < mm.north; lat += stepLat) pts.push([mm.lon, lat]);
         pts.push([mm.lon, mm.north]);
         gridLine({ polyline: { positions: degArray(pts), width: 1, material: lineColor, arcType: C.ArcType.GEODESIC, clampToGround: clampLines } }, 'Meridian ' + mm.label);
-        if (near(mm.lon, midLat)) gridLine({ position: deg(mm.lon, midLat), label: labelGraphics(mm.label, '#ffb000', true) }, 'Meridian ' + mm.label);
+        if (near(mm.lon, midLat)) gridLine({ position: deg(mm.lon, midLat), label: labelGraphics(mm.label, '#e8eaed', true) }, 'Meridian ' + mm.label);
         count++;
       });
       g.parallels.forEach(function (pp) {
@@ -3560,7 +3571,7 @@
         for (var lon = pp.west; lon < pp.east; lon += stepLon) pts.push([lon, pp.lat]);
         pts.push([pp.east, pp.lat]);
         gridLine({ polyline: { positions: degArray(pts), width: 1, material: lineColor, arcType: C.ArcType.RHUMB, clampToGround: clampLines } }, 'Parallel ' + pp.label);
-        if (near(midLon, pp.lat)) gridLine({ position: deg(midLon, pp.lat), label: labelGraphics(pp.label, '#ffb000', true) }, 'Parallel ' + pp.label);
+        if (near(midLon, pp.lat)) gridLine({ position: deg(midLon, pp.lat), label: labelGraphics(pp.label, '#e8eaed', true) }, 'Parallel ' + pp.label);
         count++;
       });
       return count;
@@ -3753,23 +3764,23 @@
       var place = el('div', null, 'Place: looking up...');
       box.appendChild(place);
       var actions = el('div', 'mt-row');
-      actions.appendChild(button('COPY', 'Copy decimal, DMS and MGRS', function () {
+      actions.appendChild(button('Copy', 'Copy decimal, DMS and MGRS', function () {
         copyText(decimal + ' | ' + toDMS(p.lat, 'lat', 1) + ' ' + toDMS(p.lon, 'lon', 1) + (mgrs ? ' | ' + mgrs : ''));
       }));
-      actions.appendChild(button('PIN', 'Drop a pin here', function () {
+      actions.appendChild(button('Pin', 'Drop a pin here', function () {
         var nm = place.textContent.indexOf('Place: ') === 0 && !/looking up|none found/.test(place.textContent)
           ? place.textContent.slice(7).split(',')[0] : '';
         addPin(p.lat, p.lon, nm || null);
         closePopup();
       }));
-      actions.appendChild(button('RINGS', 'Range rings here, radii from the Rings box', function () { addRings(p.lat, p.lon); closePopup(); }));
-      actions.appendChild(button('MEASURE', 'Measure distance starting here', function () {
+      actions.appendChild(button('Range rings', 'Range rings here, radii from the Rings box', function () { addRings(p.lat, p.lon); closePopup(); }));
+      actions.appendChild(button('Measure', 'Measure distance starting here', function () {
         closePopup();
         startTool('dist');
         addPoint(p);
       }));
       if (global.SDASummit && typeof global.SDASummit.open === 'function') {
-        actions.appendChild(button('CONDITIONS', 'Summit conditions here for the next seven days', function () {
+        actions.appendChild(button('Conditions', 'Summit conditions here for the next seven days', function () {
           closePopup();
           global.SDASummit.open({ lat: p.lat, lon: p.lon });
         }));
@@ -3840,8 +3851,8 @@
       }
       if (d.kind === 'polygon') cutFillBlock(box, d);
       var actions = el('div', 'mt-row');
-      actions.appendChild(button('EDIT', 'Write a note and add a photo address', function () { openCard(d.id, null, true); }));
-      actions.appendChild(button('FLY', 'Fly to ' + displayName(d), function () { flyToDrawings([d]); }));
+      actions.appendChild(button('Edit', 'Write a note and add a photo address', function () { openCard(d.id, null, true); }));
+      actions.appendChild(button('Fly here', 'Fly to ' + displayName(d), function () { flyToDrawings([d]); }));
       actions.appendChild(button('X', 'Close', function () { closeCard(); }));
       box.appendChild(actions);
     }
@@ -3864,7 +3875,7 @@
       box.appendChild(url);
       box.appendChild(msg);
       var actions = el('div', 'mt-row');
-      actions.appendChild(button('SAVE', 'Save the text and the photo', function () {
+      actions.appendChild(button('Save', 'Save the text and the photo', function () {
         var typed = String(url.value || '').trim();
         var photo = cleanPhoto(typed);
         if (typed && !photo) {
@@ -3881,7 +3892,7 @@
         status(what ? 'Saved the ' + what + ' on ' + displayName(saved) + '.' : 'Cleared the text and photo on ' + displayName(saved) + '.');
         openCard(saved.id);
       }));
-      actions.appendChild(button('CANCEL', 'Keep what was there', function () { openCard(d.id); }));
+      actions.appendChild(button('Cancel', 'Keep what was there', function () { openCard(d.id); }));
       box.appendChild(actions);
       if (typeof area.focus === 'function') { try { area.focus(); } catch (err) { /* not focusable */ } }
     }
@@ -4033,7 +4044,7 @@
       return x;
     }
 
-    var UNIT_SHORT = { metric: 'KM', imperial: 'MI', nautical: 'NM' };
+    var UNIT_SHORT = { metric: 'km', imperial: 'miles', nautical: 'nautical' };
 
     function updateToggles() {
       setActive(ui.terrain, m.terrainWant);
@@ -4041,7 +4052,7 @@
       setActive(ui.sunBtn, prefs.sun);
       setActive(ui.hudBtn, prefs.readout);
       setActive(ui.navBtn, prefs.nav);
-      ui.unitsBtn.textContent = 'UNITS ' + UNIT_SHORT[prefs.units];
+      ui.unitsBtn.textContent = 'Units: ' + UNIT_SHORT[prefs.units];
       ui.readout.style.display = prefs.readout ? '' : 'none';
       ui.nav.style.display = prefs.nav ? '' : 'none';
       ui.swatches.forEach(function (s) { setActive(s.el, s.color === prefs.color, 'mt-swatch'); });
@@ -4101,11 +4112,11 @@
     }
 
     function footerText() {
-      var parts = ['SDA WorldView', simTime().toISOString().replace(/\.\d+Z$/, 'Z')];
+      var parts = ['Vantage', simTime().toISOString().replace(/\.\d+Z$/, 'Z')];
       var c = camera.positionCartographic;
       if (c && isNum(c.height)) parts.push('camera ' + formatHemi(c.latitude * R2D, c.longitude * R2D, 3) + ' alt ' + formatDistance(c.height, 'metric'));
       var credit = doc.getElementById('basemap-credit');
-      var ct = credit ? cleanText(credit.textContent, 160) : '';
+      var ct = credit ? cleanText(credit.textContent, 2000) : '';
       if (ct) parts.push(ct);
       return parts.join('   ');
     }
@@ -4126,20 +4137,27 @@
             var src = scene.canvas;
             var W = src.width;
             var H = src.height;
-            var band = 22;
             var out = doc.createElement('canvas');
             out.width = W;
-            out.height = H + band;
+            out.height = H;
+            var font = '12px Roboto, "Segoe UI", sans-serif';
             var g = out.getContext('2d');
+            g.font = font;
+            // Every source is named in full: the line wraps, it is never cut.
+            var lines = wrapText(footerText(), W - 16, function (t) {
+              return g.measureText ? g.measureText(t).width : t.length * 7;
+            });
+            var band = 6 + lines.length * 16;
+            out.height = H + band; // clears the canvas, so everything is drawn after this
             g.drawImage(src, 0, 0);
             g.fillStyle = '#000';
             g.fillRect(0, H, W, band);
-            g.fillStyle = '#ffb000';
-            g.font = '12px monospace';
+            g.fillStyle = '#e8eaed';
+            g.font = font;
             g.textBaseline = 'middle';
-            g.fillText(footerText(), 8, H + band / 2);
+            lines.forEach(function (t, i) { g.fillText(t, 8, H + 11 + i * 16); });
             var url = out.toDataURL('image/png');
-            download('sda-globe-' + stamp() + '.png', url, 'image/png');
+            download('vantage-globe-' + stamp() + '.png', url, 'image/png');
             status('Screenshot saved.');
             resolve(url);
           } catch (err) {

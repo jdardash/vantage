@@ -40,9 +40,9 @@
   var STYLE_CSS = [
     '.cad-row { display: flex; gap: 3px; margin-bottom: 5px; }',
     '.cad-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
-    '.cad-status { font-size: 9px; color: var(--hud-text, #ffb000); min-height: 11px;',
+    '.cad-status { font-size: 9px; color: var(--hud-text, #8ab4f8); min-height: 11px;',
     '  line-height: 1.4; }',
-    '.cad-attr { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px;',
+    '.cad-attr { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px;',
     '  line-height: 1.3; opacity: 0.8; }',
     '.cad-card { margin-top: 6px; font-size: 9px; line-height: 1.4; }',
     '.cad-card a { color: #8ab4f8; text-decoration: none; margin-right: 8px; }',

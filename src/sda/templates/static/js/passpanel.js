@@ -540,53 +540,53 @@
   // ---------------------------------------------------------------------
 
   var STYLE_ID = 'passpanel-style';
-  var MARKER_COLOR = '#ffb000';
+  var MARKER_COLOR = '#8ab4f8';
 
   // Only what the page's own .panel and .mode-btn rules do not already give.
   var CSS = [
     '.passpanel-row { display: flex; align-items: center; gap: 6px; padding: 2px 0;',
     '  font-size: 10px; }',
     '.passpanel-row label { flex: 0 0 36px; font-size: 9px; letter-spacing: 1px;',
-    '  color: var(--hud-dim, #7a5500); }',
-    '.passpanel-row input { flex: 1; min-width: 0; background: rgba(255,176,0,0.05);',
-    '  border: 1px solid rgba(255,176,0,0.15); color: var(--hud-color, #ffb000);',
+    '  color: var(--hud-dim, #a5abb3); }',
+    '.passpanel-row input { flex: 1; min-width: 0; background: rgba(138,180,248,0.05);',
+    '  border: 1px solid rgba(138,180,248,0.15); color: var(--hud-color, #8ab4f8);',
     '  padding: 3px 5px; font-size: 10px; font-family: inherit; border-radius: 2px;',
     '  outline: none; }',
-    '.passpanel-row input:focus { border-color: var(--hud-color, #ffb000); }',
+    '.passpanel-row input:focus { border-color: var(--hud-color, #8ab4f8); }',
     '.passpanel-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px;',
     '  margin: 6px 0 4px; }',
     '.passpanel-go { width: 100%; }',
     '.passpanel-status, .passpanel-note, .passpanel-head, .passpanel-now {',
     '  font-size: 10px; margin-top: 6px; }',
     '.passpanel-error { color: #ff8800; }',
-    '.passpanel-zone { font-size: 9px; margin-top: 2px; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-zone { font-size: 9px; margin-top: 2px; color: var(--hud-dim, #a5abb3); }',
     '.passpanel-list { margin-top: 6px; max-height: 320px; overflow-y: auto;',
-    '  scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent; }',
-    '.passpanel-pass { padding: 6px 0; border-top: 1px solid rgba(255,176,0,0.06);',
+    '  scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent; }',
+    '.passpanel-pass { padding: 6px 0; border-top: 1px solid rgba(138,180,248,0.06);',
     '  font-size: 10px; }',
     '.passpanel-pass-head { display: flex; justify-content: space-between;',
     '  font-weight: 600; }',
     '.passpanel-line { display: flex; gap: 6px; }',
     '.passpanel-k { flex: 0 0 34px; font-size: 9px; letter-spacing: 1px;',
-    '  color: var(--hud-dim, #7a5500); }',
-    '.passpanel-light { margin-top: 2px; font-size: 9px; color: var(--hud-dim, #7a5500); }',
+    '  color: var(--hud-dim, #a5abb3); }',
+    '.passpanel-light { margin-top: 2px; font-size: 9px; color: var(--hud-dim, #a5abb3); }',
     '.passpanel-polar { display: block; margin: 6px auto 0; }',
     '.passpanel-radio { margin-top: 6px; font-size: 10px; }',
     '.passpanel-radio-head { font-size: 9px; letter-spacing: 1px; font-weight: 600; }',
     '.passpanel-tx { display: grid; grid-template-columns: 1fr auto; gap: 0 6px;',
     '  padding: 2px 4px; border-left: 2px solid transparent; cursor: pointer; }',
-    '.passpanel-tx:hover { background: rgba(255,176,0,0.06); }',
-    '.passpanel-tx-on { border-left-color: var(--hud-color, #ffb000);',
-    '  background: rgba(255,176,0,0.08); }',
+    '.passpanel-tx:hover { background: rgba(138,180,248,0.06); }',
+    '.passpanel-tx-on { border-left-color: var(--hud-color, #8ab4f8);',
+    '  background: rgba(138,180,248,0.08); }',
     '.passpanel-tx-off { opacity: 0.5; cursor: default; }',
-    '.passpanel-tx-sub { grid-column: 1 / 3; font-size: 9px; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-tx-sub { grid-column: 1 / 3; font-size: 9px; color: var(--hud-dim, #a5abb3); }',
     '.passpanel-txlist { max-height: 150px; overflow-y: auto; margin-top: 3px;',
-    '  scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent; }',
-    '.passpanel-credit { font-size: 8px; margin-top: 3px; color: var(--hud-dim, #7a5500); }',
+    '  scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent; }',
+    '.passpanel-credit { font-size: 8px; margin-top: 3px; color: var(--hud-dim, #a5abb3); }',
     '.passpanel-credit a { color: inherit; }',
     '.passpanel-doppler { display: block; margin: 4px 0 0; }',
     '.passpanel-dtable { font-size: 9px; margin-top: 3px; }',
-    '.passpanel-dtable summary { cursor: pointer; color: var(--hud-dim, #7a5500); }',
+    '.passpanel-dtable summary { cursor: pointer; color: var(--hud-dim, #a5abb3); }',
     '.passpanel-drow { display: grid; grid-template-columns: 52px 40px 1fr; }'
   ].join('\n');
 
@@ -629,13 +629,13 @@
     [0, 30, 60].forEach(function (elev) {
       svg.appendChild(svgEl('circle', {
         cx: r, cy: r, r: round2(r * (90 - elev) / 90), fill: 'none',
-        stroke: elev ? 'rgba(255,176,0,0.16)' : 'rgba(255,176,0,0.4)', 'stroke-width': 1
+        stroke: elev ? 'rgba(138,180,248,0.16)' : 'rgba(138,180,248,0.4)', 'stroke-width': 1
       }));
     });
     svg.appendChild(svgEl('line', { x1: r, y1: 0, x2: r, y2: 2 * r,
-      stroke: 'rgba(255,176,0,0.12)', 'stroke-width': 1 }));
+      stroke: 'rgba(138,180,248,0.12)', 'stroke-width': 1 }));
     svg.appendChild(svgEl('line', { x1: 0, y1: r, x2: 2 * r, y2: r,
-      stroke: 'rgba(255,176,0,0.12)', 'stroke-width': 1 }));
+      stroke: 'rgba(138,180,248,0.12)', 'stroke-width': 1 }));
     [['N', r, -3], ['E', 2 * r + 6, r + 3], ['S', r, 2 * r + 9], ['W', -6, r + 3]]
       .forEach(function (c) {
         var t = svgEl('text', { x: c[1], y: c[2], 'text-anchor': 'middle',
@@ -705,7 +705,7 @@
       'aria-label': 'Doppler shift of the downlink across this pass'
     });
     svg.appendChild(svgEl('line', { x1: 0, y1: h / 2, x2: w, y2: h / 2,
-      stroke: 'rgba(255,176,0,0.25)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      stroke: 'rgba(138,180,248,0.25)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
     svg.appendChild(svgEl('path', { d: d, fill: 'none', stroke: MARKER_COLOR,
       'stroke-width': 1.6, 'stroke-linejoin': 'round' }));
     var peak = 0;

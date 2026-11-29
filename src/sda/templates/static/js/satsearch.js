@@ -163,25 +163,25 @@
 
   var STYLE_ID = 'satsearch-style';
   var STYLE_CSS = [
-    '.satsearch-input { width: 100%; box-sizing: border-box; background: rgba(255,176,0,0.04);',
-    '  border: 1px solid rgba(255,176,0,0.15); border-radius: 2px; padding: 6px 8px;',
-    '  color: var(--hud-color, #ffb000); font-size: 11px; font-family: inherit;',
+    '.satsearch-input { width: 100%; box-sizing: border-box; background: rgba(138,180,248,0.04);',
+    '  border: 1px solid rgba(138,180,248,0.15); border-radius: 2px; padding: 6px 8px;',
+    '  color: var(--hud-color, #8ab4f8); font-size: 11px; font-family: inherit;',
     '  letter-spacing: 1px; outline: none; }',
-    '.satsearch-input:focus { border-color: var(--hud-color, #ffb000);',
-    '  box-shadow: 0 0 8px var(--hud-glow, rgba(255,176,0,0.2)); }',
-    '.satsearch-input::placeholder { color: var(--hud-dim, #7a5500); }',
+    '.satsearch-input:focus { border-color: var(--hud-color, #8ab4f8);',
+    '  box-shadow: 0 0 8px var(--hud-glow, rgba(138,180,248,0.2)); }',
+    '.satsearch-input::placeholder { color: var(--hud-dim, #a5abb3); }',
     '.satsearch-list { max-height: 260px; overflow-y: auto; margin-top: 6px;',
-    '  scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent; }',
+    '  scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent; }',
     '.satsearch-row { padding: 5px 6px; cursor: pointer; font-size: 10px;',
-    '  border-bottom: 1px solid rgba(255,176,0,0.06); }',
-    '.satsearch-row:hover, .satsearch-row.satsearch-active { background: rgba(255,176,0,0.12); }',
-    '.satsearch-row.satsearch-active { box-shadow: inset 2px 0 0 var(--hud-color, #ffb000); }',
+    '  border-bottom: 1px solid rgba(138,180,248,0.06); }',
+    '.satsearch-row:hover, .satsearch-row.satsearch-active { background: rgba(138,180,248,0.12); }',
+    '.satsearch-row.satsearch-active { box-shadow: inset 2px 0 0 var(--hud-color, #8ab4f8); }',
     '.satsearch-name { display: block; font-size: 11px; font-weight: 600; overflow: hidden;',
     '  text-overflow: ellipsis; white-space: nowrap; }',
     '.satsearch-meta { display: block; margin-top: 1px; font-size: 9px; letter-spacing: 0.5px;',
-    '  color: var(--hud-dim, #7a5500); }',
+    '  color: var(--hud-dim, #a5abb3); }',
     '.satsearch-status { margin-top: 6px; font-size: 9px; letter-spacing: 1px;',
-    '  color: var(--hud-dim, #7a5500); }',
+    '  color: var(--hud-dim, #a5abb3); }',
     '.satsearch-status:empty { display: none; }'
   ].join('\n');
 

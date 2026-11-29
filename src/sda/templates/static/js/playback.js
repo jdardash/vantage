@@ -201,10 +201,10 @@
   var STYLE_CSS = [
     '.pb-row { display: flex; gap: 3px; align-items: center; margin: 3px 0; flex-wrap: wrap; }',
     '.pb-row input, .pb-row select { font: 9px monospace; background: rgba(0,0,0,0.5);',
-    '  color: var(--hud-color, #ffb000); border: 1px solid rgba(255,176,0,0.35); padding: 2px; }',
+    '  color: var(--hud-color, #8ab4f8); border: 1px solid rgba(138,180,248,0.35); padding: 2px; }',
     '.pb-row input[type=range] { width: 100%; }',
-    '.pb-clock { font: 11px monospace; color: var(--hud-color, #ffb000); margin: 3px 0; }',
-    '.pb-dim { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.pb-clock { font: 11px monospace; color: var(--hud-color, #8ab4f8); margin: 3px 0; }',
+    '.pb-dim { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.pb-legend { display: flex; height: 6px; margin: 3px 0; }',
     '.pb-legend span { flex: 1; }',
     '.pb-track { margin: 4px 0; }'

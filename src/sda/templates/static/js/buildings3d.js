@@ -1,6 +1,6 @@
 // 3D cities on the WorldView globe.
 //
-// The PHOTOREAL 3D basemap turns this on. With a Google Maps key, or with a
+// The 3D cities basemap turns this on. With a Google Maps key, or with a
 // free Cesium ion token (CESIUM_ION_TOKEN: Cesium ion serves Google's
 // Photorealistic 3D Tiles through its own Google asset, so no Google account
 // is needed), it loads Google's photorealistic city mesh and hides the globe
@@ -241,7 +241,7 @@
       var root = el('div', 'panel');
       root.appendChild(el('h3', null, PANEL_TITLE));
       var body = el('div', 'panel-body');
-      ui.status = el('div', 'b3d-status', 'Choose PHOTOREAL 3D under Basemap to see cities in 3D.');
+      ui.status = el('div', 'b3d-status', 'Choose 3D cities under Basemap to see cities in 3D.');
       ui.status.style.fontSize = '10px';
       body.appendChild(ui.status);
       var lab = el('label', 'b3d-auto');
@@ -644,7 +644,7 @@
 
     // -------- city mode on and off
 
-    // Google's tiles and the ion allowance are for a person who chose PHOTOREAL 3D;
+    // Google's tiles and the ion allowance are for a person who chose 3D cities;
     // the buildings that come up by themselves pass 'osm'.
     function enter(only) {
       ++m.gen;
@@ -674,13 +674,13 @@
       m.refs = {};
       m.layer = null;
       creditBuildings();
-      setStatus('Choose PHOTOREAL 3D under Basemap to see cities in 3D.');
+      setStatus('Choose 3D cities under Basemap to see cities in 3D.');
       return Promise.resolve(null);
     }
 
     // Below 3 km the buildings are part of the ground, whatever the basemap.
     function checkAuto() {
-      if (m.on && !m.autoOn) return false;   // the PHOTOREAL 3D basemap has it
+      if (m.on && !m.autoOn) return false;   // the 3D cities basemap has it
       var h = cameraHeight();
       var want = autoEnabled && !ctx.isStatic && !(scene.mode !== undefined && C.SceneMode &&
         scene.mode !== C.SceneMode.SCENE3D) && (m.autoOn ? h <= AUTO_LEAVE_M : visibleAt(h));

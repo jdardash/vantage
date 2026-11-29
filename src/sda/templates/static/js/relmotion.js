@@ -34,29 +34,29 @@
   var PLOT_H = 240;
 
   var CSS = [
-    '.rm-pair{font-size:10px;font-weight:600;color:var(--hud-color,#ffb000);margin-bottom:4px}',
-    '.rm-status{font-size:9px;color:var(--hud-dim,#7a5500);margin:4px 0}',
-    '.rm-canvas{width:100%;height:auto;display:block;background:rgba(255,176,0,0.03);',
-    'border:1px solid rgba(255,176,0,0.1);border-radius:2px;cursor:crosshair}',
-    '.rm-readout{font-size:9px;min-height:11px;color:var(--hud-color,#ffb000);margin:2px 0}',
+    '.rm-pair{font-size:10px;font-weight:600;color:var(--hud-color,#8ab4f8);margin-bottom:4px}',
+    '.rm-status{font-size:9px;color:var(--hud-dim, #a5abb3);margin:4px 0}',
+    '.rm-canvas{width:100%;height:auto;display:block;background:rgba(138,180,248,0.03);',
+    'border:1px solid rgba(138,180,248,0.1);border-radius:2px;cursor:crosshair}',
+    '.rm-readout{font-size:9px;min-height:11px;color:var(--hud-color,#8ab4f8);margin:2px 0}',
     '.rm-cw{font-size:9px;margin:4px 0;line-height:1.4}',
     '.rm-cw.rm-guide{color:#ff8844}',
     '.rm-table{width:100%;border-collapse:collapse;font-size:9px;margin-top:4px}',
-    '.rm-table th,.rm-table td{border:1px solid rgba(255,176,0,0.1);padding:2px 3px;',
+    '.rm-table th,.rm-table td{border:1px solid rgba(138,180,248,0.1);padding:2px 3px;',
     'text-align:right}',
-    '.rm-table th{color:var(--hud-dim,#7a5500);font-weight:600}',
+    '.rm-table th{color:var(--hud-dim, #a5abb3);font-weight:600}',
     '.rm-table td.rm-guide{opacity:0.55;font-style:italic}',
     '.rm-row{display:flex;gap:6px;align-items:center;font-size:9px;margin-top:4px}',
     '.rm-row input{width:46px;background:rgba(0,0,0,0.4);color:inherit;',
-    'border:1px solid rgba(255,176,0,0.2);font:inherit;padding:1px 3px}',
-    '.rm-note{font-size:8px;color:var(--hud-dim,#7a5500);margin-top:4px;line-height:1.4}',
+    'border:1px solid rgba(138,180,248,0.2);font:inherit;padding:1px 3px}',
+    '.rm-note{font-size:8px;color:var(--hud-dim, #a5abb3);margin-top:4px;line-height:1.4}',
     '.rm-hits{margin-top:4px;max-height:180px;overflow-y:auto}',
-    '.rm-hit{display:block;width:100%;text-align:left;background:rgba(255,176,0,0.04);',
-    'border:1px solid rgba(255,176,0,0.12);color:inherit;font:inherit;font-size:9px;',
+    '.rm-hit{display:block;width:100%;text-align:left;background:rgba(138,180,248,0.04);',
+    'border:1px solid rgba(138,180,248,0.12);color:inherit;font:inherit;font-size:9px;',
     'padding:3px 4px;margin-bottom:2px;cursor:pointer;border-radius:2px}',
-    '.rm-hit:hover{border-color:rgba(255,176,0,0.4)}',
-    '.rm-btn{background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.2);',
-    'color:var(--hud-color,#ffb000);font:inherit;font-size:9px;letter-spacing:1px;',
+    '.rm-hit:hover{border-color:rgba(138,180,248,0.4)}',
+    '.rm-btn{background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.2);',
+    'color:var(--hud-color,#8ab4f8);font:inherit;font-size:9px;letter-spacing:1px;',
     'padding:3px 6px;cursor:pointer;border-radius:2px}'
   ].join('');
 
@@ -189,14 +189,14 @@
       var ph = h - 44;
       var xs = function (v) { return x0 + (v - bounds[key][0]) / (bounds[key][1] - bounds[key][0]) * pw; };
       var ys = function (v) { return y0 + (bounds.r[1] - v) / (bounds.r[1] - bounds.r[0]) * ph; };
-      g.strokeStyle = 'rgba(255,176,0,0.25)';
+      g.strokeStyle = 'rgba(138,180,248,0.25)';
       g.lineWidth = 1;
       g.strokeRect(x0, y0, pw, ph);
       g.beginPath();
       g.moveTo(xs(0), y0); g.lineTo(xs(0), y0 + ph);
       g.moveTo(x0, ys(0)); g.lineTo(x0 + pw, ys(0));
       g.stroke();
-      g.strokeStyle = '#ffb000';
+      g.strokeStyle = '#8ab4f8';
       g.beginPath();
       points.forEach(function (p, k) {
         if (k === 0) g.moveTo(xs(p[key]), ys(p.r)); else g.lineTo(xs(p[key]), ys(p.r));
@@ -209,7 +209,7 @@
       }
       g.fillStyle = '#ffffff';
       g.fillRect(xs(0) - 1, ys(0) - 1, 3, 3);
-      g.fillStyle = 'rgba(255,176,0,0.8)';
+      g.fillStyle = 'rgba(138,180,248,0.8)';
       g.fillText(pair[1] + ' +/-' + fmtKm(bounds[key][1]) + ' km', x0, h - 4);
       g.fillText('R up +/-' + fmtKm(bounds.r[1]) + ' km', x0, y0 - 6);
     });

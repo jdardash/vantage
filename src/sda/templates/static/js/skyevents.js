@@ -69,22 +69,22 @@
   var CSS = [
     '.se-row{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:9px;margin:3px 0}',
     '.se-row input,.se-row select{width:58px;background:rgba(0,0,0,0.4);color:inherit;',
-    'border:1px solid rgba(255,176,0,0.2);font:inherit;font-size:9px;padding:1px 3px}',
-    '.se-btn{background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.2);',
-    'color:var(--hud-color,#ffb000);font:inherit;font-size:9px;letter-spacing:1px;',
+    'border:1px solid rgba(138,180,248,0.2);font:inherit;font-size:9px;padding:1px 3px}',
+    '.se-btn{background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.2);',
+    'color:var(--hud-color,#8ab4f8);font:inherit;font-size:9px;letter-spacing:1px;',
     'padding:3px 6px;cursor:pointer;border-radius:2px}',
-    '.se-status{font-size:9px;color:var(--hud-dim,#7a5500);margin:4px 0;min-height:11px}',
+    '.se-status{font-size:9px;color:var(--hud-dim, #a5abb3);margin:4px 0;min-height:11px}',
     '.se-list{max-height:260px;overflow-y:auto;margin-top:4px}',
-    '.se-ev{display:block;width:100%;text-align:left;background:rgba(255,176,0,0.04);',
-    'border:1px solid rgba(255,176,0,0.12);color:inherit;font:inherit;font-size:9px;',
+    '.se-ev{display:block;width:100%;text-align:left;background:rgba(138,180,248,0.04);',
+    'border:1px solid rgba(138,180,248,0.12);color:inherit;font:inherit;font-size:9px;',
     'padding:3px 4px;margin-bottom:2px;cursor:pointer;border-radius:2px;line-height:1.35}',
-    '.se-ev:hover{border-color:rgba(255,176,0,0.45)}',
-    '.se-ev b{color:var(--hud-color,#ffb000);font-weight:600}',
-    '.se-ev .se-when{color:var(--hud-dim,#7a5500)}',
+    '.se-ev:hover{border-color:rgba(138,180,248,0.45)}',
+    '.se-ev b{color:var(--hud-color,#8ab4f8);font-weight:600}',
+    '.se-ev .se-when{color:var(--hud-dim, #a5abb3)}',
     '.se-ev.se-far{opacity:0.6}',
     '.se-ev.se-ind{border-style:dashed}',
     '.se-sub{font-size:9px;font-weight:600;letter-spacing:1px;margin-top:8px}',
-    '.se-note{font-size:8px;color:var(--hud-dim,#7a5500);margin-top:4px;line-height:1.4}'
+    '.se-note{font-size:8px;color:var(--hud-dim, #a5abb3);margin-top:4px;line-height:1.4}'
   ].join('');
 
   // ---- pure helpers ---------------------------------------------------------

@@ -5,82 +5,75 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Vantage | {{TITLE}}</title>
 <meta name="description" content="{{TITLE}} as a 3D globe: NASA Trek imagery, every landing site and the major named features, free and open source.">
-<meta name="theme-color" content="#ffb000">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23999' stroke='%23ffb000' stroke-width='2'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1c1e22">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23999' stroke='%238ab4f8' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://trek.nasa.gov">
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
   body {
-    font-family: 'JetBrains Mono', 'Courier New', monospace;
-    color: #ffb000; font-size: 12px;
-    --hud-color: #ffb000; --hud-dim: #9a6c00; --hud-glow: rgba(255,176,0,0.2);
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: #e8eaed; font-size: 13px; line-height: 1.45;
+    --hud-color: #e8eaed; --hud-dim: #a5abb3; --hud-glow: transparent;
   }
   #cesiumContainer { position: absolute; inset: 0; }
   #cesiumContainer canvas { display: block; }
   .cesium-viewer-bottom, .cesium-widget-credits { display: none !important; }
-  .hud {
-    position: fixed; z-index: 10; color: var(--hud-color);
-    text-shadow: 0 0 6px var(--hud-glow);
-  }
+  .hud { position: fixed; z-index: 10; }
   .panel {
-    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,176,0,0.12);
-    border-radius: 4px; padding: 10px 12px; backdrop-filter: blur(8px);
+    background: rgba(28, 30, 34, 0.94); border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px);
   }
-  .panel h3 {
-    font-size: 9px; letter-spacing: 3px; font-weight: 600; color: var(--hud-dim);
-    margin: 10px 0 6px; text-transform: uppercase;
-    border-bottom: 1px solid rgba(255,176,0,0.08); padding-bottom: 4px;
-  }
-  #side { top: 14px; left: 14px; width: 270px; max-height: calc(100% - 90px);
+  .panel h3 { font-size: 13px; font-weight: 500; color: var(--hud-dim); margin: 14px 0 4px; }
+  #side { top: 16px; left: 16px; width: 300px; max-height: calc(100% - 96px);
     display: flex; flex-direction: column; }
-  #side .panel { overflow-y: auto; }
-  .brand { font-size: 10px; letter-spacing: 4px; color: var(--hud-dim); }
-  #body-title { font-size: 20px; font-weight: 700; letter-spacing: 5px; margin: 2px 0 8px; }
-  .switcher { display: flex; gap: 4px; }
+  #side .panel { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
+  .brand { font-size: 12px; color: var(--hud-dim); }
+  #body-title { font-size: 22px; font-weight: 400; margin: 0 0 10px; color: #fff; }
+  .switcher { display: flex; gap: 6px; }
   .switcher a {
-    flex: 1; text-align: center; text-decoration: none; color: var(--hud-dim);
-    border: 1px solid rgba(255,176,0,0.25); border-radius: 2px; padding: 5px 0;
-    font-size: 10px; font-weight: 700; letter-spacing: 2px;
+    flex: 1; text-align: center; text-decoration: none; color: var(--hud-color); background: rgba(255,255,255,0.07);
+    border-radius: 18px; padding: 8px 0; font-weight: 500;
   }
-  .switcher a:hover { color: var(--hud-color); border-color: rgba(255,176,0,0.6); }
-  .switcher a.active { color: #000; background: var(--hud-color); border-color: var(--hud-color);
-    text-shadow: none; }
+  .switcher a:hover { background: rgba(255,255,255,0.14); }
+  .switcher a.active { color: #101418; background: #8ab4f8; }
   .site-btn {
-    display: flex; justify-content: space-between; gap: 8px; width: 100%;
-    background: none; border: none; border-bottom: 1px solid rgba(255,176,0,0.05);
-    color: var(--hud-color); font-family: inherit; font-size: 10px; text-align: left;
-    padding: 4px 2px; cursor: pointer;
+    display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; align-items: center;
+    background: none; border: 0; border-radius: 8px; color: var(--hud-color); font: inherit; text-align: left;
+    padding: 4px 8px; margin: 0 -8px; width: calc(100% + 16px); cursor: pointer;
   }
-  .site-btn:hover { background: rgba(255,176,0,0.08); }
+  .site-btn:hover { background: rgba(255,255,255,0.09); }
   .site-btn .sub { color: var(--hud-dim); white-space: nowrap; }
-  #card { top: 14px; right: 14px; width: 330px; }
+  #card { top: 16px; right: 16px; width: 340px; max-width: calc(100vw - 32px); max-height: calc(100% - 96px); overflow-y: auto; }
   #card.hidden { display: none; }
-  #card-name { font-size: 14px; font-weight: 700; letter-spacing: 1px; }
-  #card-type { font-size: 9px; letter-spacing: 3px; color: var(--hud-dim); margin: 2px 0 8px;
-    text-transform: uppercase; }
-  .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0;
-    font-size: 10px; border-bottom: 1px solid rgba(255,176,0,0.05); }
-  .info-label { color: var(--hud-dim); white-space: nowrap; }
-  .info-value { font-weight: 600; text-align: right; }
+  #card-name { font-size: 20px; font-weight: 400; color: #fff; }
+  #card-type { color: var(--hud-dim); margin: 2px 0 8px; }
+  .info-row { display: flex; gap: 12px; padding: 4px 0; }
+  .info-label { color: var(--hud-dim); flex: none; width: 70px; }
+  .info-value { overflow-wrap: anywhere; }
   .btn-dismiss {
-    margin-top: 8px; width: 100%; background: none; border: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-dim); padding: 5px; font-size: 9px; cursor: pointer;
-    font-family: inherit; letter-spacing: 2px; border-radius: 2px;
+    margin-top: 12px; min-height: 34px; padding: 0 16px; background: transparent; border: 1px solid #5f6368; border-radius: 17px;
+    color: #8ab4f8; font: inherit; font-weight: 500; cursor: pointer;
   }
-  #readout { bottom: 40px; left: 14px; font-size: 11px; letter-spacing: 1px; }
-  #status { bottom: 40px; left: 50%; transform: translateX(-50%); max-width: 640px;
-    font-size: 11px; text-align: center; color: #ffd27a; }
+  .btn-dismiss:hover { background: rgba(138,180,248,0.1); }
+  a:focus-visible, button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+  #readout { bottom: 44px; right: 16px; padding: 6px 12px; font-size: 12px; }
+  #status { bottom: 44px; left: 50%; transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px)); text-align: center; }
   #status:empty, #readout:empty { display: none; }
   #credits {
-    bottom: 0; left: 0; right: 0; padding: 6px 14px; font-size: 9px; line-height: 1.5;
-    color: #b89a5a; background: rgba(0,0,0,0.6); text-shadow: none;
+    bottom: 0; left: 0; right: 0; padding: 6px 16px; font-size: 11px; line-height: 1.4;
+    color: #d4d8de; background: rgba(0,0,0,0.55);
   }
   #credits a { color: inherit; }
+  @media (max-width: 700px) {
+    #side { left: 8px; right: 8px; top: 8px; width: auto; max-height: 38vh; }
+    #card { left: 8px; right: 8px; top: auto; bottom: 84px; width: auto; max-width: none; max-height: 42vh; }
+    .site-btn, .btn-dismiss, .switcher a { min-height: 44px; box-sizing: border-box; }
+    #readout { display: none; }
+    #credits { font-size: 10px; }
+  }
 </style>
 </head>
 <body data-body="{{BODY}}" data-imagery="{{IMAGERY}}">
@@ -88,12 +81,12 @@
 
 <aside id="side" class="hud">
   <div class="panel">
-    <div class="brand">VANTAGE</div>
+    <div class="brand">Vantage</div>
     <div id="body-title">{{TITLE}}</div>
     <nav class="switcher" aria-label="Choose a body">
-      <a id="sw-earth" href="/worldview" title="Back to the Earth globe">EARTH</a>
-      <a id="sw-moon" href="/bodies?b=moon">MOON</a>
-      <a id="sw-mars" href="/bodies?b=mars">MARS</a>
+      <a id="sw-earth" href="/worldview" title="Back to the Earth globe">Earth</a>
+      <a id="sw-moon" href="/bodies?b=moon">Moon</a>
+      <a id="sw-mars" href="/bodies?b=mars">Mars</a>
     </nav>
     <div id="site-list"></div>
   </div>
@@ -103,7 +96,7 @@
   <div id="card-name"></div>
   <div id="card-type"></div>
   <div id="card-rows"></div>
-  <button id="card-close" class="btn-dismiss" type="button">CLOSE [ESC]</button>
+  <button id="card-close" class="btn-dismiss" type="button">Close</button>
 </aside>
 
 <div id="readout" class="hud panel"></div>

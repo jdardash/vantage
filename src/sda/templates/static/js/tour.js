@@ -176,18 +176,18 @@
   var CSS = [
     '#' + CAPTION_ID + ' { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%);',
     '  z-index: 40; min-width: 280px; max-width: min(640px, calc(100vw - 24px)); padding: 12px 18px;',
-    '  background: linear-gradient(90deg, rgba(0,0,0,0.82), rgba(0,0,0,0.6)); border-left: 3px solid var(--hud-color, #ffb000);',
-    '  color: #f2e6cc; font: 12px "JetBrains Mono", monospace; letter-spacing: 1px; pointer-events: none;',
+    '  background: linear-gradient(90deg, rgba(0,0,0,0.82), rgba(0,0,0,0.6)); border-left: 3px solid var(--hud-color, #8ab4f8);',
+    '  color: #f2e6cc; font: 12px Roboto, "Segoe UI", sans-serif; letter-spacing: 1px; pointer-events: none;',
     '  opacity: 0; transition: opacity 0.6s ease; }',
     '#' + CAPTION_ID + '.on { opacity: 1; }',
-    '#' + CAPTION_ID + ' .sdatour-kicker { font-size: 9px; letter-spacing: 3px; color: var(--hud-color, #ffb000); }',
+    '#' + CAPTION_ID + ' .sdatour-kicker { font-size: 9px; letter-spacing: 3px; color: var(--hud-color, #8ab4f8); }',
     '#' + CAPTION_ID + ' .sdatour-title { font-size: 18px; font-weight: 600; margin: 4px 0; color: #fff; }',
     '#' + CAPTION_ID + ' .sdatour-line { font-size: 12px; }',
     '#' + CAPTION_ID + ' .sdatour-source { font-size: 9px; color: #a89a7c; margin-top: 6px; }',
     '#' + CAPTION_ID + ' .sdatour-hint { font-size: 9px; color: #a89a7c; margin-top: 2px; }',
     '.sdatour-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }',
-    '.sdatour-row button { background: rgba(255,176,0,0.08); color: inherit; border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
-    '.sdatour-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; }'
+    '.sdatour-row button { background: rgba(138,180,248,0.08); color: inherit; border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
+    '.sdatour-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {

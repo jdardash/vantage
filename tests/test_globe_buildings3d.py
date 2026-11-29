@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the globe's 3D city module (static/js/buildings3d.js).
 
 The JavaScript runs under Node's `vm` with the DOM stub and vector fake Cesium from

@@ -89,7 +89,7 @@ def test_each_action_reads_as_one_line(answers: dict[str, Any]) -> None:
     assert out == [
         f"Layer on: {name}",
         "Layer off: quakes",
-        "Basemap: HI-RES",
+        "Basemap: Hi-res",
         "Time: 2026-06-21 12:00:00 UTC",
         "Route by drive: Dhaka to Gazipur",
         "Time: live",
@@ -207,7 +207,7 @@ def test_the_panel_carries_out_the_actions_and_lists_them(
                            ["basemap", "hires"], ["clock", "2026-06-21T12:00:00.000Z"],
                            ["route"]]
     assert len(out["actions"]) == 5 and out["notes"] == []
-    assert out["intel"][2] == "Claude: Basemap: HI-RES"
+    assert out["intel"][2] == "Claude: Basemap: Hi-res"
 
 
 def test_a_failed_page_action_is_a_note_not_a_crash(

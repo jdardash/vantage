@@ -60,28 +60,28 @@
     'Ground heights from the globe terrain.';
 
   var CSS = [
-    '.camview-ctl { padding: 5px 8px 6px; border-top: 1px solid rgba(255,176,0,0.15);',
-    '  font-size: 9px; color: var(--hud-color, #ffb000); }',
+    '.camview-ctl { padding: 5px 8px 6px; border-top: 1px solid rgba(138,180,248,0.15);',
+    '  font-size: 9px; color: var(--hud-color, #8ab4f8); }',
     '.camview-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }',
-    '.camview-lab { flex: 0 0 34px; color: var(--hud-dim, #7a5500); }',
-    '.camview-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #ffb000); }',
+    '.camview-lab { flex: 0 0 34px; color: var(--hud-dim, #a5abb3); }',
+    '.camview-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #8ab4f8); }',
     '.camview-val { flex: 0 0 46px; text-align: right; }',
     '.camview-chk { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }',
-    '.camview-note { color: var(--hud-dim, #7a5500); min-height: 11px; margin-top: 3px; }',
-    '.camview-hint { background: none; border: 1px solid rgba(255,176,0,0.3); font: inherit;',
-    '  font-size: 8px; color: var(--hud-color, #ffb000); padding: 1px 5px; cursor: pointer;',
+    '.camview-note { color: var(--hud-dim, #a5abb3); min-height: 11px; margin-top: 3px; }',
+    '.camview-hint { background: none; border: 1px solid rgba(138,180,248,0.3); font: inherit;',
+    '  font-size: 8px; color: var(--hud-color, #8ab4f8); padding: 1px 5px; cursor: pointer;',
     '  border-radius: 2px; }',
     '.camview-list { margin-top: 4px; }',
     '.camview-item { display: flex; align-items: center; gap: 5px; font-size: 9px; padding: 2px 0;',
-    '  border-bottom: 1px solid rgba(255,176,0,0.08); }',
+    '  border-bottom: 1px solid rgba(138,180,248,0.08); }',
     '.camview-item .camview-name { flex: 1; min-width: 0; overflow: hidden;',
     '  text-overflow: ellipsis; white-space: nowrap; }',
     '.camview-dot { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 8px; }',
-    '.camview-small { background: none; border: 1px solid rgba(255,176,0,0.25); font: inherit;',
-    '  font-size: 8px; color: var(--hud-color, #ffb000); padding: 1px 4px; cursor: pointer; }',
-    '.camview-help { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.camview-small { background: none; border: 1px solid rgba(138,180,248,0.25); font: inherit;',
+    '  font-size: 8px; color: var(--hud-color, #8ab4f8); padding: 1px 4px; cursor: pointer; }',
+    '.camview-help { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.camview-status { font-size: 9px; min-height: 11px; margin-top: 4px; }',
-    '.camview-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }'
+    '.camview-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px; }'
   ].join('\n');
 
   // ---------------------------------------------------------------- pure maths
@@ -707,7 +707,7 @@
         var on = !!m.cones[id];
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         btn.textContent = 'View cone';
-        btn.style.background = on ? 'rgba(255,176,0,0.18)' : '';
+        btn.style.background = on ? 'rgba(138,180,248,0.18)' : '';
         ctl.style.display = on ? '' : 'none';
       }
 

@@ -740,12 +740,12 @@
   // ---------------------------------------------------------------------
 
   var STYLE_CSS = [
-    '.ov-note { font-size: 8px; color: var(--hud-dim, #9a6c00); line-height: 1.35;',
+    '.ov-note { font-size: 8px; color: var(--hud-dim, #a5abb3); line-height: 1.35;',
     '  margin: 3px 0 5px; }',
-    '.ov-status { font-size: 9px; color: var(--hud-color, #ffb000); min-height: 11px;',
+    '.ov-status { font-size: 9px; color: var(--hud-color, #8ab4f8); min-height: 11px;',
     '  margin: 2px 0; line-height: 1.35; flex: 1; }',
     '.ov-select, .ov-input { width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.6);',
-    '  border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color, #ffb000); font: inherit;',
+    '  border: 1px solid rgba(138,180,248,0.3); color: var(--hud-color, #8ab4f8); font: inherit;',
     '  font-size: 9px; padding: 3px 4px; margin-bottom: 4px; }',
     '.ov-row { display: flex; gap: 3px; margin-bottom: 4px; flex-wrap: wrap;',
     '  align-items: center; }',
@@ -753,29 +753,29 @@
     '.ov-row .ov-input, .ov-row .ov-select { flex: 1; margin-bottom: 0; }',
     '.ov-legend { display: flex; flex-direction: column; gap: 1px; margin: 3px 0; }',
     '.ov-item { display: flex; align-items: center; gap: 4px; width: 100%; text-align: left;',
-    '  background: none; border: 0; border-bottom: 1px solid rgba(255,176,0,0.08);',
-    '  color: var(--hud-color, #ffb000); font: inherit; font-size: 9px; padding: 2px;',
+    '  background: none; border: 0; border-bottom: 1px solid rgba(138,180,248,0.08);',
+    '  color: var(--hud-color, #8ab4f8); font: inherit; font-size: 9px; padding: 2px;',
     '  cursor: pointer; }',
-    '.ov-item:hover { background: rgba(255,176,0,0.08); }',
-    '.ov-item.active { background: rgba(255,176,0,0.16); }',
+    '.ov-item:hover { background: rgba(138,180,248,0.08); }',
+    '.ov-item.active { background: rgba(138,180,248,0.16); }',
     '.ov-item.muted { opacity: 0.45; }',
     '.ov-swatch { width: 8px; height: 8px; flex: none; border-radius: 50%;',
     '  display: inline-block; box-shadow: 0 0 0 1px rgba(0,0,0,0.8); }',
     '.ov-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
-    '.ov-count { color: var(--hud-dim, #9a6c00); font-size: 8px; }',
+    '.ov-count { color: var(--hud-dim, #a5abb3); font-size: 8px; }',
     '.ov-list { max-height: 170px; overflow-y: auto; margin-top: 3px; }',
-    '.ov-watch { border-bottom: 1px solid rgba(255,176,0,0.08); padding: 2px 0 3px; }',
+    '.ov-watch { border-bottom: 1px solid rgba(138,180,248,0.08); padding: 2px 0 3px; }',
     '.ov-watch-head { display: flex; gap: 3px; align-items: center; }',
     '.ov-watch-head .ov-item, .ov-watch .ov-item { border: 0; }',
-    '.ov-watch-line { font-size: 8px; color: var(--hud-dim, #9a6c00); padding-left: 3px;',
+    '.ov-watch-line { font-size: 8px; color: var(--hud-dim, #a5abb3); padding-left: 3px;',
     '  line-height: 1.35; }',
-    '.ov-mini { background: none; border: 1px solid rgba(255,176,0,0.25);',
-    '  color: var(--hud-dim, #9a6c00); font: inherit; font-size: 8px; padding: 1px 4px;',
+    '.ov-mini { background: none; border: 1px solid rgba(138,180,248,0.25);',
+    '  color: var(--hud-dim, #a5abb3); font: inherit; font-size: 8px; padding: 1px 4px;',
     '  cursor: pointer; }',
-    '.ov-sub { font-size: 8px; color: var(--hud-dim, #9a6c00); margin: 5px 0 2px;',
+    '.ov-sub { font-size: 8px; color: var(--hud-dim, #a5abb3); margin: 5px 0 2px;',
     '  letter-spacing: 0.5px; }',
     '.ov-canvas { display: block; width: 100%; background: rgba(0,0,0,0.45);',
-    '  border: 1px solid rgba(255,176,0,0.15); margin: 3px 0; }',
+    '  border: 1px solid rgba(138,180,248,0.15); margin: 3px 0; }',
     '.ov-slider { width: 100%; margin: 2px 0 4px; }'
   ].join('\n');
 
@@ -1856,8 +1856,8 @@
       g.clearRect(0, 0, w, h);
       g.font = '8px monospace';
       g.lineWidth = 1;
-      g.strokeStyle = 'rgba(255,176,0,0.12)';
-      g.fillStyle = '#9a6c00';
+      g.strokeStyle = 'rgba(138,180,248,0.12)';
+      g.fillStyle = '#a5abb3';
       [0, 0.5, 1].forEach(function (f) {
         var y = top + plotH * (1 - f);
         g.beginPath(); g.moveTo(left, y + 0.5); g.lineTo(w - 2, y + 0.5); g.stroke();
@@ -1878,7 +1878,7 @@
         }
       }
       g.globalAlpha = 1;
-      g.fillStyle = '#9a6c00';
+      g.fillStyle = '#a5abb3';
       [hist.first_year, 1980, 2000, 2020].forEach(function (yr) {
         var at = yr - hist.first_year;
         if (at >= 0 && at < n) g.fillText(String(yr), Math.min(w - 22, left + at * bw), h - 2);
@@ -2227,7 +2227,7 @@
         var night = nightSpan(px / w * 360 - 180, sun.lat, sun.lon);
         if (night) g.fillRect(px, Y(night.to), 2, Y(night.from) - Y(night.to));
       }
-      g.strokeStyle = 'rgba(255,176,0,0.15)';
+      g.strokeStyle = 'rgba(138,180,248,0.15)';
       g.lineWidth = 1;
       for (var lon = -150; lon <= 150; lon += 30) {
         g.beginPath(); g.moveTo(X(lon) + 0.5, 0); g.lineTo(X(lon) + 0.5, h); g.stroke();
@@ -2242,7 +2242,7 @@
           var p = pts[k];
           if (!p) { prev = null; continue; }
           if (prev && Math.abs(p.lon - prev.lon) < 180) {
-            g.strokeStyle = p.past ? 'rgba(255,176,0,0.45)' : '#ffb000';
+            g.strokeStyle = p.past ? 'rgba(138,180,248,0.45)' : '#8ab4f8';
             g.beginPath(); g.moveTo(X(prev.lon), Y(prev.lat)); g.lineTo(X(p.lon), Y(p.lat));
             g.stroke();
           }

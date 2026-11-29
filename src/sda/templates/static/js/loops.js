@@ -646,7 +646,7 @@
 
   var CSS = [
     '.sdaloops-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; flex-wrap: wrap; }',
-    '.sdaloops-row select, .sdaloops-row input[type=date], .sdaloops-row input[type=time] { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(255,176,0,0.3); font: inherit; font-size: 10px; max-width: 100%; }',
+    '.sdaloops-row select, .sdaloops-row input[type=date], .sdaloops-row input[type=time] { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.3); font: inherit; font-size: 10px; max-width: 100%; }',
     '.sdaloops-row input[type=range] { flex: 1; }',
     '.sdaloops-status, .sdaloops-nowcast-status { font-size: 9px; letter-spacing: 0.5px; margin: 3px 0; min-height: 1.2em; }',
     '.sdaloops-credit { font-size: 8px; margin-top: 6px; opacity: 0.7; }',

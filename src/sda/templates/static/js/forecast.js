@@ -573,22 +573,22 @@
   }
 
   var STYLE_CSS = [
-    '.fcst-note { font-size: 9px; color: var(--hud-dim, #7a5500); margin-bottom: 5px; line-height: 1.4; }',
+    '.fcst-note { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-bottom: 5px; line-height: 1.4; }',
     '.fcst-row { display: flex; gap: 3px; margin-bottom: 5px; align-items: center; }',
     '.fcst-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
     '.fcst-select { flex: 1; min-width: 0; font-size: 9px; background: rgba(0,0,0,0.6); ' +
-      'color: var(--hud-text, #ffb000); border: 1px solid rgba(255,176,0,0.35); padding: 2px; }',
-    '.fcst-time { font-size: 10px; color: var(--hud-text, #ffb000); letter-spacing: 0.5px; }',
+      'color: var(--hud-text, #8ab4f8); border: 1px solid rgba(138,180,248,0.35); padding: 2px; }',
+    '.fcst-time { font-size: 10px; color: var(--hud-text, #8ab4f8); letter-spacing: 0.5px; }',
     '.fcst-range { width: 100%; margin: 0 0 4px 0; }',
-    '.fcst-legend-label { font-size: 9px; color: var(--hud-text, #ffb000); margin-top: 2px; }',
+    '.fcst-legend-label { font-size: 9px; color: var(--hud-text, #8ab4f8); margin-top: 2px; }',
     '.fcst-legend { height: 7px; border-radius: 2px; margin-top: 2px; }',
     '.fcst-ticks { display: flex; justify-content: space-between; font-size: 8px; ' +
-      'color: var(--hud-dim, #7a5500); margin-bottom: 4px; }',
-    '.fcst-status { font-size: 9px; color: var(--hud-text, #ffb000); min-height: 11px; line-height: 1.4; }',
-    '.fcst-chart-head { font-size: 9px; color: var(--hud-text, #ffb000); margin-top: 5px; }',
+      'color: var(--hud-dim, #a5abb3); margin-bottom: 4px; }',
+    '.fcst-status { font-size: 9px; color: var(--hud-text, #8ab4f8); min-height: 11px; line-height: 1.4; }',
+    '.fcst-chart-head { font-size: 9px; color: var(--hud-text, #8ab4f8); margin-top: 5px; }',
     '.fcst-chart { width: 100%; height: 96px; display: block; margin-top: 3px; ' +
-      'background: rgba(0,0,0,0.35); border: 1px solid rgba(255,176,0,0.25); }',
-    '.fcst-credit { font-size: 8px; color: var(--hud-dim, #7a5500); opacity: 0.8; margin-top: 5px; line-height: 1.3; }'
+      'background: rgba(0,0,0,0.35); border: 1px solid rgba(138,180,248,0.25); }',
+    '.fcst-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); opacity: 0.8; margin-top: 5px; line-height: 1.3; }'
   ].join('\n');
 
   function injectStyle() {
@@ -922,8 +922,8 @@
       g.clearRect(0, 0, w, h);
       g.font = '8px sans-serif';
       // day lines and labels
-      g.strokeStyle = 'rgba(255,176,0,0.15)';
-      g.fillStyle = 'rgba(255,176,0,0.7)';
+      g.strokeStyle = 'rgba(138,180,248,0.15)';
+      g.fillStyle = 'rgba(138,180,248,0.7)';
       for (var d = 0; d < n; d += 4) {
         g.beginPath(); g.moveTo(x(d), pad.t); g.lineTo(x(d), h - pad.b); g.stroke();
         if ((d / 4) % 2 === 0) {
@@ -938,7 +938,7 @@
         if (isNum(v) && v > 0) g.fillRect(x(i), yP(v), bw, h - pad.b - yP(v));
       });
       // temperature line
-      g.strokeStyle = '#ffb000';
+      g.strokeStyle = '#8ab4f8';
       g.lineWidth = 1.5;
       g.beginPath();
       var started = false;
@@ -948,7 +948,7 @@
       });
       g.stroke();
       // axes text
-      g.fillStyle = '#ffb000';
+      g.fillStyle = '#8ab4f8';
       g.fillText(tMax + DEG, 2, pad.t + 6);
       g.fillText(tMin + DEG, 2, h - pad.b);
       g.fillStyle = 'rgb(120,170,255)';
@@ -976,8 +976,8 @@
       g.clearRect(0, 0, w, h);
       g.font = '8px sans-serif';
       var perDay = Math.max(1, Math.round(24 / ((m.data && m.data.step_hours) || 6)));
-      g.strokeStyle = 'rgba(255,176,0,0.15)';
-      g.fillStyle = 'rgba(255,176,0,0.7)';
+      g.strokeStyle = 'rgba(138,180,248,0.15)';
+      g.fillStyle = 'rgba(138,180,248,0.7)';
       for (var d = 0; d < n; d += perDay) {
         g.beginPath(); g.moveTo(x(d), pad.t); g.lineTo(x(d), h - pad.b); g.stroke();
         if ((d / perDay) % 2 === 0) {

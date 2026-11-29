@@ -337,7 +337,7 @@
   var CSS = [
     '#' + BADGE_ID + ' { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 60;',
     '  display: none; align-items: center; gap: 8px; padding: 5px 12px; background: rgba(0,0,0,0.78);',
-    '  border: 1px solid #ff2a2a; color: #fff; font: 12px "JetBrains Mono", monospace; letter-spacing: 2px;',
+    '  border: 1px solid #ff2a2a; color: #fff; font: 12px Roboto, "Segoe UI", sans-serif; letter-spacing: 2px;',
     '  pointer-events: none; }',
     '#' + BADGE_ID + '.on { display: flex; }',
     '#' + BADGE_ID + ' .sdarec-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff2a2a;',
@@ -345,14 +345,14 @@
     '#' + BADGE_ID + ' .sdarec-hint { color: #c8b8a0; font-size: 10px; letter-spacing: 1px; }',
     '@keyframes sdarec-blink { to { visibility: hidden; } }',
     '.sdacapture-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }',
-    '.sdacapture-row span { font-size: 9px; color: var(--hud-dim, #9a6c00); min-width: 44px; }',
-    '.sdacapture-row button { background: rgba(255,176,0,0.08); color: inherit;',
-    '  border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
+    '.sdacapture-row span { font-size: 9px; color: var(--hud-dim, #a5abb3); min-width: 44px; }',
+    '.sdacapture-row button { background: rgba(138,180,248,0.08); color: inherit;',
+    '  border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
     '.sdacapture-row button.rec { border-color: rgba(255,42,42,0.6); color: #ff6a6a; }',
     '.sdacapture-row select, .sdacapture-row input { background: rgba(0,0,0,0.4); color: inherit;',
-    '  border: 1px solid rgba(255,176,0,0.25); font: inherit; font-size: 10px; padding: 2px 4px; }',
+    '  border: 1px solid rgba(138,180,248,0.25); font: inherit; font-size: 10px; padding: 2px 4px; }',
     '.sdacapture-row input { width: 48px; }',
-    '.sdacapture-status { font-size: 9px; color: var(--hud-dim, #9a6c00); margin-top: 6px; }'
+    '.sdacapture-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {
@@ -492,7 +492,7 @@
     function drawCaption(g, W, H, cap, bottomBand, k) {
       var pad = Math.round(14 * k);
       var rows = [
-        [cap.kicker, Math.round(10 * k), '#ffb000'],
+        [cap.kicker, Math.round(10 * k), '#e8eaed'],
         [cap.title, Math.round(20 * k), '#ffffff'],
         [cap.line, Math.round(13 * k), '#f2e6cc'],
         [cap.source, Math.round(10 * k), '#a89a7c']
@@ -510,7 +510,7 @@
       var y = H - bottomBand - h - Math.round(30 * k);
       g.fillStyle = 'rgba(0,0,0,0.72)';
       g.fillRect(x, y, w, h);
-      g.fillStyle = '#ffb000';
+      g.fillStyle = '#8ab4f8';
       g.fillRect(x, y, Math.max(2, Math.round(3 * k)), h);
       var yy = y + pad;
       g.textBaseline = 'top';

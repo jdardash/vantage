@@ -15,15 +15,14 @@
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js" integrity="sha384-e6V1JVpc+kVNTxT0gEOla7yL4c92Romsw7itPoipfzHbEjzUwPhTv6oeVDMHHzqT" crossorigin="anonymous"></script>
 <link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
 <style>
   /* ===== RESET & BASE ===== */
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
   body {
-    font-family: 'JetBrains Mono', 'Courier New', monospace;
-    color: #ffb000;
+    font-family: Roboto, 'Segoe UI', system-ui, sans-serif;
+    color: #8ab4f8;
     font-size: 12px;
   }
 
@@ -54,7 +53,7 @@
   body.mode-flir #cesiumContainer canvas {
     filter: saturate(150%) hue-rotate(190deg) brightness(0.85) contrast(1.4);
   }
-  body.mode-flir { --hud-color: #ff6600; --hud-dim: #993d00; --hud-glow: rgba(255,102,0,0.3); }
+  body.mode-flir { --hud-color: #c2d7fb; --hud-dim: #993d00; --hud-glow: rgba(255,102,0,0.3); }
 
   body.mode-noir #cesiumContainer canvas {
     filter: grayscale(100%) contrast(1.35) brightness(0.9);
@@ -72,7 +71,7 @@
   body.mode-cel { --hud-color: #ffd36e; --hud-dim: #a07a1e; --hud-glow: rgba(255,211,110,0.25); }
 
   /* --hud-dim carries the 9px labels: #9a6c00 is 4.5:1 on black, #7a5500 was 3.1:1. */
-  body.mode-normal { --hud-color: #ffb000; --hud-dim: #9a6c00; --hud-glow: rgba(255,176,0,0.2); }
+  body.mode-normal { --hud-color: #8ab4f8; --hud-dim: #a5abb3; --hud-glow: rgba(138,180,248,0.2); }
 
   /* GLSL post-processing is live: the CSS emulation stands down so the two
      do not stack. The HUD palette above still applies. */
@@ -116,8 +115,8 @@
   /* ===== HUD ELEMENTS ===== */
   .hud {
     position: fixed; z-index: 10;
-    color: var(--hud-color, #ffb000);
-    text-shadow: 0 0 6px var(--hud-glow, rgba(255,176,0,0.2));
+    color: var(--hud-color, #8ab4f8);
+    text-shadow: 0 0 6px var(--hud-glow, rgba(138,180,248,0.2));
   }
   .hud-interactive { pointer-events: auto; }
 
@@ -125,14 +124,14 @@
   #header {
     top: 0; left: 0; width: 100%; height: 42px;
     background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 80%, transparent 100%);
-    border-bottom: 1px solid rgba(255,176,0,0.15);
+    border-bottom: 1px solid rgba(138,180,248,0.15);
     display: flex; align-items: center; justify-content: space-between;
     padding: 0 20px; font-size: 11px;
   }
   .header-left { display: flex; align-items: center; gap: 16px; }
   .logo {
     font-size: 16px; font-weight: 700; letter-spacing: 4px;
-    background: linear-gradient(90deg, var(--hud-color, #ffb000), #ff6600);
+    background: linear-gradient(90deg, var(--hud-color, #8ab4f8), #c2d7fb);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
   }
   .classification {
@@ -148,11 +147,11 @@
     top: 52px; left: 10px; width: 240px;
     /* 52 px of header above, the 64 px time bar below, 8 px of air. */
     max-height: calc(100vh - 124px); overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   .orbit-legend {
     display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
-    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,176,0,0.12);
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(138,180,248,0.12);
     border-radius: 4px; margin-bottom: 8px; padding: 8px 12px;
     font-size: 9px; letter-spacing: 1px; text-transform: uppercase;
   }
@@ -160,33 +159,33 @@
     display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
   }
   .panel {
-    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,176,0,0.12);
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(138,180,248,0.12);
     border-radius: 4px; margin-bottom: 8px; padding: 10px 12px; backdrop-filter: blur(8px);
     transition: border-color 0.18s ease, background-color 0.18s ease;
   }
-  .panel:hover { border-color: rgba(255,176,0,0.28); }
+  .panel:hover { border-color: rgba(138,180,248,0.28); }
   .panel h3 {
     font-size: 9px; letter-spacing: 3px; font-weight: 600; color: var(--hud-dim, #7a5500);
     margin-bottom: 8px; text-transform: uppercase;
-    border-bottom: 1px solid rgba(255,176,0,0.08); padding-bottom: 4px;
+    border-bottom: 1px solid rgba(138,180,248,0.08); padding-bottom: 4px;
     cursor: pointer; user-select: none;
     transition: color 0.18s ease;
   }
-  .panel h3:hover { color: var(--hud-color, #ffb000); }
+  .panel h3:hover { color: var(--hud-color, #8ab4f8); }
   .panel h3::after { content: '\2212'; float: right; opacity: 0.7; }
   .panel.collapsed h3::after { content: '+'; }
   .panel.collapsed h3 { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
   .panel.collapsed .panel-body { display: none; }
   .mode-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .mode-btn {
-    background: rgba(255,176,0,0.05); border: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-color, #ffb000); padding: 6px 0; font-size: 10px; font-weight: 600;
+    background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.15);
+    color: var(--hud-color, #8ab4f8); padding: 6px 0; font-size: 10px; font-weight: 600;
     letter-spacing: 1px; cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s;
   }
-  .mode-btn:hover { background: rgba(255,176,0,0.12); border-color: rgba(255,176,0,0.4); }
+  .mode-btn:hover { background: rgba(138,180,248,0.12); border-color: rgba(138,180,248,0.4); }
   .mode-btn.active {
-    background: rgba(255,176,0,0.2); border-color: var(--hud-color, #ffb000);
-    box-shadow: 0 0 8px var(--hud-glow, rgba(255,176,0,0.2));
+    background: rgba(138,180,248,0.2); border-color: var(--hud-color, #8ab4f8);
+    box-shadow: 0 0 8px var(--hud-glow, rgba(138,180,248,0.2));
   }
   .layer-toggle {
     display: flex; align-items: center; gap: 8px;
@@ -194,27 +193,27 @@
     transition: opacity 0.15s ease;
   }
   .layer-toggle:hover { opacity: 1; }
-  .layer-toggle input[type="checkbox"] { accent-color: var(--hud-color, #ffb000); width: 12px; height: 12px; }
+  .layer-toggle input[type="checkbox"] { accent-color: var(--hud-color, #8ab4f8); width: 12px; height: 12px; }
   .layer-toggle .count { margin-left: auto; font-size: 9px; color: var(--hud-dim, #7a5500); }
   .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
   .preset-btn {
-    background: rgba(255,176,0,0.04); border: 1px solid rgba(255,176,0,0.1);
-    color: var(--hud-color, #ffb000); padding: 5px 4px; font-size: 9px;
+    background: rgba(138,180,248,0.04); border: 1px solid rgba(138,180,248,0.1);
+    color: var(--hud-color, #8ab4f8); padding: 5px 4px; font-size: 9px;
     cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s; letter-spacing: 0.5px;
   }
-  .preset-btn:hover { background: rgba(255,176,0,0.12); border-color: rgba(255,176,0,0.4); }
+  .preset-btn:hover { background: rgba(138,180,248,0.12); border-color: rgba(138,180,248,0.4); }
   .btn-action {
     width: 100%;
-    background: linear-gradient(135deg, rgba(255,176,0,0.15), rgba(255,100,0,0.15));
-    border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color, #ffb000);
+    background: linear-gradient(135deg, rgba(138,180,248,0.15), rgba(138,180,248,0.15));
+    border: 1px solid rgba(138,180,248,0.3); color: var(--hud-color, #8ab4f8);
     padding: 8px; font-size: 10px; font-weight: 700; letter-spacing: 2px;
     cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s;
   }
   .btn-action:hover {
-    background: linear-gradient(135deg, rgba(255,176,0,0.25), rgba(255,100,0,0.25));
-    box-shadow: 0 0 12px var(--hud-glow, rgba(255,176,0,0.2));
+    background: linear-gradient(135deg, rgba(138,180,248,0.25), rgba(138,180,248,0.25));
+    box-shadow: 0 0 12px var(--hud-glow, rgba(138,180,248,0.2));
   }
-  .conj-item { padding: 6px 0; border-bottom: 1px solid rgba(255,176,0,0.06); font-size: 10px; }
+  .conj-item { padding: 6px 0; border-bottom: 1px solid rgba(138,180,248,0.06); font-size: 10px; }
   .risk-tag {
     display: inline-block; padding: 1px 5px; border-radius: 2px;
     font-size: 8px; font-weight: 700; letter-spacing: 1px;
@@ -232,11 +231,11 @@
   .slider-row label { flex: 0 0 70px; font-size: 9px; color: var(--hud-dim); letter-spacing: 1px; }
   .slider-row input[type="range"] {
     flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
-    background: rgba(255,176,0,0.15); border-radius: 2px; outline: none;
+    background: rgba(138,180,248,0.15); border-radius: 2px; outline: none;
   }
   .slider-row input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--hud-color, #ffb000); cursor: pointer;
+    background: var(--hud-color, #8ab4f8); cursor: pointer;
   }
   .slider-row .val { flex: 0 0 30px; text-align: right; font-size: 9px; font-weight: 600; }
 
@@ -244,26 +243,26 @@
   #search-box {
     display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     z-index: 100; width: 500px;
-    background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #ffb000);
+    background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #8ab4f8);
     border-radius: 6px; padding: 0; backdrop-filter: blur(12px);
-    box-shadow: 0 0 40px rgba(255,176,0,0.15);
+    box-shadow: 0 0 40px rgba(138,180,248,0.15);
   }
   #search-box.visible { display: block; }
   #search-input {
-    width: 100%; background: transparent; border: none; border-bottom: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-color, #ffb000); padding: 16px 20px; font-size: 16px;
+    width: 100%; background: transparent; border: none; border-bottom: 1px solid rgba(138,180,248,0.15);
+    color: var(--hud-color, #8ab4f8); padding: 16px 20px; font-size: 16px;
     font-family: inherit; outline: none; letter-spacing: 1px;
   }
   #search-input::placeholder { color: var(--hud-dim, #7a5500); }
   #search-results {
     max-height: 300px; overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   .search-result {
-    padding: 10px 20px; cursor: pointer; font-size: 12px; border-bottom: 1px solid rgba(255,176,0,0.06);
+    padding: 10px 20px; cursor: pointer; font-size: 12px; border-bottom: 1px solid rgba(138,180,248,0.06);
     transition: background 0.15s;
   }
-  .search-result:hover { background: rgba(255,176,0,0.1); }
+  .search-result:hover { background: rgba(138,180,248,0.1); }
   .search-result .sr-name { font-weight: 600; }
   .search-result .sr-type { font-size: 9px; color: var(--hud-dim); margin-left: 8px; letter-spacing: 1px; }
   .search-result .sr-full { font-size: 9px; color: var(--hud-dim); display: block; margin-top: 2px; }
@@ -271,7 +270,7 @@
   /* ===== RIGHT INFO PANEL ===== */
   #info-panel {
     top: 52px; right: 10px; width: 280px;
-    background: rgba(0,0,0,0.8); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(0,0,0,0.8); border: 1px solid rgba(138,180,248,0.15);
     border-radius: 4px; padding: 12px; backdrop-filter: blur(8px);
     transition: transform 0.3s, opacity 0.3s;
   }
@@ -282,16 +281,16 @@
   }
   .info-row {
     display: flex; justify-content: space-between; padding: 3px 0;
-    font-size: 10px; border-bottom: 1px solid rgba(255,176,0,0.05);
+    font-size: 10px; border-bottom: 1px solid rgba(138,180,248,0.05);
   }
   .info-label { color: var(--hud-dim, #7a5500); }
   .info-value { font-weight: 600; }
   .btn-dismiss {
-    margin-top: 8px; width: 100%; background: none; border: 1px solid rgba(255,176,0,0.15);
+    margin-top: 8px; width: 100%; background: none; border: 1px solid rgba(138,180,248,0.15);
     color: var(--hud-dim, #7a5500); padding: 5px; font-size: 9px;
     cursor: pointer; font-family: inherit; letter-spacing: 2px; border-radius: 2px;
   }
-  .btn-dismiss:hover { border-color: var(--hud-color, #ffb000); color: var(--hud-color, #ffb000); }
+  .btn-dismiss:hover { border-color: var(--hud-color, #8ab4f8); color: var(--hud-color, #8ab4f8); }
 
   /* ===== DETECTION MODE ===== */
   body.detection-mode #crosshair { opacity: 0.8; }
@@ -315,7 +314,7 @@
   #status-bar {
     bottom: 0; left: 0; width: 100%; height: 28px;
     background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 80%, transparent 100%);
-    border-top: 1px solid rgba(255,176,0,0.1);
+    border-top: 1px solid rgba(138,180,248,0.1);
     display: flex; align-items: center; justify-content: space-between;
     padding: 0 20px; font-size: 10px; letter-spacing: 1px; color: var(--hud-dim, #7a5500);
   }
@@ -327,17 +326,17 @@
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 40px; height: 40px; z-index: 5; pointer-events: none; opacity: 0.3;
   }
-  #crosshair .ch-h, #crosshair .ch-v { position: absolute; background: var(--hud-color, #ffb000); }
+  #crosshair .ch-h, #crosshair .ch-v { position: absolute; background: var(--hud-color, #8ab4f8); }
   #crosshair .ch-h { width: 100%; height: 1px; top: 50%; left: 0; }
   #crosshair .ch-v { width: 1px; height: 100%; top: 0; left: 50%; }
 
   /* ===== INTEL FEED ===== */
   #intel-feed {
     bottom: 72px; right: 10px; width: 300px; max-height: 200px; overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.2) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.2) transparent;
   }
   .feed-item {
-    background: rgba(0,0,0,0.7); border: 1px solid rgba(255,176,0,0.08);
+    background: rgba(0,0,0,0.7); border: 1px solid rgba(138,180,248,0.08);
     border-radius: 2px; padding: 6px 8px; margin-bottom: 3px;
     font-size: 9px; line-height: 1.4; backdrop-filter: blur(4px);
     animation: feedSlide 0.3s ease-out;
@@ -352,13 +351,13 @@
   #keyboard-help {
     display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     z-index: 100; width: 440px; max-height: 80vh; overflow-y: auto;
-    background: rgba(0,0,0,0.94); border: 1px solid var(--hud-color, #ffb000);
+    background: rgba(0,0,0,0.94); border: 1px solid var(--hud-color, #8ab4f8);
     border-radius: 6px; padding: 24px; backdrop-filter: blur(12px);
   }
   #keyboard-help.visible { display: block; }
   #keyboard-help h2 {
     font-size: 12px; letter-spacing: 4px; color: var(--hud-color);
-    margin-bottom: 16px; border-bottom: 1px solid rgba(255,176,0,0.15); padding-bottom: 8px;
+    margin-bottom: 16px; border-bottom: 1px solid rgba(138,180,248,0.15); padding-bottom: 8px;
   }
   .key-group { margin-bottom: 14px; }
   .key-group h4 { font-size: 9px; color: var(--hud-dim); letter-spacing: 2px; margin-bottom: 6px; }
@@ -367,7 +366,7 @@
   }
   .key-row kbd {
     display: inline-block; min-width: 28px; text-align: center;
-    background: rgba(255,176,0,0.1); border: 1px solid rgba(255,176,0,0.3);
+    background: rgba(138,180,248,0.1); border: 1px solid rgba(138,180,248,0.3);
     border-radius: 3px; padding: 2px 6px; font-size: 10px; font-family: inherit;
     color: var(--hud-color);
   }
@@ -381,40 +380,40 @@
     transition: opacity 0.8s;
   }
   #loading-overlay.fade-out { opacity: 0; pointer-events: none; }
-  .loading-logo { font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #ffb000; margin-bottom: 20px; }
-  .loading-bar { width: 200px; height: 2px; background: rgba(255,176,0,0.15); border-radius: 1px; overflow: hidden; }
-  .loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ffb000, #ff6600); transition: width 0.4s; }
+  .loading-logo { font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #8ab4f8; margin-bottom: 20px; }
+  .loading-bar { width: 200px; height: 2px; background: rgba(138,180,248,0.15); border-radius: 1px; overflow: hidden; }
+  .loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #8ab4f8, #c2d7fb); transition: width 0.4s; }
   .loading-status { margin-top: 12px; font-size: 10px; color: #7a5500; letter-spacing: 2px; }
 
   /* ===== TIME CONTROL BAR ===== */
   #time-control {
     bottom: 28px; left: 0; width: 100%; height: 36px;
     background: linear-gradient(0deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.5) 80%, transparent 100%);
-    border-top: 1px solid rgba(255,176,0,0.1);
+    border-top: 1px solid rgba(138,180,248,0.1);
     display: flex; align-items: center; gap: 8px;
     padding: 0 20px; font-size: 10px;
   }
   .time-btn {
-    background: rgba(255,176,0,0.08); border: 1px solid rgba(255,176,0,0.2);
-    color: var(--hud-color, #ffb000); width: 28px; height: 24px;
+    background: rgba(138,180,248,0.08); border: 1px solid rgba(138,180,248,0.2);
+    color: var(--hud-color, #8ab4f8); width: 28px; height: 24px;
     font-size: 12px; cursor: pointer; font-family: inherit; border-radius: 2px;
     display: flex; align-items: center; justify-content: center; transition: all 0.2s;
   }
-  .time-btn:hover { background: rgba(255,176,0,0.2); border-color: var(--hud-color); }
-  .time-btn.active { background: rgba(255,176,0,0.25); border-color: var(--hud-color);
+  .time-btn:hover { background: rgba(138,180,248,0.2); border-color: var(--hud-color); }
+  .time-btn.active { background: rgba(138,180,248,0.25); border-color: var(--hud-color);
     box-shadow: 0 0 6px var(--hud-glow); }
   .time-speed {
-    background: rgba(255,176,0,0.05); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.15);
     color: var(--hud-color); padding: 3px 6px; font-family: inherit; font-size: 9px;
     border-radius: 2px; cursor: pointer;
   }
   #time-slider {
     flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
-    background: rgba(255,176,0,0.15); border-radius: 2px; outline: none; cursor: pointer;
+    background: rgba(138,180,248,0.15); border-radius: 2px; outline: none; cursor: pointer;
   }
   #time-slider::-webkit-slider-thumb {
     -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
-    background: var(--hud-color, #ffb000); cursor: pointer;
+    background: var(--hud-color, #8ab4f8); cursor: pointer;
     box-shadow: 0 0 6px var(--hud-glow);
   }
   #time-display {
@@ -425,8 +424,8 @@
     color: #00ff88; padding: 2px 8px; font-size: 8px; font-weight: 700;
     letter-spacing: 2px; border-radius: 2px; cursor: pointer;
   }
-  .time-live-badge.inactive { background: rgba(255,176,0,0.1);
-    border-color: rgba(255,176,0,0.3); color: var(--hud-dim); }
+  .time-live-badge.inactive { background: rgba(138,180,248,0.1);
+    border-color: rgba(138,180,248,0.3); color: var(--hud-dim); }
   /* Always daylight (visuals.js): lit when on, so night never hides the view. */
   .time-btn.time-day { width: auto; padding: 0 9px; font-size: 9px; font-weight: 700;
     letter-spacing: 2px; border-color: rgba(255,214,90,0.55); color: #ffd65a; }
@@ -436,7 +435,7 @@
   /* ===== TIMELINE STRIP ===== */
   #timeline-strip {
     bottom: 64px; left: 260px; right: 320px; height: 32px;
-    background: rgba(0,0,0,0.7); border: 1px solid rgba(255,176,0,0.1);
+    background: rgba(0,0,0,0.7); border: 1px solid rgba(138,180,248,0.1);
     border-radius: 3px; display: none; align-items: center;
     padding: 0 12px; backdrop-filter: blur(4px);
   }
@@ -447,7 +446,7 @@
   }
   .tl-track {
     flex: 1; height: 16px; position: relative;
-    background: rgba(255,176,0,0.03); border-radius: 2px; overflow: visible;
+    background: rgba(138,180,248,0.03); border-radius: 2px; overflow: visible;
   }
   .tl-marker {
     position: absolute; top: 50%; transform: translate(-50%, -50%);
@@ -479,18 +478,18 @@
   #conj-detail {
     display: none; position: fixed; top: 52px; right: 300px; width: 480px;
     max-height: calc(100vh - 120px); overflow-y: auto;
-    background: rgba(0,0,0,0.9); border: 1px solid rgba(255,176,0,0.2);
+    background: rgba(0,0,0,0.9); border: 1px solid rgba(138,180,248,0.2);
     border-radius: 4px; z-index: 30; backdrop-filter: blur(10px);
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   #conj-detail.visible { display: block; }
   .cd-header {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 10px 14px; border-bottom: 1px solid rgba(255,176,0,0.1);
+    padding: 10px 14px; border-bottom: 1px solid rgba(138,180,248,0.1);
   }
   .cd-title { font-size: 10px; font-weight: 700; letter-spacing: 2px; color: var(--hud-color); }
   .cd-close {
-    background: none; border: 1px solid rgba(255,176,0,0.2); color: var(--hud-dim);
+    background: none; border: 1px solid rgba(138,180,248,0.2); color: var(--hud-dim);
     padding: 2px 8px; font-size: 9px; cursor: pointer; font-family: inherit; border-radius: 2px;
   }
   .cd-close:hover { border-color: var(--hud-color); color: var(--hud-color); }
@@ -499,11 +498,11 @@
   .cd-section-title {
     font-size: 8px; letter-spacing: 3px; color: var(--hud-dim);
     margin-bottom: 6px; text-transform: uppercase;
-    border-bottom: 1px solid rgba(255,176,0,0.06); padding-bottom: 3px;
+    border-bottom: 1px solid rgba(138,180,248,0.06); padding-bottom: 3px;
   }
   .cd-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .cd-stat-box {
-    background: rgba(255,176,0,0.04); border: 1px solid rgba(255,176,0,0.08);
+    background: rgba(138,180,248,0.04); border: 1px solid rgba(138,180,248,0.08);
     border-radius: 3px; padding: 6px 8px; text-align: center;
   }
   .cd-stat-label { font-size: 7px; color: var(--hud-dim); letter-spacing: 1px; margin-bottom: 2px; }
@@ -513,12 +512,12 @@
   /* ===== RISK MATRIX ===== */
   #risk-matrix {
     display: none; position: fixed; bottom: 100px; left: 260px; width: 320px;
-    background: rgba(0,0,0,0.9); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(0,0,0,0.9); border: 1px solid rgba(138,180,248,0.15);
     border-radius: 4px; z-index: 25; backdrop-filter: blur(8px);
   }
   #risk-matrix.visible { display: block; }
   .rm-header {
-    padding: 8px 12px; border-bottom: 1px solid rgba(255,176,0,0.08);
+    padding: 8px 12px; border-bottom: 1px solid rgba(138,180,248,0.08);
     display: flex; justify-content: space-between; align-items: center;
   }
   .rm-title { font-size: 9px; letter-spacing: 2px; color: var(--hud-dim); }
@@ -625,15 +624,15 @@
     <h3>Basemap [I]</h3>
     <div class="panel-body">
       <div class="mode-buttons" style="grid-template-columns: 1fr 1fr;">
-        <button class="mode-btn active" data-basemap="earth">EARTH</button>
-        <button class="mode-btn" data-basemap="daynight">DAY / NIGHT</button>
-        <button class="mode-btn" data-basemap="night">NIGHT</button>
-        <button class="mode-btn" data-basemap="hires">HI-RES</button>
-        <button class="mode-btn" data-basemap="hybrid">HYBRID</button>
-        <button class="mode-btn" data-basemap="streets">STREETS</button>
-        <button class="mode-btn" data-basemap="topo">TOPO</button>
-        <button class="mode-btn" data-basemap="dark">DARK</button>
-        <button class="mode-btn" data-basemap="photoreal" style="grid-column: span 2;" title="Photorealistic 3D cities: Google's tiles with a free Cesium ion token, OpenStreetMap buildings without one">PHOTOREAL 3D</button>
+        <button class="mode-btn active" data-basemap="earth">Satellite</button>
+        <button class="mode-btn" data-basemap="daynight">Day / night</button>
+        <button class="mode-btn" data-basemap="night">Night lights</button>
+        <button class="mode-btn" data-basemap="hires">Hi-res</button>
+        <button class="mode-btn" data-basemap="hybrid">Hybrid</button>
+        <button class="mode-btn" data-basemap="streets">Streets</button>
+        <button class="mode-btn" data-basemap="topo">Terrain</button>
+        <button class="mode-btn" data-basemap="dark">Dark</button>
+        <button class="mode-btn" data-basemap="photoreal" style="grid-column: span 2;" title="Photorealistic 3D cities: Google's tiles with a free Cesium ion token, OpenStreetMap buildings without one">3D cities</button>
       </div>
       <div id="basemap-credit" style="margin-top: 6px; font-size: 9px; opacity: 0.6; min-height: 2.6em;"></div>
       <!-- Map style: roads, borders and place names over the imagery (static/js/reflayers.js) -->
@@ -830,7 +829,7 @@
     <h3>Catalog</h3>
     <div class="panel-body">
       <select id="cat-group" title="TLE catalog group"
-        style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+        style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
         color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         <option value="">BUNDLED CATALOG</option>
         <option value="active">CELESTRAK ACTIVE (FULL)</option>
@@ -993,13 +992,13 @@
         <div style="flex:1">
           <div style="font-size:8px;color:var(--hud-dim);letter-spacing:1px;margin-bottom:2px;">HOURS</div>
           <input type="number" id="conj-hours" value="24" min="1" max="168"
-            style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+            style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
             color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         </div>
         <div style="flex:1">
           <div style="font-size:8px;color:var(--hud-dim);letter-spacing:1px;margin-bottom:2px;">THRESH KM</div>
           <input type="number" id="conj-threshold" value="10" min="0.1" max="100" step="0.1"
-            style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+            style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
             color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         </div>
       </div>
@@ -1056,6 +1055,8 @@
   </div>
   <!-- The shell: rail, drawer, search pill, strip; Screen and Status panels (static/js/earthui.js) -->
   <div id="ext-earthui"></div>
+  <!-- Which optional keys are set, and where the others come from (static/js/needskey.js) -->
+  <div id="ext-needskey"></div>
   <!-- Camera favourites and the camera wall (camwall.js) -->
   <div id="ext-camwall"></div>
   <!-- Universal search: places, satellites, aircraft, cameras, peaks, coordinates (omnisearch.js) -->
@@ -1102,10 +1103,10 @@
 
 <!-- Right Info Panel -->
 <aside id="info-panel" class="hud hud-interactive hidden">
-  <h3>TRACKED ENTITY</h3>
+  <h3>Selected object</h3>
   <div id="entity-info"></div>
-  <button class="btn-dismiss" id="btn-pin">PIN TO CONTACTS [R]</button>
-  <button class="btn-dismiss" id="btn-dismiss">DISMISS [ESC]</button>
+  <button class="btn-dismiss" id="btn-pin">Pin to contacts</button>
+  <button class="btn-dismiss" id="btn-dismiss">Close</button>
 </aside>
 
 <!-- Intel Feed -->
@@ -1180,7 +1181,7 @@
 <footer id="status-bar" class="hud">
   <span id="coords">LAT: --.---- LON: --.----</span>
   <span id="cam-alt">ALT: -- km</span>
-  <span id="imagery-date" class="hud-interactive" style="display:none; cursor:pointer; color:var(--hud-color, #ffb000);" title="When the imagery at the view centre was captured (Esri World Imagery metadata); click for details"></span>
+  <span id="imagery-date" class="hud-interactive" style="display:none; cursor:pointer; color:var(--hud-color, #8ab4f8);" title="When the imagery at the view centre was captured (Esri World Imagery metadata); click for details"></span>
   <span id="layer-status">LAYERS: SAT</span>
   <span id="prop-source" title="Where satellite positions come from">PROP: --</span>
   <span id="server-track" title="Server SGP4 track feed (/ws/positions)">SRV: OFF</span>
@@ -1371,6 +1372,8 @@
 <script src="static/js/groundview.js"></script>
 <script src="static/js/flight.js"></script>
 <script src="static/js/recover.js"></script>
+<script src="static/js/mappicker.js"></script>
+<script src="static/js/needskey.js"></script>
 <script src="static/js/credits.js"></script>
 <script src="static/js/polarcaps.js"></script>
 <script src="static/js/earthui.js"></script>
@@ -1613,6 +1616,15 @@ function esriTiles(service, maxLevel, credit) {
   });
 }
 var CLOSE_UP_LEVEL = 7;
+// Esri's picture leans green and dark in the shade, and Blue Marble's sea is a brighter blue
+// than any sea. Small corrections only: the picture stays the provider's. [brightness,
+// saturation, contrast, gamma, hue in radians]
+var IMAGERY_TONE = { esri: [1.04, 0.94, 1.04, 1.06, -0.03], marble: [0.96, 0.86, 1.06, 1, 0] };
+function toneLayer(layer, kind) {
+  var t = IMAGERY_TONE[kind];
+  if (!t) return;
+  layer.brightness = t[0]; layer.saturation = t[1]; layer.contrast = t[2]; layer.gamma = t[3]; layer.hue = t[4];
+}
 
 var BASEMAPS = {
   earth: {
@@ -1621,7 +1633,8 @@ var BASEMAPS = {
     lighting: false,
     imagery: true,
     layers: function() {
-      return [{ provider: blueMarble() }, { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL }];
+      return [{ provider: blueMarble(), tone: 'marble' },
+        { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' }];
     }
   },
   // Daylight on the sunlit side, city lights past the terminator. The sun
@@ -1633,8 +1646,8 @@ var BASEMAPS = {
     imagery: true,
     layers: function() {
       return [
-        { provider: blueMarble() },
-        { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL },
+        { provider: blueMarble(), tone: 'marble' },
+        { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' },
         { provider: blackMarble(), dayAlpha: 0.0, brightness: 2.0 }
       ];
     }
@@ -1651,7 +1664,7 @@ var BASEMAPS = {
     lighting: false,
     imagery: true,
     layers: function() {
-      return [{ provider: esriImagery() }];
+      return [{ provider: esriImagery(), tone: 'esri' }];
     }
   },
   // Imagery with borders, place names and roads on top: the hybrid view.
@@ -1662,7 +1675,7 @@ var BASEMAPS = {
     imagery: true,
     layers: function() {
       return [
-        { provider: esriImagery() },
+        { provider: esriImagery(), tone: 'esri' },
         { provider: esriTiles('Reference/World_Transportation', 19, 'Esri transportation') },
         { provider: esriTiles('Reference/World_Boundaries_and_Places', 19, 'Esri boundaries and places') }
       ];
@@ -1710,7 +1723,7 @@ var BASEMAPS = {
     imagery: true,
     city: true,
     layers: function() {
-      return [{ provider: esriImagery() }];
+      return [{ provider: esriImagery(), tone: 'esri' }];
     }
   }
 };
@@ -1737,13 +1750,17 @@ function setBasemap(name, quiet) {
       : new Cesium.ImageryLayer(spec.provider);
     viewer.imageryLayers.add(layer, i);
     if (spec.dayAlpha !== undefined) layer.dayAlpha = spec.dayAlpha;
+    toneLayer(layer, spec.tone);
     if (spec.brightness !== undefined) layer.brightness = spec.brightness;
     return layer;
   });
   // Web Mercator stops at 85 degrees: NASA's picture of the ends goes over the base.
   if ((entry.imagery || entry.poles) && typeof SDAPolarCaps !== 'undefined') {
     var caps = SDAPolarCaps.images(Cesium, entry.poles);
-    caps.forEach(function(layer, i) { viewer.imageryLayers.add(layer, 1 + i); });
+    caps.forEach(function(layer, i) {
+      viewer.imageryLayers.add(layer, 1 + i);
+      if (entry.imagery) toneLayer(layer, 'marble');
+    });
     basemapLayers.splice.apply(basemapLayers, [1, 0].concat(caps));
   }
   viewer.scene.globe.enableLighting = entry.lighting;
@@ -1751,6 +1768,7 @@ function setBasemap(name, quiet) {
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.basemap === name);
   });
+  if (typeof SDAMapPicker !== 'undefined') SDAMapPicker.paint(name);
   // The credit line names what is drawn: static/js/credits.js.
   if (typeof SDACredits !== 'undefined') SDACredits.update();
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
@@ -1803,6 +1821,7 @@ var EXTENSIONS = [
   { global: 'SDADigest', mount: 'ext-digest' },
   { global: 'SDAViewMode', mount: 'ext-viewmode' },
   { global: 'SDAEarthUI', mount: 'ext-earthui' },
+  { global: 'SDANeedsKey', mount: 'ext-needskey' },
   { global: 'SDACamWall', mount: 'ext-camwall' },
   { global: 'SDAOmniSearch', mount: 'ext-omnisearch' },
   { global: 'SDAWhatsHere', mount: 'ext-whatshere' },
@@ -2586,7 +2605,7 @@ function rebuildSatLabels() {
     s.label = satEngine.labels.add({
       position: s.point.position,
       text: s.name,
-      font: (isFocus ? '11px' : '10px') + ' JetBrains Mono',
+      font: (isFocus ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif',
       fillColor: s.color,
       outlineColor: Cesium.Color.BLACK,
       outlineWidth: 2,
@@ -2937,7 +2956,7 @@ function updatePinButton() {
   if (!btn) return;
   var nid = satEngine.selectedId;
   btn.style.display = nid == null ? 'none' : '';
-  btn.textContent = isPinned(nid) ? 'UNPIN FROM CONTACTS [R]' : 'PIN TO CONTACTS [R]';
+  btn.textContent = isPinned(nid) ? 'Unpin from contacts' : 'Pin to contacts';
 }
 
 function renderRoster() {
@@ -3177,7 +3196,7 @@ async function loadMilitaryFlights() {
             text: detectionMode
               ? ((f.callsign || f.icao24).trim() + '\n' + (f.type || 'MIL'))
               : (f.callsign || '').trim(),
-            font: (detectionMode ? '10px' : '9px') + ' JetBrains Mono',
+            font: (detectionMode ? '10px' : '9px') + ' Roboto, Segoe UI, sans-serif',
             fillColor: Cesium.Color.ORANGE,
             outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -3242,7 +3261,7 @@ async function loadEarthquakes() {
         position: Cesium.Cartesian3.fromDegrees(q.lon, q.lat, 0),
         point: { pixelSize: size, color: color.withAlpha(0.7), outlineColor: color, outlineWidth: 1 },
         label: {
-          text: 'M' + mag.toFixed(1), font: '9px JetBrains Mono',
+          text: 'M' + mag.toFixed(1), font: '9px Roboto, Segoe UI, sans-serif',
           fillColor: color, outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(size + 4, 0),
@@ -3705,7 +3724,7 @@ function refreshEntityVisuals() {
     }
     if (se.label) {
       se.label.showBackground = detectionMode;
-      se.label.font = (detectionMode ? '11px' : '10px') + ' JetBrains Mono';
+      se.label.font = (detectionMode ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif';
     }
   }
   for (var fid in flightEntities) {
@@ -4117,7 +4136,7 @@ function drawSensorLayer() {
       },
       label: {
         text: sensor.name,
-        font: '9px JetBrains Mono',
+        font: '9px Roboto, Segoe UI, sans-serif',
         fillColor: color,
         outlineColor: Cesium.Color.BLACK,
         outlineWidth: 2,
@@ -4676,6 +4695,9 @@ function setupEventListeners() {
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(btn) {
     btn.addEventListener('click', function() { setBasemap(btn.dataset.basemap); });
   });
+  if (typeof SDAMapPicker !== 'undefined') {
+    SDAMapPicker.init({ set: setBasemap, current: function() { return currentBasemap; } });
+  }
 
   $('btn-detect-sparse').addEventListener('click', function() { toggleDetection('sparse'); });
   $('btn-detect-full').addEventListener('click', function() { toggleDetection('full'); });
@@ -4945,7 +4967,7 @@ function renderConjunctionsOnGlobe(events) {
         },
         label: {
           text: (ev.primary_name || String(ev.primary)) + '\n' + ev.risk,
-          font: '10px JetBrains Mono', fillColor: riskColor,
+          font: '10px Roboto, Segoe UI, sans-serif', fillColor: riskColor,
           outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(14, -14),
@@ -4984,7 +5006,7 @@ function renderConjunctionsOnGlobe(events) {
           },
           label: {
             text: ev.secondary_name || String(ev.secondary),
-            font: '9px JetBrains Mono', fillColor: riskColor.withAlpha(0.8),
+            font: '9px Roboto, Segoe UI, sans-serif', fillColor: riskColor.withAlpha(0.8),
             outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
             pixelOffset: new Cesium.Cartesian2(12, -10),
@@ -5074,7 +5096,7 @@ function drawCovarianceEllipsoids(i, ev, riskColor) {
       position: pos,
       label: {
         text: '1 SIGMA ' + sigmaKm.toFixed(3) + ' km / 3 SIGMA ' + (sigmaKm * 3).toFixed(3) + ' km\n' + note + ageTxt,
-        font: '9px JetBrains Mono',
+        font: '9px Roboto, Segoe UI, sans-serif',
         fillColor: riskColor.withAlpha(0.9),
         outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -5312,7 +5334,7 @@ function updateSatEntities(sats) {
         },
         label: {
           text: detectionMode ? (sat.name + '\n' + sat.norad_id + ' ' + regime) : sat.name,
-          font: (detectionMode ? '11px' : '10px') + ' JetBrains Mono',
+          font: (detectionMode ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif',
           fillColor: color, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(10, -10),
@@ -5440,9 +5462,9 @@ function renderBPlaneChart(eventData) {
 
   drawChart('cd-bplane', [
     { x: e3x, y: e3y, mode: 'lines', name: '3\u03C3',
-      line: { color: 'rgba(255,176,0,0.2)', width: 1, dash: 'dot' }, hoverinfo: 'skip' },
+      line: { color: 'rgba(138,180,248,0.2)', width: 1, dash: 'dot' }, hoverinfo: 'skip' },
     { x: e1x, y: e1y, mode: 'lines', name: '1\u03C3',
-      line: { color: 'rgba(255,176,0,0.5)', width: 1 }, hoverinfo: 'skip' },
+      line: { color: 'rgba(138,180,248,0.5)', width: 1 }, hoverinfo: 'skip' },
     { x: hbrX, y: hbrY, mode: 'lines', name: 'HBR (' + (hbr * 1000).toFixed(0) + 'm)',
       line: { color: '#ff4040', width: 2 }, hoverinfo: 'skip' },
     { x: [0], y: [0], mode: 'markers', name: 'Primary',
@@ -5454,11 +5476,11 @@ function renderBPlaneChart(eventData) {
       line: { color: '#ff4040', width: 1, dash: 'dash' }, hoverinfo: 'skip' },
   ], {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(10,10,30,0.8)',
-    font: { family: 'JetBrains Mono', color: '#ffb000', size: 9 },
-    xaxis: { title: 'B\u00b7R (km)', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)',
-      zerolinecolor: 'rgba(255,176,0,0.15)', scaleanchor: 'y' },
-    yaxis: { title: 'B\u00b7T (km)', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)',
-      zerolinecolor: 'rgba(255,176,0,0.15)' },
+    font: { family: 'Roboto, Segoe UI, sans-serif', color: '#8ab4f8', size: 9 },
+    xaxis: { title: 'B\u00b7R (km)', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)',
+      zerolinecolor: 'rgba(138,180,248,0.15)', scaleanchor: 'y' },
+    yaxis: { title: 'B\u00b7T (km)', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)',
+      zerolinecolor: 'rgba(138,180,248,0.15)' },
     legend: { font: { size: 8 }, bgcolor: 'rgba(0,0,0,0.5)', x: 0, y: 1 },
     margin: { l: 50, r: 10, t: 10, b: 40 },
   });
@@ -5545,9 +5567,9 @@ async function renderPcEvolutionChart(eventData) {
       line: { color: '#ff8800', width: 2 }, marker: { color: '#ff8800', size: 5 } },
   ], {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(10,10,30,0.8)',
-    font: { family: 'JetBrains Mono', color: '#ffb000', size: 9 },
-    xaxis: { title: 'Hours to TCA', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)' },
-    yaxis: { title: 'Pc', type: 'log', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)', exponentformat: 'e' },
+    font: { family: 'Roboto, Segoe UI, sans-serif', color: '#8ab4f8', size: 9 },
+    xaxis: { title: 'Hours to TCA', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)' },
+    yaxis: { title: 'Pc', type: 'log', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)', exponentformat: 'e' },
     shapes: [
       { type: 'line', x0: x[0], x1: x[x.length-1], y0: 1e-4, y1: 1e-4,
         line: { color: '#ff4040', width: 1, dash: 'dash' } },

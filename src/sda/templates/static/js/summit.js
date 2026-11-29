@@ -328,7 +328,7 @@
     var specs = [
       { key: 'wind', title: 'Summit wind, mph (median, model range, surface gust)',
         series: [{ key: 'wind', color: '#ffb000', width: 1.5 },
-                 { key: 'gust', color: '#7a5500', width: 1, dash: [3, 3] }],
+                 { key: 'gust', color: '#a5abb3', width: 1, dash: [3, 3] }],
         band: ['wind_min', 'wind_max'], floor: 0,
         lines: [num(L.wind_warn_mph), num(L.wind_fail_mph)] },
       { key: 'temp', title: 'Summit temp and wind chill, F',
@@ -423,47 +423,47 @@
     '  z-index: 46; box-sizing: border-box; width: min(520px, calc(100vw - ' +
       px(LAYOUT.left + LAYOUT.right + 8) + '));',
     '  min-width: 260px; display: flex; flex-direction: column; background: rgba(0,0,0,0.92);',
-    '  border: 1px solid var(--hud-color, #ffb000); border-radius: 4px; overflow: hidden;',
-    '  font-size: 10px; letter-spacing: 1px; color: var(--hud-color, #ffb000); }',
+    '  border: 1px solid var(--hud-color, #8ab4f8); border-radius: 4px; overflow: hidden;',
+    '  font-size: 10px; letter-spacing: 1px; color: var(--hud-color, #8ab4f8); }',
     '.sumt-head { display: flex; align-items: center; gap: 6px; min-height: 28px;',
     '  box-sizing: border-box; padding: 0 8px; background: rgba(0,0,0,0.6);',
-    '  border-bottom: 1px solid rgba(255,176,0,0.15); }',
+    '  border-bottom: 1px solid rgba(138,180,248,0.15); }',
     '.sumt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;',
     '  white-space: nowrap; font-weight: 700; }',
-    '.sumt-btn { flex: 0 0 auto; background: none; border: 1px solid rgba(255,176,0,0.3);',
-    '  color: var(--hud-color, #ffb000); padding: 2px 8px; font-size: 9px; font-family: inherit;',
+    '.sumt-btn { flex: 0 0 auto; background: none; border: 1px solid rgba(138,180,248,0.3);',
+    '  color: var(--hud-color, #8ab4f8); padding: 2px 8px; font-size: 9px; font-family: inherit;',
     '  cursor: pointer; border-radius: 2px; }',
     '.sumt-body { flex: 1; overflow-y: auto; padding: 6px 8px; }',
-    '.sumt-sub { color: var(--hud-dim, #7a5500); font-size: 9px; margin-bottom: 4px; }',
-    '.sumt-screen { border: 1px solid rgba(255,176,0,0.35); padding: 4px 6px; margin: 4px 0 6px;',
+    '.sumt-sub { color: var(--hud-dim, #a5abb3); font-size: 9px; margin-bottom: 4px; }',
+    '.sumt-screen { border: 1px solid rgba(138,180,248,0.35); padding: 4px 6px; margin: 4px 0 6px;',
     '  font-size: 9px; line-height: 1.4; }',
     '.sumt-status { font-size: 9px; min-height: 11px; margin-bottom: 4px; }',
     '.sumt-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }',
     '.sumt-day { flex: 1 0 11%; min-width: 0; background: none;',
-    '  border: 1px solid rgba(255,176,0,0.2);',
+    '  border: 1px solid rgba(138,180,248,0.2);',
     '  color: inherit; font: inherit; font-size: 9px; padding: 3px 1px; cursor: pointer;',
     '  border-radius: 2px; text-align: center; }',
-    '.sumt-day.sel { border-color: var(--hud-color, #ffb000); background: rgba(255,176,0,0.1); }',
+    '.sumt-day.sel { border-color: var(--hud-color, #8ab4f8); background: rgba(138,180,248,0.1); }',
     '.sumt-day.trend { border-style: dashed; opacity: 0.8; }',
     '.sumt-levelview { overflow-x: auto; }',
     '.sumt-levels { width: 100%; border-collapse: collapse; font-size: 9px; margin: 2px 0 4px;',
     '  letter-spacing: 0; }',
     '.sumt-levels th, .sumt-levels td { padding: 1px 2px; text-align: left; white-space: nowrap;',
-    '  border-bottom: 1px solid rgba(255,176,0,0.12); }',
-    '.sumt-levels th { color: var(--hud-dim, #7a5500); font-weight: 700; }',
+    '  border-bottom: 1px solid rgba(138,180,248,0.12); }',
+    '.sumt-levels th { color: var(--hud-dim, #a5abb3); font-weight: 700; }',
     '.sumt-levels tr.trend td { color: #8fa3b8; font-style: italic; }',
-    '.sumt-levels tr.sel td { background: rgba(255,176,0,0.1); }',
+    '.sumt-levels tr.sel td { background: rgba(138,180,248,0.1); }',
     '.sumt-levels tr { cursor: pointer; }',
     '.sumt-verdict { display: block; font-weight: 700; font-size: 11px; margin-top: 2px; }',
     '.sumt-reasons { margin: 0 0 6px; padding: 0; list-style: none; }',
     '.sumt-reasons li { font-size: 9px; line-height: 1.45; }',
     '.sumt-tag { display: inline-block; min-width: 34px; font-weight: 700; }',
-    '.sumt-nums { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.45;',
+    '.sumt-nums { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.45;',
     '  margin-bottom: 6px; }',
     '.sumt-canvas { width: 100%; height: auto; display: block; margin: 2px 0 6px;',
     '  background: rgba(255,255,255,0.02); }',
     '.sumt-h { font-weight: 700; font-size: 9px; margin: 6px 0 2px; }',
-    '.sumt-src { font-size: 9px; line-height: 1.45; color: var(--hud-dim, #7a5500); }',
+    '.sumt-src { font-size: 9px; line-height: 1.45; color: var(--hud-dim, #a5abb3); }',
     '.sumt-src.bad { color: #ff4d4d; }',
     '.sumt-panel-row { display: flex; gap: 4px; margin: 4px 0; }',
     '.sumt-panel-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
@@ -502,7 +502,7 @@
     if (!g) return false;
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (!model) {
-      g.fillStyle = '#7a5500';
+      g.fillStyle = '#a5abb3';
       g.font = '10px monospace';
       g.fillText('No hourly forecast to draw.', 10, 20);
       return false;
@@ -511,15 +511,15 @@
     model.panels.forEach(function (p) {
       model.shades.forEach(function (s) {
         g.fillStyle = s.trend ? (s.selected ? 'rgba(143,163,184,0.25)' : 'rgba(143,163,184,0.1)')
-          : s.selected ? 'rgba(255,176,0,0.22)' : 'rgba(255,176,0,0.09)';
+          : s.selected ? 'rgba(138,180,248,0.22)' : 'rgba(138,180,248,0.09)';
         var x0 = xOf(model, s.t0);
         g.fillRect(x0, p.top, Math.max(1, xOf(model, s.t1) - x0), p.bottom - p.top);
       });
-      g.strokeStyle = 'rgba(255,176,0,0.25)';
+      g.strokeStyle = 'rgba(138,180,248,0.25)';
       g.lineWidth = 1;
       g.setLineDash([]);
       g.strokeRect(model.left, p.top, model.right - model.left, p.bottom - p.top);
-      g.fillStyle = '#7a5500';
+      g.fillStyle = '#a5abb3';
       g.fillText(p.title, model.left + 2, p.top - 2);
       g.fillText(String(Math.round(p.ymax)), 2, p.top + 8);
       g.fillText(String(Math.round(p.ymin)), 2, p.bottom);
@@ -532,11 +532,11 @@
           var hgt = v / p.barMax * (p.bottom - p.top) * 0.9;
           g.fillRect(xOf(model, t) - bw / 2, p.bottom - hgt, bw, hgt);
         });
-        g.fillStyle = '#7a5500';
+        g.fillStyle = '#a5abb3';
         g.fillText('bars to ' + p.barMax.toFixed(2) + ' in', model.right - 80, p.top + 8);
       }
       if (p.band) {
-        g.fillStyle = 'rgba(255,176,0,0.18)';
+        g.fillStyle = 'rgba(138,180,248,0.18)';
         g.beginPath();
         var open = false;
         var back = [];
@@ -592,7 +592,7 @@
       g.fillStyle = '#8fa3b8';
       g.fillText('trend, no verdict ->', xOf(model, model.trendFrom) + 3, model.panels[0].top + 8);
     }
-    g.fillStyle = '#ffb000';
+    g.fillStyle = '#8ab4f8';
     model.ticks.forEach(function (tk) {
       g.fillText(tk.label, xOf(model, tk.t) - 12, model.height - 1);
     });

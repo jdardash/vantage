@@ -665,51 +665,51 @@
   // ---------------------------------------------------------------------
 
   var STYLE_CSS = [
-    '.sky-note { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4;',
+    '.sky-note { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4;',
     '  margin-bottom: 6px; }',
     '.sky-row { display: flex; gap: 3px; margin-bottom: 5px; }',
     '.sky-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
-    '.sky-status { font-size: 9px; min-height: 11px; color: var(--hud-color, #ffb000); }',
+    '.sky-status { font-size: 9px; min-height: 11px; color: var(--hud-color, #8ab4f8); }',
     '.sky-find { display: flex; gap: 3px; margin-bottom: 5px; }',
     '.sky-find input { flex: 1; min-width: 0; background: rgba(0,0,0,0.5); font: inherit;',
-    '  font-size: 9px; color: var(--hud-color, #ffb000); border: 1px solid rgba(255,176,0,0.35);',
+    '  font-size: 9px; color: var(--hud-color, #8ab4f8); border: 1px solid rgba(138,180,248,0.35);',
     '  padding: 3px 5px; }',
     '.sky-find .mode-btn { flex: 0 0 auto; font-size: 8px; padding: 3px 6px; }',
     '.sky-matches { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 5px; }',
     '.sky-matches .mode-btn { font-size: 8px; padding: 2px 5px; }',
     '.sky-reticle { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px;',
-    '  margin: -17px 0 0 -17px; border: 1px solid rgba(255,176,0,0.55); border-radius: 50%;',
+    '  margin: -17px 0 0 -17px; border: 1px solid rgba(138,180,248,0.55); border-radius: 50%;',
     '  pointer-events: none; z-index: 44; display: none; }',
     '.sky-reticle::before, .sky-reticle::after { content: ""; position: absolute;',
-    '  background: rgba(255,176,0,0.55); }',
+    '  background: rgba(138,180,248,0.55); }',
     '.sky-reticle::before { left: 16px; top: -8px; width: 1px; height: 50px; }',
     '.sky-reticle::after { top: 16px; left: -8px; height: 1px; width: 50px; }',
     '.sky-hud { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%);',
     '  z-index: 45; display: none; align-items: center; gap: 10px; padding: 6px 10px;',
-    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(255,176,0,0.45); border-radius: 4px;',
-    '  font-size: 10px; letter-spacing: 1px; color: var(--hud-color, #ffb000);',
+    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(138,180,248,0.45); border-radius: 4px;',
+    '  font-size: 10px; letter-spacing: 1px; color: var(--hud-color, #8ab4f8);',
     '  max-width: max(320px, calc(100vw - 620px)); }',
     '.sky-hud .sky-read { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.sky-hud .sky-target { color: #fff; font-weight: 700; }',
-    '.sky-hud .sky-dim { color: var(--hud-dim, #7a5500); }',
-    '.sky-hud button { background: none; border: 1px solid rgba(255,176,0,0.35);',
-    '  color: var(--hud-color, #ffb000); font: inherit; font-size: 9px; padding: 2px 7px;',
+    '.sky-hud .sky-dim { color: var(--hud-dim, #a5abb3); }',
+    '.sky-hud button { background: none; border: 1px solid rgba(138,180,248,0.35);',
+    '  color: var(--hud-color, #8ab4f8); font: inherit; font-size: 9px; padding: 2px 7px;',
     '  border-radius: 2px; cursor: pointer; }',
-    '.sky-hud button.on { background: rgba(255,176,0,0.18); }',
+    '.sky-hud button.on { background: rgba(138,180,248,0.18); }',
     '.sky-card { position: fixed; z-index: 46; display: none; width: 270px; padding: 8px 10px;',
-    '  background: rgba(0,0,0,0.86); border: 1px solid rgba(255,176,0,0.55); border-radius: 4px;',
-    '  font-size: 10px; color: var(--hud-color, #ffb000); }',
+    '  background: rgba(0,0,0,0.86); border: 1px solid rgba(138,180,248,0.55); border-radius: 4px;',
+    '  font-size: 10px; color: var(--hud-color, #8ab4f8); }',
     '.sky-card .sky-card-title { font-size: 13px; font-weight: 700; color: #fff; margin-right: 18px; }',
-    '.sky-card .sky-card-kind { color: var(--hud-dim, #7a5500); letter-spacing: 1px;',
+    '.sky-card .sky-card-kind { color: var(--hud-dim, #a5abb3); letter-spacing: 1px;',
     '  text-transform: uppercase; margin: 2px 0 6px; }',
     '.sky-card .sky-card-fact { color: #cfe3ff; margin-bottom: 6px; line-height: 1.35; }',
     '.sky-card .sky-card-row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }',
-    '.sky-card .sky-card-row span:first-child { color: var(--hud-dim, #7a5500); }',
+    '.sky-card .sky-card-row span:first-child { color: var(--hud-dim, #a5abb3); }',
     '.sky-card .sky-card-row span:last-child { text-align: right; }',
     '.sky-card .sky-card-x { position: absolute; right: 6px; top: 4px; background: none; border: 0;',
-    '  color: var(--hud-color, #ffb000); font: inherit; font-size: 13px; cursor: pointer; }',
+    '  color: var(--hud-color, #8ab4f8); font: inherit; font-size: 13px; cursor: pointer; }',
     '.sky-card .sky-card-act { margin-top: 6px; width: 100%; background: none; font: inherit;',
-    '  border: 1px solid rgba(255,176,0,0.4); color: var(--hud-color, #ffb000); padding: 3px;',
+    '  border: 1px solid rgba(138,180,248,0.4); color: var(--hud-color, #8ab4f8); padding: 3px;',
     '  cursor: pointer; font-size: 9px; letter-spacing: 1px; }',
     'body.sky-active #cesiumContainer canvas { cursor: grab; }',
     // The globe's own cursor readout, zoom column and 2D/3D switch do nothing
@@ -718,8 +718,8 @@
     '  display: none !important; }',
     '.sky-msg { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%);',
     '  z-index: 45; display: none; max-width: min(420px, calc(100vw - 24px)); padding: 5px 9px;',
-    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(255,176,0,0.35); border-radius: 4px;',
-    '  font-size: 10px; line-height: 1.4; color: var(--hud-color, #ffb000); text-align: center; }',
+    '  background: rgba(0,0,0,0.78); border: 1px solid rgba(138,180,248,0.35); border-radius: 4px;',
+    '  font-size: 10px; line-height: 1.4; color: var(--hud-color, #8ab4f8); text-align: center; }',
     '@media (max-width: 700px) {',
     '  .sky-hud { flex-wrap: wrap; justify-content: center; gap: 5px 8px; bottom: 96px;',
     '    max-width: calc(100vw - 16px); width: max-content; padding: 6px 8px;',
@@ -1109,7 +1109,7 @@
       for (var k = 0; k < MAX_SAT_LABELS; k++) {
         L.satPool.push(L.satLabels.add({
           position: C.Cartesian3.ZERO, text: '', show: false,
-          font: '10px "JetBrains Mono", Consolas, monospace',
+          font: '10px Roboto, "Segoe UI", sans-serif',
           fillColor: C.Color.fromCssColorString('#5ee0ff'),
           outlineColor: C.Color.BLACK, outlineWidth: 2, style: C.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new C.Cartesian2(9, 0),
@@ -1126,7 +1126,7 @@
         p.sdaMag = s[2];
         L.starPoints.push(p);
       });
-      var labelFont = '11px "JetBrains Mono", Consolas, monospace';
+      var labelFont = '11px Roboto, "Segoe UI", sans-serif';
       sky.named.forEach(function (s) {
         var v = eqjVector(s[0], s[1]);
         var lab = L.labels.add({
@@ -1154,7 +1154,7 @@
         var v = eqjVector(c[0], c[1]);
         var lab = L.labels.add({
           position: new C.Cartesian3(v[0] * SKY_RADIUS_M, v[1] * SKY_RADIUS_M, v[2] * SKY_RADIUS_M),
-          text: String(c[2]).toUpperCase(), font: '10px "JetBrains Mono", Consolas, monospace',
+          text: String(c[2]).toUpperCase(), font: '10px Roboto, "Segoe UI", sans-serif',
           fillColor: C.Color.fromCssColorString('#6f9be0').withAlpha(0.7),
           horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.CENTER
         });
@@ -1168,7 +1168,7 @@
           outlineColor: color.withAlpha(b.ring ? 0.8 : 0.25), outlineWidth: b.ring ? 1.5 : 3
         });
         L.bodyLabels[b.key] = L.labels.add({
-          position: C.Cartesian3.ZERO, text: b.label, font: 'bold 12px "JetBrains Mono", Consolas, monospace',
+          position: C.Cartesian3.ZERO, text: b.label, font: 'bold 12px Roboto, "Segoe UI", sans-serif',
           fillColor: C.Color.fromCssColorString(b.color),
           outlineColor: C.Color.BLACK, outlineWidth: 2, style: C.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new C.Cartesian2(12, -12),
@@ -1200,7 +1200,7 @@
     /** Deep-sky objects: an outline at catalogue size, a ring that stays visible, a label. */
     function buildDso(list) {
       var L = m.layers;
-      var font = '10px "JetBrains Mono", Consolas, monospace';
+      var font = '10px Roboto, "Segoe UI", sans-serif';
       list.forEach(function (o) {
         var ty = dsoType(o.type);
         var color = C.Color.fromCssColorString(ty.color);
@@ -1241,15 +1241,15 @@
         L.grid.add({ positions: pts, width: width,
           material: C.Material.fromType('Color', { color: color }) });
       }
-      ring(0, C.Color.fromCssColorString('#ffb000').withAlpha(0.7), 1.5);
-      ring(30, C.Color.fromCssColorString('#ffb000').withAlpha(0.18), 1.0);
-      ring(60, C.Color.fromCssColorString('#ffb000').withAlpha(0.18), 1.0);
+      ring(0, C.Color.fromCssColorString('#8ab4f8').withAlpha(0.7), 1.5);
+      ring(30, C.Color.fromCssColorString('#8ab4f8').withAlpha(0.18), 1.0);
+      ring(60, C.Color.fromCssColorString('#8ab4f8').withAlpha(0.18), 1.0);
       for (var az = 0; az < 360; az += 45) {
         var d = enuDirection(az, 1.2);
         L.gridLabels.add({
           position: new C.Cartesian3(d[0] * r, d[1] * r, d[2] * r),
-          text: compassPoint(az), font: 'bold 13px "JetBrains Mono", Consolas, monospace',
-          fillColor: C.Color.fromCssColorString(az === 0 ? '#ff5a4d' : '#ffb000'),
+          text: compassPoint(az), font: 'bold 13px Roboto, "Segoe UI", sans-serif',
+          fillColor: C.Color.fromCssColorString(az === 0 ? '#ff5a4d' : '#8ab4f8'),
           outlineColor: C.Color.BLACK, outlineWidth: 2, style: C.LabelStyle.FILL_AND_OUTLINE,
           horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM
         });
@@ -1258,8 +1258,8 @@
         var d = enuDirection(180, alt);
         L.gridLabels.add({
           position: new C.Cartesian3(d[0] * r, d[1] * r, d[2] * r),
-          text: alt + ' deg', font: '9px "JetBrains Mono", Consolas, monospace',
-          fillColor: C.Color.fromCssColorString('#ffb000').withAlpha(0.5),
+          text: alt + ' deg', font: '9px Roboto, "Segoe UI", sans-serif',
+          fillColor: C.Color.fromCssColorString('#8ab4f8').withAlpha(0.5),
           horizontalOrigin: C.HorizontalOrigin.LEFT, verticalOrigin: C.VerticalOrigin.BOTTOM
         });
       });
@@ -1417,7 +1417,7 @@
         earth = [ev.x, ev.y, ev.z];
       } catch (err) { earth = null; }
       var jd = jdTT(date);
-      var font = '10px "JetBrains Mono", Consolas, monospace';
+      var font = '10px Roboto, "Segoe UI", sans-serif';
       while (L.smallItems.length < list.length) {
         L.smallItems.push({
           point: L.small.add({ position: C.Cartesian3.ZERO, pixelSize: 6,

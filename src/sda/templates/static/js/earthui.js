@@ -63,7 +63,7 @@
       'ext-intel', 'ext-conflict', 'ext-infra'] },
     { id: 'tools', title: 'Tools', icon: 'tools', items: ['ext-agent', 'ext-scenarios', 'ext-watch', 'ext-digest',
       'ext-whatshere', 'ext-importer', 'ext-exporter', 'ext-capture', 'ext-presentation', 'ext-offline', 'links'] },
-    { id: 'settings', title: 'Settings', icon: 'settings', items: ['ext-earthui', 'view-mode', 'ext-visuals',
+    { id: 'settings', title: 'Settings', icon: 'settings', items: ['ext-earthui', 'ext-needskey', 'view-mode', 'ext-visuals',
       'post-processing'] }
   ];
 
@@ -363,6 +363,79 @@
     if (t !== h.textContent) h.textContent = t;
   }
 
+  var KEEP = /^(NORAD|ID|TLE|TLES|ISS|NASA|NOAA|USGS|ESA|UTC|GPS|MGRS|UTM|DMS|KML|KMZ|CZML|CSV|PNG|GPX|JSON|GEOJSON|3D|2D|TCA|PC|RCS|LEO|MEO|GEO|HEO|SDA|FAA|AIS|ADS-B|METAR|TAF|SIGMET|NOTAM|VHF|AI|API|URL|PDF|RSS|CCTV|FLIR|CRT|NVG|GIBS|ENU|RIC|AOS|GMT|AQI|UV|IR|OK|VR|GTFS|OSM|HUD|FOV|FPS|XYZ|WMS|WMTS|COG|H3|S2)$/;
+
+  // "START TRACKING [T]" reads "Start tracking". Initials stay, data is not touched.
+  function calmText(t) {
+    var s = String(t || '').replace(/\s*\[[A-Z0-9?+\/ ]{1,9}\](?=\s*$)/, '');
+    var letters = s.replace(/[^A-Za-z]/g, '');
+    if (letters.length < 3 || s !== s.toUpperCase()) return s;
+    if (/[0-9]/.test(s) && !/\s/.test(s.trim())) return s; // a designation, not a word
+    var first = true;
+    return s.split(/(\s+|[\/(),:])/).map(function (w) {
+      if (!/[A-Z]/.test(w)) return w;
+      if (KEEP.test(w)) { first = false; return w; }
+      var out = first ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase();
+      first = false;
+      return out;
+    }).join('');
+  }
+
+  var WORDS = 'button, summary, h3, h4, h5, label, label > span, legend, option, .info-label, .section-label, .sub-head';
+
+  // Once the panels stand: their own words, never rows a module adds later from data.
+  function calmWords(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return 0;
+    var n = 0;
+    Array.prototype.slice.call(root.querySelectorAll(WORDS)).forEach(function (e) {
+      // An option with no value of its own is its text, so its text is data.
+      if (e.tagName === 'OPTION' && !e.hasAttribute('value')) return;
+      e.euCalm = true;
+      if (e.children && e.children.length) {
+        Array.prototype.slice.call(e.childNodes || []).forEach(function (c) {
+          if (c.nodeType === 3 && calmText(c.nodeValue) !== c.nodeValue) { c.nodeValue = calmText(c.nodeValue); n++; }
+        });
+        return;
+      }
+      var t = calmText(e.textContent);
+      if (t !== e.textContent) { e.textContent = t; n++; }
+    });
+    return n;
+  }
+
+  // A button that changes its word when pressed is read again after the press.
+  function calmAgain(root) {
+    if (!root || typeof root.addEventListener !== 'function') return;
+    root.addEventListener('click', function () {
+      [0, 700].forEach(function (ms) {
+        global.setTimeout(function () {
+          Array.prototype.slice.call(root.querySelectorAll(WORDS)).forEach(function (e) {
+            if (e.euCalm && !(e.children && e.children.length) && calmText(e.textContent) !== e.textContent) {
+              e.textContent = calmText(e.textContent);
+            }
+          });
+        }, ms);
+      });
+    });
+  }
+
+  // Every field has a name a screen reader can say.
+  function nameFields(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return 0;
+    var n = 0;
+    Array.prototype.slice.call(root.querySelectorAll('input, select, textarea')).forEach(function (f) {
+      if (f.type === 'hidden' || f.type === 'file' || f.getAttribute('aria-label') || f.getAttribute('aria-labelledby')) return;
+      if (f.labels && f.labels.length) return;
+      var row = f.parentNode;
+      var by = row && row.querySelector ? row.querySelector('label, .mt-label, span') : null;
+      var h = null;
+      for (var up = row; up && !h && up !== root; up = up.parentNode) h = up.querySelector ? up.querySelector('h3') : null;
+      var name = f.title || f.getAttribute('placeholder') || (by && by !== f && by.textContent.trim()) || (h && h.textContent);
+      if (name) { f.setAttribute('aria-label', String(name).slice(0, 120)); n++; }
+    });
+    return n;
+  }
+
   // Called once the modules have built their panels: each group starts with its first
   // panel open, and from here on a module that opens its own panel brings it into view.
   function ready() {
@@ -375,6 +448,12 @@
         if (i > 0 && p.querySelector('h3')) p.classList.add('collapsed');
         else p.classList.remove('collapsed');
       });
+    });
+    ['controls', 'info-panel', 'conj-detail', 'keyboard-help', 'time-control'].forEach(function (id) {
+      var part = global.document.getElementById(id);
+      calmWords(part);
+      calmAgain(part);
+      nameFields(part);
     });
     if (typeof global.MutationObserver === 'function') {
       var obs = new global.MutationObserver(function (list) {
@@ -582,6 +661,9 @@
     options: function () { return mergeOpts(opts); },
     groupOf: groupOf,
     sentenceCase: sentenceCase,
+    calmText: calmText,
+    calmWords: calmWords,
+    nameFields: nameFields,
     matches: matches,
     mergeOpts: mergeOpts,
     syncTime: syncTime,

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """sda.overpass: the main server, then its mirrors, offline."""
 
 from __future__ import annotations

@@ -166,7 +166,7 @@ def _scenarios() -> dict[str, str]:
             // a real Cesium Entity wraps properties in a bag of getValue() properties
             var bagged = { name: 'Apollo 17', properties: {
               type: { getValue: function () { return 'Landing site'; } },
-              detail_rows: { getValue: function () { return [['LANDED', '1972-12-11']]; } } } };
+              detail_rows: { getValue: function () { return [['Landed', '1972-12-11']]; } } } };
             return [SDABodies.card(e), SDABodies.card(bagged), SDABodies.card(null),
                     SDABodies.card({ name: 'x' })];
         """,
@@ -323,7 +323,7 @@ def test_every_site_says_what_it_is(ran):
             assert -90 <= s["lat"] <= 90 and -180 <= s["lon"] <= 180, s["name"]
             assert s["note"], s["name"]
             labels = [r[0] for r in s["rows"]]
-            assert "LAT / LON" in labels and "SOURCE" in labels, s["name"]
+            assert "Position" in labels and "Source" in labels, s["name"]
             assert all(r[1] not in (None, "") for r in s["rows"]), s["name"]
 
 
@@ -332,7 +332,7 @@ def test_sites_are_named_entities_on_the_body_ellipsoid(ran):
     assert got["added"] == 1 and got["count"] == got["sites"]
     assert got["first"]["type"] == "Landing site"
     assert got["first"]["label"] == got["first"]["name"]
-    assert got["first"]["rows"][0] == ["LAT / LON", "22.27 N, 47.95 W"]
+    assert got["first"]["rows"][0] == ["Position", "22.27 N, 47.95 W"]
     # landing sites are added after the features, so their points draw on top
     assert got["lastFeature"] < got["firstSite"]
     # every position is placed on Mars, never on the Earth's ellipsoid
@@ -342,9 +342,9 @@ def test_sites_are_named_entities_on_the_body_ellipsoid(ran):
 def test_card_reads_plain_and_bagged_properties(ran):
     plain, bagged, none, bare = value(ran, "card")
     assert plain["name"] == "Apollo 11" and plain["type"] == "Landing site"
-    assert plain["rows"][0] == ["LAT / LON", "0.67408 N, 23.47297 E"]
+    assert plain["rows"][0] == ["Position", "0.67408 N, 23.47297 E"]
     assert bagged == {"name": "Apollo 17", "type": "Landing site",
-                      "rows": [["LANDED", "1972-12-11"]]}
+                      "rows": [["Landed", "1972-12-11"]]}
     assert none is None and bare is None
 
 
@@ -369,7 +369,7 @@ def test_start_builds_the_moon(ran):
     assert got["maxLevel"] == 8
     assert got["sky"] is True  # no air on the Moon
     assert got["moonShown"] is False and got["lighting"] is False
-    assert got["title"] == "THE MOON"
+    assert got["title"] == "The Moon"
     assert "active" in got["active"][0] and "active" not in got["active"][1]
     assert got["list"] == got["sites"]
     assert got["camera"] is True

@@ -33,14 +33,14 @@
   var CSS = [
     '.ml-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }',
     '.ml-btn { background: none; border: 1px solid rgba(26,115,232,0.7); font: inherit; font-size: 9px;',
-    '  color: var(--hud-color, #ffb000); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
+    '  color: var(--hud-color, #8ab4f8); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
     '.ml-btn[aria-pressed=true] { background: rgba(26,115,232,0.3); }',
     '.ml-row { display: flex; align-items: center; gap: 6px; font-size: 9px; margin: 3px 0; }',
-    '.ml-row select { font: inherit; font-size: 9px; background: #111; color: var(--hud-color, #ffb000);',
-    '  border: 1px solid rgba(255,176,0,0.3); }',
+    '.ml-row select { font: inherit; font-size: 9px; background: #111; color: var(--hud-color, #8ab4f8);',
+    '  border: 1px solid rgba(138,180,248,0.3); }',
     '.ml-fix { font-size: 10px; margin-top: 4px; min-height: 12px; line-height: 1.4; }',
     '.ml-status { font-size: 9px; margin-top: 3px; min-height: 11px; }',
-    '.ml-note { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; line-height: 1.4; }'
+    '.ml-note { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px; line-height: 1.4; }'
   ].join('\n');
 
   function isNum(x) { return typeof x === 'number' && isFinite(x); }

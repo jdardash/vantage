@@ -1648,9 +1648,9 @@
       var st = d.style;
       st.position = 'fixed'; st.left = '300px'; st.right = '300px'; st.bottom = '34px';
       st.maxHeight = '42vh'; st.zIndex = '40'; st.display = 'none'; st.flexDirection = 'column';
-      st.background = 'rgba(0,0,0,0.86)'; st.border = '1px solid rgba(255,176,0,0.3)';
+      st.background = 'rgba(0,0,0,0.86)'; st.border = '1px solid rgba(138,180,248,0.3)';
       st.borderRadius = '4px'; st.padding = '6px 8px'; st.fontSize = '10px';
-      st.color = 'var(--hud-color, #ffb000)'; st.backdropFilter = 'blur(8px)';
+      st.color = 'var(--hud-color, #8ab4f8)'; st.backdropFilter = 'blur(8px)';
       var bar = el('div', 'importer-table-bar');
       bar.style.display = 'flex'; bar.style.flexWrap = 'wrap'; bar.style.alignItems = 'center';
       bar.style.gap = '6px'; bar.style.marginBottom = '4px';
@@ -1771,7 +1771,7 @@
         var th = el('th', null, c + arrow);
         th.title = 'Sort by ' + c;
         th.style.cursor = 'pointer'; th.style.textAlign = 'left'; th.style.padding = '2px 6px';
-        th.style.borderBottom = '1px solid rgba(255,176,0,0.3)'; th.style.whiteSpace = 'nowrap';
+        th.style.borderBottom = '1px solid rgba(138,180,248,0.3)'; th.style.whiteSpace = 'nowrap';
         th.style.position = 'sticky'; th.style.top = '0'; th.style.background = 'rgba(0,0,0,0.95)';
         th.addEventListener('click', function () { sortBy(c); });
         head.appendChild(th);
@@ -1799,7 +1799,7 @@
           var v = f.properties[c];
           var td = el('td', null, v == null ? '' : String(v).slice(0, 120));
           td.style.padding = '1px 6px'; td.style.whiteSpace = 'nowrap';
-          td.style.borderBottom = '1px solid rgba(255,176,0,0.07)';
+          td.style.borderBottom = '1px solid rgba(138,180,248,0.07)';
           tr.appendChild(td);
         });
         if (!f.geometry) tr.style.opacity = '0.55';

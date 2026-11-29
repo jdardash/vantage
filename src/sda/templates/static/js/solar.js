@@ -39,7 +39,7 @@
     'August', 'September', 'October', 'November', 'December'];
   var CREDIT = 'Solar estimate: PVGIS 5.3, (c) European Union, Joint Research Centre';
   var HINT = 'Press DRAW ROOF, then click the roof corners on the globe; double-click, Enter ' +
-    'or FINISH ends the roof. Or click a 3D building (PHOTOREAL 3D, OpenStreetMap buildings) ' +
+    'or FINISH ends the roof. Or click a 3D building (3D cities, OpenStreetMap buildings) ' +
     'to take its outline. Esc cancels.';
   var OFFLINE = 'The solar estimate needs the live server (PVGIS is asked from there).';
   var FAILED = 'The solar request failed; try again.';
@@ -645,7 +645,7 @@
       ui.card.style.display = '';
       ui.card.style.marginTop = '6px';
       ui.card.style.paddingTop = '6px';
-      ui.card.style.borderTop = '1px solid rgba(255,176,0,0.35)';
+      ui.card.style.borderTop = '1px solid rgba(138,180,248,0.35)';
       ui.card.appendChild(el('div', 'solar-name', r.name));
       if (s) {
         var big = el('div', 'solar-yearly', fmtKwh(s.yearly_kwh) + ' a year');
@@ -733,7 +733,7 @@
         var head = el('div', 'solar-lidar');
         head.style.marginTop = '6px';
         head.style.paddingTop = '4px';
-        head.style.borderTop = '1px solid rgba(255,176,0,0.2)';
+        head.style.borderTop = '1px solid rgba(138,180,248,0.2)';
         head.appendChild(row('Roof (lidar)', lidarRoofText(L)));
         head.appendChild(row('Shading loss', shadingText(L)));
         if ((L.faces || []).length > 1) {

@@ -174,13 +174,13 @@
   }
 
   function siteRows(s) {
-    var rows = [['LAT / LON', fmtLatLon(s.lat, s.lon)]];
+    var rows = [['Position', fmtLatLon(s.lat, s.lon)]];
     if (s.type === 'Landing site') {
-      rows.push(['WHERE', s.region], ['LANDED', s.date], ['BY', s.by]);
+      rows.push(['Where', s.region], ['Landed', s.date], ['By', s.by]);
     } else {
       rows.push(['KIND', s.kind], ['SIZE', s.size]);
     }
-    rows.push(['ABOUT', s.note], ['SOURCE', s.source]);
+    rows.push(['About', s.note], ['Source', s.source]);
     return rows.filter(function (r) { return r[1] !== undefined && r[1] !== null && r[1] !== ''; });
   }
 
@@ -201,14 +201,14 @@
     var landings = cfg.sites.filter(function (s) { return s.type === 'Landing site'; });
     features.concat(landings).forEach(function (s) {
       var isSite = s.type === 'Landing site';
-      var color = Cesium.Color.fromCssColorString(isSite ? '#ffb000' : '#7fd4ff');
+      var color = Cesium.Color.fromCssColorString(isSite ? '#fdd663' : '#7fd4ff');
       ds.entities.add({
         id: 'body-' + cfg.name + '-' + slug(s.name),
         name: s.name,
         position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, 0, ell),
         point: { pixelSize: isSite ? 8 : 6, color: color,
           outlineColor: Cesium.Color.BLACK, outlineWidth: 1.5 },
-        label: { text: s.name, font: (isSite ? '600 ' : '') + '11px JetBrains Mono, monospace',
+        label: { text: s.name, font: (isSite ? '600 ' : '') + '12px Roboto, Segoe UI, sans-serif',
           fillColor: color, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
           style: Cesium.LabelStyle ? Cesium.LabelStyle.FILL_AND_OUTLINE : undefined,
           // sites label above their point, features below, so a rover and the crater
@@ -328,7 +328,7 @@
       body.home.lat, R * 2.3, ell) });
 
     var title = $('body-title');
-    if (title) title.textContent = cfg.label.toUpperCase();
+    if (title) title.textContent = cfg.label;
     ['moon', 'mars'].forEach(function (b) {
       var a = $('sw-' + b);
       if (a) a.className = b === cfg.name ? 'active' : '';
@@ -368,9 +368,9 @@
     function surfaceCard(lat, lon) {
       var near = nearest(cfg.name, lat, lon);
       return { name: 'Point on ' + bodyNoun(cfg.name), type: 'Surface point',
-        rows: [['LAT / LON', fmtLatLon(lat, lon, 4)],
-          ['NEAREST', near.site.name + ', ' + fmtKm(near.km)],
-          ['IMAGERY', cfg.credit.replace(/^Imagery: /, '')]] };
+        rows: [['Position', fmtLatLon(lat, lon, 4)],
+          ['Nearest', near.site.name + ', ' + fmtKm(near.km)],
+          ['Imagery', cfg.credit.replace(/^Imagery: /, '')]] };
     }
 
     function focusSite(s) {
@@ -411,7 +411,7 @@
     var list = $('site-list');
     if (list) {
       list.replaceChildren();
-      [['Landing site', 'LANDING SITES'], ['Named feature', 'NAMED FEATURES']]
+      [['Landing site', 'Landing sites'], ['Named feature', 'Named features']]
         .forEach(function (g) {
           var group = body.sites.filter(function (s) { return s.type === g[0]; });
           if (!group.length) return;

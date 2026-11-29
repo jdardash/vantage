@@ -1349,7 +1349,7 @@
     '  font: inherit; font-size: 11px; }',
     '.dl-summary { font-size: 10px; opacity: 0.8; margin-bottom: 4px; display: flex;',
     '  justify-content: space-between; }',
-    '.dl-clear { background: none; border: none; color: var(--hud-color, #ffb000); cursor: pointer;',
+    '.dl-clear { background: none; border: none; color: var(--hud-color, #8ab4f8); cursor: pointer;',
     '  font: inherit; font-size: 10px; padding: 0; }',
     '.dl-group-head { font-size: 9px; letter-spacing: 1px; opacity: 0.6; margin: 6px 0 2px;',
     '  text-transform: uppercase; }',

@@ -102,15 +102,15 @@
 
   var STYLE_CSS = [
     '.vm-float { position: fixed; top: 52px; right: 12px; z-index: 11; display: flex;',
-    '  border: 1px solid rgba(255,176,0,0.35); border-radius: 3px; overflow: hidden;',
-    '  background: rgba(0,0,0,0.72); font-family: "JetBrains Mono", monospace; }',
+    '  border: 1px solid rgba(138,180,248,0.35); border-radius: 3px; overflow: hidden;',
+    '  background: rgba(0,0,0,0.72); font-family: Roboto, "Segoe UI", sans-serif; }',
     '#info-panel:not(.hidden) ~ .vm-float { right: 302px; }',
-    '.vm-btn { background: none; border: 0; border-right: 1px solid rgba(255,176,0,0.2);',
-    '  color: var(--hud-dim, #7a5500); font: inherit; font-size: 10px; letter-spacing: 1px;',
+    '.vm-btn { background: none; border: 0; border-right: 1px solid rgba(138,180,248,0.2);',
+    '  color: var(--hud-dim, #a5abb3); font: inherit; font-size: 10px; letter-spacing: 1px;',
     '  padding: 4px 9px; cursor: pointer; }',
     '.vm-btn:last-child { border-right: 0; }',
-    '.vm-btn:hover { color: var(--hud-color, #ffb000); }',
-    '.vm-btn.vm-on { color: #000; background: var(--hud-color, #ffb000); }',
+    '.vm-btn:hover { color: var(--hud-color, #8ab4f8); }',
+    '.vm-btn.vm-on { color: #000; background: var(--hud-color, #8ab4f8); }',
     // On a phone the info card spans the top, so the switch keeps to the right edge
     // rather than stepping 302 px left onto the map tools' readout.
     '@media (max-width: 760px) { .vm-float { top: auto; bottom: 112px; right: 10px; }',

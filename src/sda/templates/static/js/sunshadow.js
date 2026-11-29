@@ -38,16 +38,16 @@
 
   var CSS = [
     '.ss-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
-    '.ss-lab { flex: 0 0 46px; color: var(--hud-dim, #7a5500); }',
-    '.ss-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #ffb000); }',
+    '.ss-lab { flex: 0 0 46px; color: var(--hud-dim, #a5abb3); }',
+    '.ss-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #8ab4f8); }',
     '.ss-val { flex: 0 0 92px; text-align: right; font-size: 9px; }',
     '.ss-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }',
-    '.ss-btn { background: none; border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 9px;',
-    '  color: var(--hud-color, #ffb000); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
-    '.ss-btn[aria-pressed=true] { background: rgba(255,176,0,0.2); }',
-    '.ss-warn { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.ss-btn { background: none; border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 9px;',
+    '  color: var(--hud-color, #8ab4f8); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
+    '.ss-btn[aria-pressed=true] { background: rgba(138,180,248,0.2); }',
+    '.ss-warn { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.ss-sun, .ss-status { font-size: 9px; margin-top: 3px; min-height: 11px; }',
-    '.ss-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }'
+    '.ss-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px; }'
   ].join('\n');
 
   function isNum(x) { return typeof x === 'number' && isFinite(x); }

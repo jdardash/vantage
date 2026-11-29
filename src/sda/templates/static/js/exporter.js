@@ -141,7 +141,7 @@
   // ---------------------------------------------------------------------
   var STYLE_CSS = [
     '.ex-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin: 3px 0; }',
-    '.ex-dim { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.ex-dim { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.ex-note { font-size: 9px; line-height: 1.4; margin: 2px 0; }',
     '.ex-row select { font-size: 9px; }'
   ].join('\n');

@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the globe's shell (static/js/earthui.js and static/css/earthui.css).
 
 The page part checks that every panel and mount in #controls has a place behind the
@@ -331,3 +332,29 @@ def test_eye_altitude_reads_like_a_map(tmp_path: Path) -> None:
         "Camera: 350 m", "Camera: 4.3 km", "Camera: 13 km", "Camera: 950 km",
         "Camera: 20,000 km", "Camera: 1,234,567 km",
     ]
+
+
+@needs_node
+def test_shouting_labels_are_calmed_and_every_field_has_a_name(tmp_path) -> None:
+    js = r"""
+  var U = window.SDAEarthUI;
+  document.body.querySelectorAll = function () { return []; };
+  var f = document.createElement('input'); f.type = 'range'; f.title = 'Trail length';
+  var g = document.createElement('select'); g.setAttribute('placeholder', 'Metric');
+  var box = document.createElement('div'); box.appendChild(f); box.appendChild(g);
+  box.querySelectorAll = function () { return [f, g]; };
+  var b = document.createElement('button'); b.textContent = 'START TRACKING [T]';
+  var o = document.createElement('option'); o.textContent = 'ALL SENSORS';
+  o.hasAttribute = function () { return false; };
+  var words = { querySelectorAll: function () { return [b, o]; } };
+  return { words: ['COPY LINK [L]', 'EXPORT CZML', 'NORAD ID', 'LAT / LON', 'Basemap [I]', 'ISS (ZARYA)', 'GO', '3D',
+      'DAY / NIGHT', 'COSMOS-2251', 'Already calm'].map(U.calmText),
+    calmed: U.calmWords(words), button: b.textContent, option: o.textContent,
+    named: U.nameFields(box), labels: [f.getAttribute('aria-label'), g.getAttribute('aria-label')] };
+"""
+    ran = run_scenarios(tmp_path, ["earthui.js"], {"calm": js}, PRELUDE)
+    r = value(ran, "calm")
+    assert r["words"] == ["Copy link", "Export CZML", "NORAD ID", "Lat / lon", "Basemap", "ISS (zarya)", "GO", "3D",
+                          "Day / night", "COSMOS-2251", "Already calm"]
+    assert r["calmed"] == 1 and r["button"] == "Start tracking" and r["option"] == "ALL SENSORS"
+    assert r["named"] == 2 and r["labels"] == ["Trail length", "Metric"]

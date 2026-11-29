@@ -205,17 +205,17 @@
 
   var CSS = [
     '.sdafs-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }',
-    '.sdafs-row select, .sdafs-row button { background: rgba(255,176,0,0.08); color: var(--hud-color, #ffb000);',
-    '  border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
+    '.sdafs-row select, .sdafs-row button { background: rgba(138,180,248,0.08); color: var(--hud-color, #8ab4f8);',
+    '  border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }',
     '.sdafs-row select { flex: 1; }',
-    '.sdafs-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; line-height: 1.4; }',
+    '.sdafs-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; line-height: 1.4; }',
     '.sdafs-note { font-size: 9px; color: #a89a7c; margin-top: 3px; line-height: 1.4; }',
     // In flight the page's own panels and floats step aside, as Google Earth's do; the
     // globe (with its credits) and the view-mode overlays stay.
     'body.sdafs-flying > :not(#cesiumContainer):not(#' + HUD_ID + '):not(#' + CRASH_ID + ')' +
       ':not(.filter-overlay):not(script):not(style) { visibility: hidden !important; }',
     '#' + HUD_ID + ' { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden;',
-    '  color: #9dffb0; font: 13px "JetBrains Mono", "Courier New", monospace; letter-spacing: 1px;',
+    '  color: #9dffb0; font: 13px Roboto, "Segoe UI", sans-serif; letter-spacing: 1px;',
     '  text-shadow: 0 0 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); }',
     '#' + HUD_ID + '.off > :not(.sdafs-keep) { display: none; }',
     '#' + HUD_ID + ' .sdafs-ladder { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }',
@@ -265,7 +265,7 @@
     '#' + CRASH_ID + ' { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 46;',
     '  min-width: 320px; max-width: min(560px, calc(100vw - 24px)); padding: 16px 20px;',
     '  background: linear-gradient(90deg, rgba(40,0,0,0.88), rgba(0,0,0,0.75)); border-left: 3px solid #ff5a4a;',
-    '  color: #f2e6cc; font: 12px "JetBrains Mono", monospace; letter-spacing: 1px; }',
+    '  color: #f2e6cc; font: 12px Roboto, "Segoe UI", sans-serif; letter-spacing: 1px; }',
     '#' + CRASH_ID + ' .sdafs-ck { font-size: 10px; letter-spacing: 4px; color: #ff8a7a; }',
     '#' + CRASH_ID + ' .sdafs-ct { font-size: 17px; font-weight: 600; margin: 6px 0; color: #fff; }',
     '#' + CRASH_ID + ' .sdafs-cs { font-size: 11px; color: #c8b99a; }',

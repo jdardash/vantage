@@ -681,12 +681,12 @@
 
   var STYLE_TEXT = [
     '.sdalayers-status { font-size: 9px; line-height: 1.4; padding: 0 0 4px 20px;',
-    '  color: var(--hud-dim, #7a5500); word-break: break-word; }',
+    '  color: var(--hud-dim, #a5abb3); word-break: break-word; }',
     '.sdalayers-refresh { margin: 0 0 6px 20px; }',
     '.sdalayers-refresh:disabled { opacity: 0.4; cursor: default; }',
     '.sdalayers-detail { font-size: 10px; line-height: 1.5; padding: 2px 0 6px 20px; }',
     '.sdalayers-line { display: flex; gap: 8px; }',
-    '.sdalayers-key { color: var(--hud-dim, #7a5500); min-width: 64px; }',
+    '.sdalayers-key { color: var(--hud-dim, #a5abb3); min-width: 64px; }',
     '.sdalayers-note { font-size: 10px; line-height: 1.5; opacity: 0.85; }'
   ].join('\n');
 

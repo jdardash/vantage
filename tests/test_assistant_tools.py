@@ -153,7 +153,7 @@ def test_page_layers_and_basemaps_are_read_from_the_page() -> None:
     maps = assistant_tools.basemaps()
     assert list(maps)[:2] == ["earth", "daynight"]
     assert {"hires", "streets", "topo", "dark", "photoreal"} <= set(maps)
-    assert maps["hires"] == "HI-RES"
+    assert maps["hires"] == "Hi-res"
 
 
 @pytest.mark.parametrize(("given", "name"), [

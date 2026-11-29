@@ -148,16 +148,16 @@
     '.sda-sheet-handle { display: none; }',
     'body.sda-narrow #controls { top: auto; bottom: 64px; left: 0; right: 0; width: auto;',
     '  max-height: 46vh; padding: 0 10px 10px; font-size: 11px; z-index: 30;',
-    '  background: rgba(0,0,0,0.9); border-top: 1px solid rgba(255,176,0,0.3);',
+    '  background: rgba(0,0,0,0.9); border-top: 1px solid rgba(138,180,248,0.3);',
     '  border-radius: 10px 10px 0 0; transform: translateY(calc(100% - 40px)); }',
     'body.sda-narrow.sda-sheet-open #controls { transform: none; }',
     'body.sda-narrow #controls .sda-sheet-handle { display: block; position: sticky; top: 0;',
     '  z-index: 1; width: 100%; height: 40px; margin: 0 0 6px; border: 0;',
-    '  background: rgba(0,0,0,0.95); color: var(--hud-color, #ffb000);',
-    '  font: 600 10px "JetBrains Mono", monospace; letter-spacing: 2px; cursor: pointer; }',
+    '  background: rgba(0,0,0,0.95); color: var(--hud-color, #8ab4f8);',
+    '  font: 600 10px Roboto, "Segoe UI", sans-serif; letter-spacing: 2px; cursor: pointer; }',
     'body.sda-narrow #controls .sda-sheet-handle::before { content: ""; display: block;',
     '  width: 36px; height: 3px; margin: 0 auto 6px; border-radius: 2px;',
-    '  background: rgba(255,176,0,0.5); }',
+    '  background: rgba(138,180,248,0.5); }',
     'body.sda-narrow #info-panel { top: 46px; left: 8px; right: 8px; width: auto;',
     '  max-height: 40vh; overflow-y: auto; }',
     'body.sda-narrow #info-panel.hidden { transform: translateY(-120%); }',
@@ -166,19 +166,19 @@
     'body.sda-narrow #header { padding: 0 10px; }',
     'body.sda-narrow #time-control { padding: 0 8px; overflow-x: auto; }',
     'body.sda-narrow #timeline-strip { left: 8px; right: 8px; }',
-    '#sda-loading-detail { margin-top: 8px; font-size: 9px; letter-spacing: 2px; color: #7a5500;',
-    '  min-height: 12px; font-family: "JetBrains Mono", monospace; }',
-    '#sda-loading-tiles { width: 200px; height: 1px; margin-top: 6px; background: rgba(255,176,0,0.1); }',
-    '#sda-loading-tiles > div { height: 100%; width: 0%; background: #7a5500; transition: width 0.25s; }',
-    '#sda-loading-skip { margin-top: 14px; background: none; color: #7a5500; cursor: pointer;',
-    '  border: 1px solid rgba(255,176,0,0.3); font: 9px "JetBrains Mono", monospace;',
+    '#sda-loading-detail { margin-top: 8px; font-size: 9px; letter-spacing: 2px; color: #a5abb3;',
+    '  min-height: 12px; font-family: Roboto, "Segoe UI", sans-serif; }',
+    '#sda-loading-tiles { width: 200px; height: 1px; margin-top: 6px; background: rgba(138,180,248,0.1); }',
+    '#sda-loading-tiles > div { height: 100%; width: 0%; background: #a5abb3; transition: width 0.25s; }',
+    '#sda-loading-skip { margin-top: 14px; background: none; color: #a5abb3; cursor: pointer;',
+    '  border: 1px solid rgba(138,180,248,0.3); font: 9px Roboto, "Segoe UI", sans-serif;',
     '  letter-spacing: 2px; padding: 4px 10px; visibility: hidden; }',
     '#sda-loading-skip.on { visibility: visible; }',
     '.sdapresent-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }',
     '.sdapresent-row select, .sdapresent-row button { background: rgba(0,0,0,0.6); color: inherit;',
-    '  border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 10px; padding: 2px 6px; }',
+    '  border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 10px; padding: 2px 6px; }',
     '.sdapresent-row button { cursor: pointer; }',
-    '.sdapresent-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; }'
+    '.sdapresent-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {
@@ -501,7 +501,7 @@
       g.drawImage(src, 0, 0);
       g.fillStyle = '#050505';
       g.fillRect(0, H, W, band);
-      g.fillStyle = '#ffb000';
+      g.fillStyle = '#8ab4f8';
       g.fillRect(0, H, W, 2);
       g.textBaseline = 'top';
       var y = H + pad;
@@ -529,7 +529,7 @@
       g.font = '11px monospace';
       attr.forEach(function (l) { g.fillText(l, pad, y); y += 14; });
       if (parts.link) {
-        g.fillStyle = '#7a5500';
+        g.fillStyle = '#a5abb3';
         g.fillText(wrapText(small, parts.link, W - 2 * pad, 1)[0] || '', pad, y);
       }
       return out;

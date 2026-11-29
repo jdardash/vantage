@@ -108,7 +108,7 @@
     'the Environment Agency.';
   var CONTOUR_CREDIT = 'Contours: drawn on the globe terrain (Esri World Elevation 3D, or ' +
     'Cesium World Terrain with an ion token).';
-  var PHOTOREAL_TEXT = 'PHOTOREAL 3D hides the globe surface, so contours and shading show again ' +
+  var PHOTOREAL_TEXT = '3D cities hides the globe surface, so contours and shading show again ' +
     'under any other basemap.';
 
   // ------------------------------------------------------------------ pure parts
@@ -349,16 +349,16 @@
   // ------------------------------------------------------------------ DOM helpers
 
   var STYLE_CSS = [
-    '.tviz-note { font-size: 9px; color: var(--hud-dim, #7a5500); margin-bottom: 5px; line-height: 1.4; }',
+    '.tviz-note { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-bottom: 5px; line-height: 1.4; }',
     '.tviz-row { display: flex; gap: 3px; margin-bottom: 5px; }',
     '.tviz-row .mode-btn { flex: 1; font-size: 8px; padding: 3px 2px; }',
-    '.tviz-label { font-size: 8px; color: var(--hud-dim, #7a5500); letter-spacing: 1px; margin: 2px 0; }',
+    '.tviz-label { font-size: 8px; color: var(--hud-dim, #a5abb3); letter-spacing: 1px; margin: 2px 0; }',
     '.tviz-legend { display: flex; gap: 2px; margin-bottom: 5px; font-size: 8px; }',
     '.tviz-legend span { flex: 1; text-align: center; padding: 2px 0; color: #111; }',
-    '.tviz-legend span.clear { color: var(--hud-dim, #7a5500); border: 1px solid rgba(255,176,0,0.3); }',
+    '.tviz-legend span.clear { color: var(--hud-dim, #a5abb3); border: 1px solid rgba(138,180,248,0.3); }',
     '.tviz-range { width: 100%; margin: 0 0 5px 0; }',
-    '.tviz-status { font-size: 9px; color: var(--hud-text, #ffb000); min-height: 11px; line-height: 1.4; }',
-    '.tviz-credit { font-size: 8px; color: var(--hud-dim, #7a5500); opacity: 0.8; margin-top: 5px; line-height: 1.3; }'
+    '.tviz-status { font-size: 9px; color: var(--hud-text, #8ab4f8); min-height: 11px; line-height: 1.4; }',
+    '.tviz-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); opacity: 0.8; margin-top: 5px; line-height: 1.3; }'
   ].join('\n');
 
   function injectStyle() {

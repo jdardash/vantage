@@ -294,3 +294,61 @@ body.earth-ui #loading-overlay .loading-bar-fill { background: #fff; }
 body.earth-ui #loading-overlay .loading-status,
 body.earth-ui #sda-loading-detail, body.earth-ui #sda-loading-tiles { display: none !important; }
 body.earth-ui #loading-overlay.eu-failed .loading-status { display: block !important; color: #e8eaed; }
+
+/* ----- map picker (static/js/mappicker.js) ----- */
+
+.eu-mk { display: none; }
+body.earth-ui .mk-root { display: block; position: fixed; z-index: 21; left: calc(var(--eu-rail) + 12px); bottom: calc(var(--eu-strip, 24px) + 14px); }
+body.earth-ui.eu-open .mk-root { left: calc(var(--eu-rail) + var(--eu-drawer) + 24px); }
+body.earth-ui.eu-open.eu-time .mk-root { display: none; }
+.mk-btn { position: relative; width: 72px; height: 72px; padding: 0; border: 2px solid #fff; border-radius: 12px; overflow: hidden; background: #24272c; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); cursor: pointer; }
+.mk-face { position: absolute; inset: 0; }
+.mk-pic { display: block; width: 100%; height: 100%; }
+.mk-word { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 0 4px; color: #fff; font-size: 12px; font-weight: 500; text-align: center; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); }
+.mk-btn:focus-visible, .mk-tile:focus-visible, .mk-close:focus-visible, .mk-more:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+body.earth-ui .mk-card { display: none; position: absolute; left: 0; bottom: calc(100% + 10px); width: 318px; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; background: #24272c; color: #e8eaed; box-shadow: 0 2px 16px rgba(0, 0, 0, 0.55); }
+body.earth-ui .mk-open .mk-card { display: block; }
+.mk-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.mk-title { font-size: 16px; font-weight: 500; }
+.mk-close { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: #e8eaed; font-size: 20px; line-height: 1; cursor: pointer; }
+.mk-close:hover { background: rgba(255, 255, 255, 0.1); }
+.mk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
+.mk-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: transparent; color: #e8eaed; font-size: 12px; cursor: pointer; }
+.mk-tile .mk-pic { width: 64px; height: 64px; border-radius: 12px; outline: 2px solid transparent; outline-offset: 2px; }
+.mk-tile:hover .mk-pic { outline-color: rgba(255, 255, 255, 0.35); }
+.mk-tile.mk-on .mk-pic { outline-color: #8ab4f8; }
+.mk-tile.mk-on { color: #8ab4f8; }
+.mk-more { width: 100%; min-height: 36px; margin-top: 10px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, 0.08); color: #8ab4f8; font-size: 13px; font-weight: 500; cursor: pointer; }
+.mk-more:hover { background: rgba(255, 255, 255, 0.14); }
+body.earth-ui #risk-matrix { bottom: 126px; }
+@media (max-width: 700px) {
+  body.earth-ui .mk-root { left: 10px; bottom: calc(52px + var(--eu-strip, 24px) + 10px); }
+  body.earth-ui.eu-open .mk-root, body.earth-ui.wh-open .mk-root { display: none; }
+  .mk-btn { width: 52px; height: 52px; }
+  .mk-word { font-size: 11px; padding: 10px 0 2px; }
+  .mk-close { width: 44px; height: 44px; }
+  .mk-more { min-height: 44px; }
+  .mk-card { width: calc(100vw - 20px); max-height: calc(100vh - 220px); overflow-y: auto; }
+}
+
+/* ----- the search pill shows focus as one ring round the whole pill ----- */
+
+body.earth-ui #search-box:focus-within { border-color: #8ab4f8; box-shadow: 0 0 0 1px #8ab4f8, 0 1px 6px rgba(0, 0, 0, 0.45); }
+body.earth-ui #search-box #search-input:focus, body.earth-ui #search-box #search-input:focus-visible { outline: none !important; box-shadow: none !important; }
+
+/* ----- fingers: nothing smaller than 44 px ----- */
+
+@media (max-width: 700px), (pointer: coarse) {
+  body.earth-ui .eu-rail-btn { min-width: 44px; max-width: none; height: 44px; }
+  body.earth-ui .mt-nav :is(.mt-btn, .mt-compass) { width: 44px; height: 44px; }
+  body.earth-ui #controls .eu-close, .eu-card-close, .sda-recover-card button { min-width: 44px; min-height: 44px; }
+  body.earth-ui #controls .panel h3 { min-height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; }
+  body.earth-ui #controls .layer-toggle { min-height: 44px; box-sizing: border-box; }
+  body.earth-ui :is(#controls, #info-panel, #conj-detail, .mt-pop) :is(button, select, textarea, summary, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])):not(.mt-swatch) { min-height: 44px; }
+  body.earth-ui #controls input[type="range"] { min-height: 44px; }
+  body.earth-ui #controls input:is([type="checkbox"], [type="radio"]) { width: 22px; height: 22px; }
+  body.earth-ui .search-result { min-height: 44px; box-sizing: border-box; }
+  body.earth-ui #time-control :is(.time-btn, .time-speed) { min-width: 44px; height: 44px; }
+  body.earth-ui #time-control { height: 52px; }
+  body.earth-ui .eu-strip .eu-credit { min-height: 24px; }
+}

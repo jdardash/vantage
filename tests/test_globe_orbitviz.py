@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the globe orbit-visuals module (static/js/orbitviz.js).
 
 Plain browser JavaScript, run under Node's `vm` against a hand-written DOM stub and a

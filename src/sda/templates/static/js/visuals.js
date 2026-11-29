@@ -234,8 +234,8 @@
   var CSS = [
     '.sdavis-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
     '.sdavis-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }',
-    '.sdavis-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(255,176,0,0.3); font: inherit; font-size: 10px; }',
-    '.sdavis-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin-top: 6px; min-height: 1.2em; }'
+    '.sdavis-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.3); font: inherit; font-size: 10px; }',
+    '.sdavis-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; min-height: 1.2em; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {

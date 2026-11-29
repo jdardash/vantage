@@ -53,18 +53,18 @@
 
   var CSS = [
     '.vs-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
-    '.vs-lab { flex: 0 0 52px; color: var(--hud-dim, #7a5500); }',
-    '.vs-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #ffb000); }',
+    '.vs-lab { flex: 0 0 52px; color: var(--hud-dim, #a5abb3); }',
+    '.vs-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--hud-color, #8ab4f8); }',
     '.vs-val { flex: 0 0 52px; text-align: right; }',
     '.vs-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }',
-    '.vs-btn { background: none; border: 1px solid rgba(255,176,0,0.35); font: inherit; font-size: 9px;',
-    '  color: var(--hud-color, #ffb000); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
-    '.vs-btn[aria-pressed=true] { background: rgba(255,176,0,0.18); }',
-    '.vs-help { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.vs-btn { background: none; border: 1px solid rgba(138,180,248,0.35); font: inherit; font-size: 9px;',
+    '  color: var(--hud-color, #8ab4f8); padding: 2px 6px; cursor: pointer; border-radius: 2px; }',
+    '.vs-btn[aria-pressed=true] { background: rgba(138,180,248,0.18); }',
+    '.vs-help { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.vs-result { font-size: 10px; margin-top: 4px; min-height: 12px; }',
     '.vs-status { font-size: 9px; margin-top: 3px; min-height: 11px; }',
     '.vs-chk { display: flex; align-items: center; gap: 4px; font-size: 9px; margin: 3px 0; }',
-    '.vs-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }'
+    '.vs-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px; }'
   ].join('\n');
 
   // ---------------------------------------------------------------- pure maths

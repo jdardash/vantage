@@ -216,13 +216,13 @@
   var STYLE_CSS = [
     '.acf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 4px; }',
     '.acf-grid select, .acf-grid input { font: 9px monospace; background: rgba(0,0,0,0.5);',
-    '  color: var(--hud-color, #ffb000); border: 1px solid rgba(255,176,0,0.35);',
+    '  color: var(--hud-color, #8ab4f8); border: 1px solid rgba(138,180,248,0.35);',
     '  padding: 2px; min-width: 0; }',
-    '.acf-status { font-size: 9px; color: var(--hud-dim, #7a5500); line-height: 1.4; }',
+    '.acf-status { font-size: 9px; color: var(--hud-dim, #a5abb3); line-height: 1.4; }',
     '.acf-photo { margin: 4px 0; }',
     '.acf-photo img { width: 100%; max-width: 240px; display: block;',
-    '  border: 1px solid rgba(255,176,0,0.3); }',
-    '.acf-photo .acf-credit { font-size: 8px; color: var(--hud-dim, #7a5500); }',
+    '  border: 1px solid rgba(138,180,248,0.3); }',
+    '.acf-photo .acf-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); }',
     '.acf-photo a { color: #8fd3ff; }'
   ].join('\n');
 
@@ -479,7 +479,7 @@
           position: r.pos,
           text: (r.t.callsign || String(r.t.icao24).toUpperCase()) +
             (level === 'full' ? '\n' + r.t.icao24 : ''),
-          font: '9px JetBrains Mono, monospace',
+          font: '9px Roboto, Segoe UI, sans-serif',
           fillColor: color,
           outlineColor: C.Color.BLACK, outlineWidth: 1,
           style: C.LabelStyle.FILL_AND_OUTLINE,
@@ -528,7 +528,7 @@
             outlineColor: C.Color.WHITE, outlineWidth: 2 },
           label: {
             text: (rec.t.callsign || hex.toUpperCase()).trim(),
-            font: '10px JetBrains Mono, monospace',
+            font: '10px Roboto, Segoe UI, sans-serif',
             fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 2,
             style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(10, -8)
           },

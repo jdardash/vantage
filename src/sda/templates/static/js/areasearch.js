@@ -48,23 +48,23 @@
   var CSS = [
     '.areasearch-intro, .areasearch-status, .areasearch-boxinfo { font-size: 10px; margin-top: 6px; }',
     '.areasearch-query { width: 100%; box-sizing: border-box; margin-top: 6px;',
-    '  background: rgba(255,176,0,0.05); border: 1px solid rgba(255,176,0,0.15);',
-    '  color: var(--hud-color, #ffb000); padding: 4px 6px; font-size: 11px;',
+    '  background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.15);',
+    '  color: var(--hud-color, #8ab4f8); padding: 4px 6px; font-size: 11px;',
     '  font-family: inherit; border-radius: 2px; outline: none; }',
     '.areasearch-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0 4px; }',
-    '.areasearch-buttons button.areasearch-active { border-color: #ffb000; color: #ffb000; }',
+    '.areasearch-buttons button.areasearch-active { border-color: #8ab4f8; color: #8ab4f8; }',
     '.areasearch-grid { display: grid; gap: 2px; margin-top: 6px; }',
     '.areasearch-cell { font-size: 8px; text-align: center; padding: 2px 0; border-radius: 2px;',
     '  border: 1px solid rgba(255,255,255,0.15); color: #ddd; }',
     '.areasearch-error { color: #ff8800; }',
     '.areasearch-list { margin-top: 6px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }',
     '.areasearch-hit { display: flex; gap: 6px; width: 100%; background: none; border: none;',
-    '  border-top: 1px solid rgba(255,176,0,0.08); padding: 4px 0; color: inherit; font: inherit;',
+    '  border-top: 1px solid rgba(138,180,248,0.08); padding: 4px 0; color: inherit; font: inherit;',
     '  font-size: 10px; cursor: pointer; text-align: left; }',
     '.areasearch-hit:hover { text-decoration: underline; }',
     '.areasearch-pct { flex: 0 0 34px; text-align: right; }',
-    '.areasearch-tile { flex: 0 0 24px; color: var(--hud-dim, #7a5500); }',
-    '.areasearch-credit { font-size: 9px; margin-top: 6px; color: var(--hud-dim, #7a5500); }'
+    '.areasearch-tile { flex: 0 0 24px; color: var(--hud-dim, #a5abb3); }',
+    '.areasearch-credit { font-size: 9px; margin-top: 6px; color: var(--hud-dim, #a5abb3); }'
   ].join('\n');
 
   // ---------------------------------------------------------------------
@@ -461,7 +461,7 @@
       var css = STATUS_COLOR[t.status] || '#8a8f98';
       if (cell) {
         cell.style.borderColor = css;
-        cell.style.background = t.status === 'searching' ? 'rgba(255,176,0,0.25)' :
+        cell.style.background = t.status === 'searching' ? 'rgba(138,180,248,0.25)' :
           t.status === 'searched' && t.hits ? 'rgba(79,195,247,0.35)' : 'transparent';
         cell.title = label + ': ' + (STATUS_TEXT[t.status] || t.status) +
           (t.hits ? ', ' + t.hits + ' match' + (t.hits === 1 ? '' : 'es') : '') +
