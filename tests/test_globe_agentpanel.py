@@ -899,6 +899,7 @@ El.prototype.dispatch = function (type, init) {
 };
 
 global.window = global;
+global.SDACredits = { barred: () => '' };
 global.document = { head: new El('head'), activeElement: null,
                     createElement: function (t) { return new El(t); } };
 global.Cesium = { Cartesian3: { fromDegrees: function (lon, lat, h) {
@@ -1884,6 +1885,26 @@ def test_view_context_is_accepted_by_the_route(monkeypatch: pytest.MonkeyPatch) 
     text = seen[0][0]["text"]
     assert text.splitlines()[-1].startswith("Camera: lat 11.45916, lon -171.88734, height 1500 m")
     assert seen[0][1]["type"] == "image"
+
+
+@pytest.mark.parametrize("when", ["during the render", "no credits"])
+def test_a_picture_google_got_into_is_not_read(when) -> None:
+    out = run_dom(
+        """
+        let reads = 0;
+        const t = h.makeCtx({});
+        t.ctx.viewer.scene = { canvas: { width: 800, height: 600,
+          toDataURL: () => { reads++; return 'data:image/jpeg;base64,QQ=='; } } };
+        t.ctx.viewer.render = () => {
+          if (h.input.when !== 'no credits') global.SDACredits = { barred: () => 'No.' }; };
+        if (h.input.when === 'no credits') delete global.SDACredits;
+        h.routes['GET /api/assistant/status'] = () => h.input.status;
+        P.init(t.ctx);
+        return { url: P.snapshot(), reads: reads };
+        """,
+        {"when": when, "status": {}},
+    )
+    assert out == {"url": "", "reads": 0}
 
 
 def test_snapshot_downscales() -> None:

@@ -69,6 +69,9 @@
 
   // ---------------------------------------------------------------- pure maths
 
+  // Nothing is measured on, or read off, Google's 3D tiles (photorule.js).
+  function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
+
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function toRad(d) { return d * Math.PI / 180; }
@@ -483,7 +486,7 @@
         var res = fromHeights(plan, hs, opts.heightM);
         var drawn = draw(lon, lat, opts, res, ground);
         var scene = viewer.scene;
-        var withTiles = m.useTiles && tilesShown(viewer) && scene && typeof scene.sampleHeightMostDetailed === 'function';
+        var withTiles = m.useTiles && !onGoogle() && tilesShown(viewer) && scene && typeof scene.sampleHeightMostDetailed === 'function';
         if (!withTiles) {
           setStatus('Viewshed drawn: ' + ground + '.');
           return drawn;
@@ -502,6 +505,7 @@
         return Promise.race([Promise.resolve(scene.sampleHeightMostDetailed(copies)), timeout]).then(function (out) {
           global.clearTimeout(timer);
           if (seq !== m.seq) return null;
+          if (onGoogle()) { setStatus('Viewshed drawn: ' + ground + '.'); return drawn; }
           var merged = hs.map(function (h, i) {
             var t = out && out[i] && isNum(out[i].height) ? out[i].height : null;
             return t !== null && t > h ? t : h;
@@ -526,6 +530,7 @@
     function pickedLonLat(position) {
       var scene = viewer.scene;
       var cart = null;
+      if (onGoogle()) return null;
       try {
         if (scene.pickPositionSupported && scene.pickPosition) cart = scene.pickPosition(position);
       } catch (e) { cart = null; }

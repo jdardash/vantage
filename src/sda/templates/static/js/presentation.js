@@ -545,9 +545,16 @@
       if (a.remove) a.remove();
     }
 
+    // Google's tiles may not leave the map (static/js/credits.js). No credits, no picture.
+    function barred() {
+      var credits = global.SDACredits;
+      return credits && typeof credits.barred === 'function' ? credits.barred('export')
+        : 'The credits did not load, so it is not known whose picture this is and nothing is saved.';
+    }
+
     function shareImage(opts) {
       opts = opts || {};
-      var no = global.SDACredits && global.SDACredits.barred ? global.SDACredits.barred('export') : '';
+      var no = barred();
       if (no) { setStatus(no); return Promise.reject(new Error(no)); }
       if (m.sharing) return Promise.reject(new Error('A share image is already being made'));
       m.sharing = true;
@@ -561,6 +568,8 @@
           done = true;
           if (typeof remove === 'function') remove();
           try {
+            // Asked again: Google may have come on since the button.
+            if (barred()) throw new Error(barred());
             var card = drawCard(scene.canvas || viewer.canvas, shareParts());
             var url = card.toDataURL('image/png');
             if (opts.download !== false) download(url);

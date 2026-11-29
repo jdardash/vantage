@@ -19,6 +19,7 @@ MODULE = JS_DIR / "presentation.js"
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 EXTRA = r"""
+window.SDACredits = { barred: function () { return ''; } };
 var NOW = Date.UTC(2026, 10, 19, 12, 0, 0);
 var OPS = [];
 var NO2D = false;
@@ -265,6 +266,22 @@ await SDAPresent.shareImage({ download: false }).catch(function (e) { said = e.m
 return { said: said, ops: OPS.length,
   status: byClass(p.mount, 'sdapresent-status')[0].textContent };
 """,
+    "share_barred_at_the_grab": r"""
+var p = start(), said = '';
+var saving = SDAPresent.shareImage({ download: false }).catch(function (e) { said = e.message; });
+window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+p.viewer.scene.postRender.raiseEvent();
+await saving;
+return [said, OPS.length, DOWNLOADS.length];
+""",
+    "share_no_credits": r"""
+var p = start(), said = '';
+window.SDACredits = undefined;
+var saving = SDAPresent.shareImage({ download: false }).catch(function (e) { said = e.message; });
+p.viewer.scene.postRender.raiseEvent();
+await saving;
+return [/credits did not load/.test(said), OPS.length];
+""",
     "share_errors": r"""
 var p = start();
 var first = SDAPresent.shareImage({ download: false });
@@ -438,3 +455,11 @@ def test_module_text_rules():
 def test_google_imagery_makes_no_share_image(ran):
     said = "Google does not allow it."
     assert value(ran, "share_barred") == {"said": said, "ops": 0, "status": said}
+
+
+def test_google_coming_on_before_the_frame_is_caught_at_the_grab(ran):
+    assert value(ran, "share_barred_at_the_grab") == ["Google does not allow it.", 0, 0]
+
+
+def test_without_the_credits_no_share_image(ran):
+    assert value(ran, "share_no_credits") == [True, 0]

@@ -154,6 +154,27 @@ SCENARIOS: dict[str, str] = {
         return { asked: ASKED, northReach: north.reach, southReach: south.reach, shown: shown,
           ground: out.ground, farStatus: byClass(ctx.mount, 'vs-status')[0].textContent };
     """,
+    "google_tiles_are_not_read": r"""
+        v.terrainProvider = {};
+        v.scene.primitives.list.push(new Cesium3DTileset());
+        var ASKED = 0, on = true, reply = null;
+        window.SDAPhotoRule = { on: function () { return on; }, own: function (x) { return x; } };
+        v.scene.sampleHeightMostDetailed = function (cartos) {
+          ASKED++;
+          return new Promise(function (ok) {
+            reply = function () { ok(cartos.map(function () { return { height: 900 }; })); };
+            if (on) reply(); });
+        };
+        SDAViewshed.init(ctx);
+        await SDAViewshed.run(0, 0, { heightM: 2, radiusM: 1000 });
+        var asked = ASKED;
+        on = false;
+        var late = SDAViewshed.run(0, 0, { heightM: 2, radiusM: 1000 });
+        await settle();
+        on = true; reply();
+        var out = await late;
+        return { asked: asked, ground: out.ground };
+    """,
     "terrain_fails": r"""
         v.terrainProvider = {};
         Cesium.sampleTerrain = function () { return Promise.reject(new Error('down')); };
@@ -296,3 +317,8 @@ def test_my_location_button(ran):
     r = value(ran, "my_location_needed")
     assert "No position yet" in r["before"]
     assert r["at"] == [2, 3]
+
+
+def test_a_viewshed_reads_no_height_off_google(ran):
+    r = value(ran, "google_tiles_are_not_read")
+    assert r["asked"] == 0 and "3D buildings" not in r["ground"]

@@ -59,6 +59,9 @@
 
   // ---------------------------------------------------------------- pure helpers
 
+  // Nothing is measured on, or read off, Google's 3D tiles (photorule.js).
+  function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
+
   function closeRing(ring) {
     var out = (ring || []).filter(function (p) {
       return p && isFinite(p[0]) && isFinite(p[1]);
@@ -339,7 +342,7 @@
     // -------- picking
 
     function pickLatLon(pos) {
-      if (!pos) return null;
+      if (!pos || onGoogle()) return null;
       var hit = null;
       try {
         if (scene.pickPositionSupported && typeof scene.pickPosition === 'function' &&

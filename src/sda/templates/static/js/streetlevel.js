@@ -93,6 +93,9 @@
   // Pure helpers (exported for the Node tests)
   // ---------------------------------------------------------------------
 
+  // Nothing is measured on, or read off, Google's 3D tiles (photorule.js).
+  function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
+
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
 
   function usable(img) { return !!img && isNum(img.lon) && isNum(img.lat); }
@@ -553,7 +556,7 @@
     }
 
     function groundAt(windowPos) {
-      if (!windowPos) return null;
+      if (!windowPos || onGoogle()) return null;
       try {
         if (scene.pickPositionSupported && typeof scene.pickPosition === 'function') {
           var p = cartoOf(scene.pickPosition(windowPos));

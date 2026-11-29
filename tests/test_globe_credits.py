@@ -80,6 +80,15 @@ SCENARIOS = {
   v.terrainProvider = new Cesium.CesiumTerrainProvider(); out.push(both());
   return out;
 """,
+    "the_last_frame": r"""
+  var v = globe([layer('Esri')], [tile(9)]), out = [];
+  v.scene.postRender = new Event(); v.scene.requestRender = function () {};
+  say(v);
+  function both() { return [!!Cs.barred('ai'), !!Cs.barred('export'), BODY.has('sda-google')]; }
+  Cs.need('google', true); Cs.need('google', false); out.push(both());
+  v.scene.postRender.raiseEvent(); out.push(both());
+  return out;
+""",
     "no_private_api": r"""
   var v = globe([layer('<a href="x">Esri &amp; co</a>')], null, null);
   v.scene.globe._surface = undefined; return say(v);
@@ -155,3 +164,7 @@ def test_no_standing_names_beside_google_s_tiles() -> None:
     assert "names.refresh()" in block
     labels = (JS_DIR / "placelabels.js").read_text(encoding="utf-8")
     assert "!scene.globe.show" in labels
+
+
+def test_the_frame_google_was_in_stays_barred_until_the_next_is_drawn(ran):
+    assert value(ran, "the_last_frame") == [[True, True, True], [False, False, False]]

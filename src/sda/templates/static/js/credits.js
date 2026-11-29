@@ -19,7 +19,7 @@
   'use strict';
 
   var EVERY_MS = 500;
-  var m = { C: null, viewer: null, extra: {}, needs: {}, last: null, timer: null };
+  var m = { C: null, viewer: null, extra: {}, needs: {}, stale: false, last: null, timer: null };
 
   function plain(html) {
     return String(html || '').replace(/<[^>]*>/g, ' ').replace(/&copy;/g, '(c)').replace(/&amp;/g, '&')
@@ -132,7 +132,7 @@
   // (Cesium's terms bar its output and Google's there). 'export': saved as a file, printed
   // or filmed (Google's content may not leave the map).
   function barred(use) {
-    if (m.needs.google) {
+    if (m.needs.google || m.stale) {
       return use === 'ai'
         ? 'Google and Cesium do not allow their imagery to be sent to an AI model. Choose another basemap first.'
         : 'Google does not allow its 3D imagery to be saved, printed or recorded. Choose another basemap first.';
@@ -149,7 +149,7 @@
     if (box && now !== m.last) { box.textContent = now; m.last = now; }
     if (doc.body) {
       doc.body.classList.toggle('sda-logos', logos());
-      doc.body.classList.toggle('sda-google', !!m.needs.google);
+      doc.body.classList.toggle('sda-google', !!m.needs.google || m.stale);
     }
     return now;
   }
@@ -160,9 +160,25 @@
     update();
   }
 
+  // Google is off, and the canvas still holds the frame it was in: that picture is barred
+  // until the next one has been drawn.
+  function lastFrame() {
+    var scene = m.viewer && m.viewer.scene;
+    if (!scene || !scene.postRender || m.stale) return;
+    m.stale = true;
+    var off = scene.postRender.addEventListener(function () {
+      if (typeof off === 'function') off();
+      m.stale = false;
+      update();
+    });
+    if (typeof scene.requestRender === 'function') scene.requestRender();
+  }
+
   function need(key, on) {
+    var had = m.needs[key];
     if (on) m.needs[key] = true;
     else delete m.needs[key];
+    if (key === 'google' && had && !on) lastFrame();
     update();
   }
 

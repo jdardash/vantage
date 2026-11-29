@@ -1098,7 +1098,8 @@
     // Why the picture on screen may not go to a model (static/js/credits.js); '' when it may.
     function pictureBarred() {
       var credits = global.SDACredits;
-      return credits && typeof credits.barred === 'function' ? credits.barred('ai') : '';
+      return credits && typeof credits.barred === 'function' ? credits.barred('ai')
+        : 'The credits did not load, so it is not known whose picture this is and nothing is sent.';
     }
 
     function snapshotNow(maxWidth) {
@@ -1107,6 +1108,7 @@
         var viewer = ctx.viewer;
         if (!viewer || !viewer.scene || !viewer.scene.canvas) return '';
         if (typeof viewer.render === 'function') viewer.render();
+        if (pictureBarred()) return ''; // a late tileset showed itself in that frame
         return snapshotCanvas(viewer.scene.canvas, maxWidth, document);
       }) || '';
     }
