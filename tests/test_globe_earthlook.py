@@ -40,7 +40,8 @@ def test_the_planet_opens_without_the_space_layers(html: str, layer: str) -> Non
 def test_star_map_faces_are_jpegs_of_a_sane_size(face: str) -> None:
     data = (STARMAP / f"{face}.jpg").read_bytes()
     assert data[:3] == b"\xff\xd8\xff"
-    assert 50_000 < len(data) < 500_000
+    # Speckle does not compress: with the photographic grain these were 314 to 379 kB each.
+    assert 20_000 < len(data) < 160_000
 
 
 def test_star_map_is_credited() -> None:

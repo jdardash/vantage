@@ -23,11 +23,13 @@ import zlib
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "src" / "sda" / "templates" / "static" / "data"
 OUT = DATA / "starmap"
+# How far above the smoothed sky (of 255) a pixel must stand to count as a star.
+GRAIN = 34.0
 FACES = ("px", "mx", "py", "my", "pz", "mz")
 
 
@@ -142,6 +144,23 @@ def draw_stars(img: np.ndarray, face: str, stars: np.ndarray) -> None:
                     img[rr, cc] += g * tint
 
 
+def degrain(face: Image.Image) -> Image.Image:
+    """A face without its speckle: smooth sky, and only what stands well clear of it as stars.
+
+    The photographic layer is noise at face resolution (each faint grain a pixel or two
+    wide), which shimmers as sand when the globe turns. The sky itself is what is left
+    after a median and a wide blur; a star is whatever is brighter than that by a margin.
+    """
+    img = np.asarray(face.convert("RGB"), dtype=np.float32)
+    smooth = face.convert("RGB").filter(ImageFilter.MedianFilter(5))
+    sky = np.asarray(smooth.filter(ImageFilter.GaussianBlur(4)), dtype=np.float32)
+    lift = (img - sky).max(axis=2, keepdims=True)
+    keep = np.clip((lift - GRAIN) / GRAIN, 0.0, 1.0)
+    keep = keep * keep * (3 - 2 * keep)
+    out = np.clip(sky - 5 + (img - sky) * keep * 1.25, 0, 255)
+    return Image.fromarray(out.round().astype(np.uint8))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("exr", type=Path)
@@ -170,7 +189,7 @@ def main() -> int:
                 print(face, name, round(float(np.corrcoef(a, b)[0, 1]), 3))
         draw_stars(img, face, stars)
         out = OUT / f"{face}.jpg"
-        Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).save(
+        degrain(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))).save(
             out, quality=args.quality, optimize=True, subsampling=2)
         print(out, out.stat().st_size)
     return 0
