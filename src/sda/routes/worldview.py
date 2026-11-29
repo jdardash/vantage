@@ -91,7 +91,8 @@ def dashboard():
 
 @router.get("/worldview", response_class=HTMLResponse, include_in_schema=False)
 def worldview():
-    return HTMLResponse(content=WORLDVIEW_HTML)
+    # The version its modules have: static/sw.js never gives it another's.
+    return HTMLResponse(content=WORLDVIEW_HTML, headers={"X-SDA-Build": static_tree_stamp()})
 
 
 # --- Static assets for the globe (worker, PWA manifest, service worker) ---

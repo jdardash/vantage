@@ -128,6 +128,7 @@ Response.prototype.clone = function () {
   return new Response(this.body,
     { status: this.status, type: this.type, headers: this.headers.o });
 };
+Response.prototype.text = function () { return Promise.resolve(this.body); };
 Response.error = function () { return new Response(null, { status: 0, type: 'error' }); };
 
 var STORE = {};
@@ -137,6 +138,11 @@ var caches = {
     var c = STORE[name] = STORE[name] || {};
     return Promise.resolve({
       put: function (req, res) { c[req.url] = res; PUTS.push(req.url); return Promise.resolve(); },
+      match: function (req) {
+        return Promise.resolve(c[typeof req === 'string' ? req : req.url]); },
+      keys: function () {
+        return Promise.resolve(Object.keys(c).map(function (u) { return { url: u }; })); },
+      delete: function (req) { delete c[req.url]; return Promise.resolve(true); },
       add: function (req) {
         return fetch(req).then(function (r) {
           if (r.status !== 200) throw new Error('missing');
@@ -157,9 +163,11 @@ var caches = {
 var NET = {};
 var FETCHED = [];
 var OFFLINE = false;
+var SLOW = false;
 function fetch(req) {
   var u = typeof req === 'string' ? req : req.url;
   FETCHED.push(u);
+  if (SLOW) return new Promise(function () {});
   if (OFFLINE) return Promise.reject(new TypeError('offline'));
   var r = NET[u];
   return Promise.resolve(r ? r.clone() : new Response('nf', { status: 404 }));
@@ -187,6 +195,7 @@ function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
 // Dispatch a fetch event; returns {handled, response} once settled.
 async function dispatch(path, opts) {
   var ev = { request: new Request(path.indexOf('http') === 0 ? path : ORIGIN + path, opts),
+    clientId: opts && opts.client || '', resultingClientId: opts && opts.becomes || '',
     p: null, respondWith: function (p) { this.p = Promise.resolve(p); } };
   LISTENERS.fetch(ev);
   var res = ev.p ? await ev.p : null;
@@ -235,25 +244,118 @@ def test_worker_pages_and_scripts_are_network_first(tmp_path):
     var js = ORIGIN + '/static/js/presentation.js';
     STORE['worldview-old'] = {}; STORE['worldview-old'][page] = new Response('old page');
     STORE['worldview-old'][js] = new Response('old js');
-    NET[page] = new Response('new page', { headers: { 'Content-Type': 'text/html' } });
+    NET[page] = new Response('new page', { headers: { 'Content-Type': 'text/html',
+      'X-SDA-Build': CACHE_VERSION.split('-').pop() } });
     NET[js] = new Response('new js');
-    var a = await dispatch('/worldview', { mode: 'navigate' });
-    var b = await dispatch('/static/js/presentation.js');
+    var a = await dispatch('/worldview', { mode: 'navigate', becomes: 'p1' });
+    var b = await dispatch('/static/js/presentation.js', { client: 'p1' });
     OFFLINE = true;
-    delete STORE['worldview-old'];
-    var c = await dispatch('/worldview', { mode: 'navigate' });
-    var d = await dispatch('/static/js/presentation.js');
+    var c = await dispatch('/worldview', { mode: 'navigate', becomes: 'p2' });
+    var d = await dispatch('/static/js/presentation.js', { client: 'p2' });
     return [a.body, b.body, c.body, d.body];
     """
     got = value(_scenarios(tmp_path, {"nf": scen}), "nf")
     assert got == ["new page", "new js", "new page", "new js"]
 
 
+#: A cache of this version, a server that has moved on, and a clock that fires at once.
+MIXED = r"""
+var PAGE = ORIGIN + '/worldview', JS = ORIGIN + '/static/js/presentation.js';
+var build = CACHE_VERSION.split('-').pop();
+var mine = STORE[CACHE_VERSION] = {};
+mine[PAGE] = new Response('page A'); mine[JS] = new Response('js A');
+function serve(v, b) {
+  NET[PAGE] = new Response('page ' + v, { headers: b ? { 'X-SDA-Build': b } : {} });
+  NET[JS] = new Response('js ' + v);
+}
+function open(id) { return dispatch('/worldview', { mode: 'navigate', becomes: id }); }
+function load(id) { return dispatch('/static/js/presentation.js', { client: id }); }
+// Six seconds pass at once.
+function slowly(fn) {
+  var real = setTimeout;
+  setTimeout = function (f, ms) { return real(f, ms > 100 ? 1 : ms); };
+  SLOW = true;
+  var late = new Promise(function (r) {
+    real(function () { r({ body: 'still waiting' }); }, 60); });
+  return Promise.race([fn(), late]).then(function (r) {
+    SLOW = false; setTimeout = real; return r; });
+}
+"""
+
+
+@needs_node
+def test_one_page_never_runs_two_versions(tmp_path):
+    scen = {
+        # The page is newer than the cache: a slow or lost module is not an older one.
+        "newer_page": """
+    serve('B', 'bbbbbbbbbbbb');
+    var out = [(await open('p')).body, (await slowly(function () { return load('p'); })).body];
+    OFFLINE = true; out.push((await load('p')).body); OFFLINE = false;
+    out.push((await load('p')).body, mine[PAGE].body, mine[JS].body);
+    return out;""",
+        # A page that does not say what it is, and one this worker never saw load.
+        "unknown_page": """
+    serve('B', '');
+    await open('p');
+    var out = [(await slowly(function () { return load('p'); })).body,
+      (await slowly(function () { return load(''); })).body];
+    OFFLINE = true; out.push((await load('never')).body);
+    return out;""",
+        # The page came from the cache: so does every module, with the server back or not.
+        "older_page": """
+    serve('B', 'bbbbbbbbbbbb');
+    var out = [(await slowly(function () { return open('p'); })).body, (await load('p')).body];
+    delete mine[JS]; out.push((await load('p')).body);
+    return out;""",
+        # The same version on both sides: the cached copy may stand in.
+        "same_version": """
+    serve('A', build);
+    var out = [(await open('p')).body, (await slowly(function () { return load('p'); })).body];
+    OFFLINE = true; out.push((await load('p')).body);
+    return out;""",
+        # A newer worker takes over while a page drawn from this cache is open.
+        "taken_over": """
+    OFFLINE = true; await open('p'); OFFLINE = false;
+    serve('B', 'bbbbbbbbbbbb');
+    var before = CACHE_VERSION; CACHE_VERSION = 'worldview-v35-bbbbbbbbbbbb';
+    STORE[CACHE_VERSION] = {}; STORE[CACHE_VERSION][JS] = new Response('js B');
+    async function activate(open) {
+      self.clients.list = open; var w;
+      LISTENERS.activate({ waitUntil: function (p) { w = p; } }); await w; await tick();
+    }
+    var c = new Client(PAGE); c.id = 'p';
+    await activate([c]);
+    var out = [(await load('p')).body, !!STORE[before]];
+    await activate([]);
+    out.push(!!STORE[before], !!STORE[CACHE_VERSION]);
+    return out;""",
+        # An icon of another version's cache is not this one's.
+        "other_cache": """
+    var icon = ORIGIN + '/static/icon.svg';
+    STORE = { 'worldview-v1-old': {} }; STORE['worldview-v1-old'][icon] = new Response('old');
+    NET[icon] = new Response('new');
+    return [(await dispatch('/static/icon.svg', { client: 'p' })).body];""",
+    }
+    got = _scenarios(tmp_path, {k: MIXED + v for k, v in scen.items()})
+    assert value(got, "newer_page") == ["page B", "still waiting", None, "js B", "page A", "js A"]
+    assert value(got, "unknown_page") == ["still waiting", "still waiting", None]
+    assert value(got, "older_page") == ["page A", "js A", None]
+    assert value(got, "same_version") == ["page A", "js A", "js A"]
+    assert value(got, "taken_over") == ["js A", True, False, True]
+    assert value(got, "other_cache") == ["new"]
+
+
+def test_the_page_says_which_version_its_modules_are(client):
+    build = client.get("/worldview").headers["x-sda-build"]
+    assert build == wv.static_tree_stamp()
+    assert f"-{build}';" in client.get("/sw.js").text
+
+
 @needs_node
 def test_worker_icons_are_cache_first_and_data_is_never_written(tmp_path):
     scen = r"""
     var icon = ORIGIN + '/static/icon.svg';
-    STORE.x = {}; STORE.x[icon] = new Response('cached icon');
+    STORE[CACHE_VERSION] = {}; STORE[CACHE_VERSION][icon] = new Response('cached icon');
     NET[icon] = new Response('net icon');
     NET[ORIGIN + '/static/data/sky.json'] = new Response('sky');
     NET[ORIGIN + '/health'] = new Response('ok');
@@ -278,12 +380,16 @@ def test_worker_never_writes_responses_that_may_carry_a_key(tmp_path):
     NET[ORIGIN + '/static/js/c.js'] = new Response('c');
     NET[ORIGIN + '/static/js/d.js'] = new Response('d',
       { headers: { 'Cache-Control': 'private' } });
-    await dispatch('/static/js/a.js?api_key=abc');
-    await dispatch('/static/js/b.js');
-    await dispatch('/static/js/c.js', { headers: { Authorization: 'Bearer x' } });
-    await dispatch('/static/js/d.js');
+    NET[ORIGIN + '/worldview'] = new Response('page', { headers: {
+      'X-SDA-Build': CACHE_VERSION.split('-').pop() } });
+    await dispatch('/worldview', { mode: 'navigate', becomes: 'p' });
+    PUTS.length = 0;
+    await dispatch('/static/js/a.js?api_key=abc', { client: 'p' });
+    await dispatch('/static/js/b.js', { client: 'p' });
+    await dispatch('/static/js/c.js', { client: 'p', headers: { Authorization: 'Bearer x' } });
+    await dispatch('/static/js/d.js', { client: 'p' });
     NET[ORIGIN + '/static/js/e.js'] = new Response('e');
-    await dispatch('/static/js/e.js');
+    await dispatch('/static/js/e.js', { client: 'p' });
     return PUTS;
     """
     got = value(_scenarios(tmp_path, {"keys": scen}), "keys")

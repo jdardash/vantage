@@ -24,9 +24,13 @@
 //     with credentials or a key in the query, or that says no-store or private.
 //   - Pages (HTML) are network first, with the cached copy as the fallback
 //     when the network is down or slower than NETWORK_TIMEOUT_MS.
-//   - Scripts and styles are network first too. Cache first served the old
-//     modules for one load after every change while the page itself came
-//     fresh, and a page calling a function its cached module lacks breaks.
+//   - Scripts and styles follow the page that asks for them, so one page never
+//     runs two versions. A page from this worker's cache gets every module
+//     from that cache, or nothing. A page from the network gets them from the
+//     network; the cached copy may stand in (slow or gone) only when the page
+//     said, in X-SDA-Build, that it is the version cached here. A page the
+//     worker does not know gets the network alone. The cache is filled when
+//     the worker installs and is kept while a page drawn from it is open.
 //   - Icons, the manifest and the 3D models are cache first: they are large
 //     or never change, and the stamped CACHE_VERSION retires them anyway.
 //   - /static/data/ is network only: no runtime copy is written. The demo
@@ -52,7 +56,7 @@
 // worker's registration) focuses an open globe tab and posts the alert's data
 // to it, or opens the globe at the URL the alert carries.
 
-var CACHE_VERSION = 'worldview-v34';
+var CACHE_VERSION = 'worldview-v35';
 
 // The globe page, relative to the scope. The live route rewrites this line to
 // './worldview'; in the demo the globe is the scope root itself.
@@ -66,6 +70,12 @@ var NETWORK_ONLY = ['/api/', '/ws/', '/mcp', '/sw.js'];
 var NEVER_CACHE = ['/api/assistant/', '/api/config', '/mcp'];
 
 var NETWORK_TIMEOUT_MS = 6000;
+
+// The header a page carries the static tree's stamp in (routes/worldview.py), and the cache
+// that remembers which open pages came from which version's cache: a worker is stopped when
+// idle, and a newer one may take its pages over.
+var BUILD_HEADER = 'X-SDA-Build';
+var PAGES = 'sda-pages';
 
 // Offline areas: keep these lists in step with SOURCES and LIB_PREFIXES in
 // static/js/offline.js.
@@ -238,26 +248,97 @@ function put(request, response) {
     .catch(function () { /* quota or a private window: the page still works */ });
 }
 
+// The version cached here is the one the page says it is.
+function sameBuild(response) {
+  var build = (response && response.headers && response.headers.get && response.headers.get(BUILD_HEADER)) || '';
+  return !!build && CACHE_VERSION.slice(-build.length - 1) === '-' + build;
+}
+
+function own(request) {
+  return caches.open(CACHE_VERSION).then(function (cache) { return cache.match(request); })
+    .catch(function () { return undefined; });
+}
+
 // Network first; the cached copy answers when the network fails, or when it is
-// slower than NETWORK_TIMEOUT_MS and a cached copy exists.
-function networkFirst(request, write) {
-  return caches.match(request).then(function (cached) {
-    var network = fetch(request).then(function (response) {
-      if (write) put(request, response);
-      return response;
-    });
+// slower than NETWORK_TIMEOUT_MS and a cached copy exists. settled(response,
+// cached) hears which one was given before it is.
+function networkFirst(request, find, settled) {
+  return find(request).then(function (cached) {
+    function give(response, fromCache) {
+      return Promise.resolve(settled ? settled(response, fromCache) : null).then(function () { return response; });
+    }
+    var network = fetch(request);
     if (!cached) {
-      return network.catch(function () { return Response.error(); });
+      return network.then(function (r) { return give(r, false); }, function () { return Response.error(); });
     }
     var timer = new Promise(function (resolve) {
-      setTimeout(function () { resolve(cached); }, NETWORK_TIMEOUT_MS);
+      setTimeout(function () { resolve(null); }, NETWORK_TIMEOUT_MS);
     });
-    return Promise.race([network.catch(function () { return cached; }), timer]);
+    return Promise.race([network.catch(function () { return null; }), timer]).then(function (response) {
+      return response ? give(response, false) : give(cached, true);
+    });
+  });
+}
+
+// ----- Which page came from where -----
+
+// Pages from the network whose build is this worker's. Lost when the worker stops, which
+// only costs them the cached copy on a slow network.
+var freshPages = {};
+
+function pageKey(id) { return new URL('./__page/' + encodeURIComponent(id), self.registration.scope).href; }
+
+function rememberPage(id, response, fromCache) {
+  if (!id) return null;
+  if (!fromCache) {
+    if (sameBuild(response)) freshPages[id] = true;
+    return null;
+  }
+  return caches.open(PAGES).then(function (cache) {
+    return cache.put(new Request(pageKey(id)), new Response(CACHE_VERSION));
+  }).catch(function () { /* no room: its modules come from nowhere else, so it may stay blank */ });
+}
+
+// The version of the cache an open page was drawn from, or '' for any other page.
+function pageVersion(id) {
+  if (!id) return Promise.resolve('');
+  return caches.open(PAGES).then(function (cache) { return cache.match(new Request(pageKey(id))); })
+    .then(function (r) { return r ? r.text() : ''; }).catch(function () { return ''; });
+}
+
+// Forget closed pages; the versions still in use.
+function versionsInUse(names) {
+  if (names.indexOf(PAGES) === -1) return Promise.resolve([]);
+  return Promise.all([self.clients.matchAll({ type: 'window', includeUncontrolled: true }), caches.open(PAGES)])
+    .then(function (both) {
+      var open = {};
+      both[0].forEach(function (c) { open[pageKey(c.id)] = true; });
+      return both[1].keys().then(function (reqs) {
+        return Promise.all(reqs.map(function (req) {
+          if (!open[req.url]) return both[1].delete(req).then(function () { return ''; });
+          return both[1].match(req).then(function (r) { return r ? r.text() : ''; });
+        }));
+      });
+    }).catch(function () { return []; });
+}
+
+function forPage(request, id) {
+  return pageVersion(id).then(function (version) {
+    if (version) {
+      return caches.open(version).then(function (cache) { return cache.match(request); })
+        .then(function (hit) { return hit || Response.error(); });
+    }
+    if (!id || !freshPages[id]) return fetch(request).catch(function () { return Response.error(); });
+    return networkFirst(request, own, function (response, fromCache) {
+      // Only what the install missed: a file changed since the page loaded must not get in.
+      if (!fromCache) own(request).then(function (has) { if (!has) put(request, response); });
+      return null;
+    });
   });
 }
 
 function cacheFirst(request) {
-  return caches.match(request).then(function (cached) {
+  return own(request).then(function (cached) {
     if (cached) return cached;
     return fetch(request).then(function (response) {
       put(request, response);
@@ -290,10 +371,13 @@ self.addEventListener('install', function (event) {
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.map(function (key) {
-        // Saved offline areas outlive every version of the app shell.
-        if (key === CACHE_VERSION || key.indexOf(OFFLINE_PREFIX) === 0) return null;
+    caches.keys().then(function (names) {
+      return Promise.all([names, versionsInUse(names)]);
+    }).then(function (both) {
+      return Promise.all(both[0].map(function (key) {
+        // Saved offline areas outlive every version of the app shell, and an open page
+        // keeps the cache it was drawn from.
+        if (key === CACHE_VERSION || key === PAGES || both[1].indexOf(key) !== -1 || key.indexOf(OFFLINE_PREFIX) === 0) return null;
         return caches.delete(key);
       }));
     }).then(function () {
@@ -328,7 +412,11 @@ self.addEventListener('fetch', function (event) {
 
   var accept = (request.headers && request.headers.get && request.headers.get('Accept')) || '';
   if (request.mode === 'navigate' || accept.indexOf('text/html') !== -1) {
-    event.respondWith(networkFirst(request, true));
+    event.respondWith(networkFirst(request, own, function (response, fromCache) {
+      // A page of another version must not end up among this version's modules.
+      if (!fromCache && sameBuild(response)) put(request, response);
+      return request.mode === 'navigate' ? rememberPage(event.resultingClientId, response, fromCache) : null;
+    }));
     return;
   }
   if (path.indexOf('/static/data/') === 0) {
@@ -339,12 +427,12 @@ self.addEventListener('fetch', function (event) {
     return;
   }
   if (path.indexOf('/static/') === 0) {
-    event.respondWith(CACHE_FIRST_EXT.test(path) ? cacheFirst(request) : networkFirst(request, true));
+    event.respondWith(CACHE_FIRST_EXT.test(path) ? cacheFirst(request) : forPage(request, event.clientId));
     return;
   }
   // Everything else (the demo's baked data/*.json, live JSON routes outside
   // /api/): the network, then a precached copy if one exists. Never written.
-  event.respondWith(networkFirst(request, false));
+  event.respondWith(networkFirst(request, function (r) { return caches.match(r); }));
 });
 
 // ----- Offline areas -----
