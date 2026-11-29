@@ -238,6 +238,7 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
     top: auto; right: 0; width: auto; height: 52px; flex-direction: row; padding: 0 6px; gap: 0; overflow-x: auto;
     justify-content: space-between; border-right: 0; border-top: 1px solid rgba(255, 255, 255, 0.06); scrollbar-width: none;
   }
+  .eu-rail-btn { flex: 1 1 0; min-width: 34px; max-width: 48px; border-radius: 20px; }
   .eu-rail-btn.eu-mark { margin: 0; }
   .eu-rail-btn.eu-last { margin-top: 0; }
   body.earth-ui #search-box { left: 8px; top: 8px; }
