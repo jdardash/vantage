@@ -438,6 +438,14 @@ def test_gps_interference_endpoint_samples_the_view_once(client, upstream):
     assert elsewhere["sample"] == "waiting" and len(upstream.requests) == 1
     plain = client.get("/api/aviation/gps-interference").json()
     assert plain["sample"] == "none"
+
+
+def test_a_failed_sample_is_not_called_recent(client, upstream):
+    upstream.on(ADSB + "/v2/point/", FakeResponse(503, {}))
+    for _ in range(2):
+        body = client.get("/api/aviation/gps-interference?lat=55&lon=20").json()
+        assert body["sample"] == "failed" and body["sampled_areas"] == []
+    assert len(upstream.requests) == 1
     assert client.get("/api/aviation/gps-interference?lat=95&lon=0").status_code == 422
 
 

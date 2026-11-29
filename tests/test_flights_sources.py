@@ -86,3 +86,21 @@ def test_an_old_position_is_marked_estimated(feed):
             rec["pos_at"] -= 200
     rows = aviation.flight_rows(time.time())
     assert [r[wv.FLIGHT_FIELDS.index("source")] for r in rows] == ["estimated"]
+
+
+def test_a_failed_request_is_not_called_recent_while_it_waits(feed, monkeypatch):
+    async def down(path, priority):
+        feed.append(path)
+        return None, "adsb.lol 503"
+
+    answering = aviation._get_adsblol
+    monkeypatch.setattr(aviation, "_get_adsblol", down)
+    said = [client.get("/api/flights?lat=50.1&lon=8.7").json().get("note") for _ in range(2)]
+    assert said == [aviation.NEAR_NOTES["failed"]] * 2 and len(feed) == 1
+    # Once an answer comes, it is recent.
+    monkeypatch.setattr(aviation, "_get_adsblol", answering)
+    for key in aviation._STATE.near:
+        aviation._STATE.near[key] -= aviation.NEAR_REPEAT_S + 1
+    aviation._STATE.last_near_at -= aviation.NEAR_GAP_S + 1
+    said = [client.get("/api/flights?lat=50.1&lon=8.7").json().get("note") for _ in range(2)]
+    assert said == [None, None] and len(feed) == 2

@@ -786,6 +786,8 @@ class _State:
         self.samples: dict[str, float] = {}
         self.last_sample_at: float | None = None
         self.near: dict[str, float] = {}
+        #: the keys of near and samples whose last request got no answer
+        self.unanswered: set[str] = set()
         self.last_near_at: float | None = None
         self.sample_areas: deque[dict[str, Any]] = deque(maxlen=200)
 
@@ -1091,7 +1093,7 @@ async def sample_area(lat: float, lon: float) -> str:
     mono = time.monotonic()
     last = st.samples.get(key)
     if last is not None and mono - last < SAMPLE_REPEAT_S:
-        return "recent"
+        return "failed" if f"sample {key}" in st.unanswered else "recent"
     gap = feed_intervals(st.bucket.per_day)["point"]
     if st.last_sample_at is not None and mono - st.last_sample_at < gap:
         return "waiting"
@@ -1101,7 +1103,9 @@ async def sample_area(lat: float, lon: float) -> str:
     st.last_sample_at = time.monotonic()
     st.samples[key] = st.last_sample_at
     if data is None:
+        st.unanswered.add(f"sample {key}")
         return "failed"
+    st.unanswered.discard(f"sample {key}")
     ingest(data)
     st.sample_areas.append({
         "lat": clat, "lon": clon, "radius_km": round(SAMPLE_RADIUS_NM * NM_KM, 0),
@@ -1135,7 +1139,8 @@ async def aircraft_near(lat: float, lon: float) -> str:
     now = time.monotonic()
     last = st.near.get(key)
     if last is not None and now - last < NEAR_REPEAT_S:
-        return "recent"
+        # Not asked again yet, but what is shown is not from a recent answer either.
+        return "failed" if f"near {key}" in st.unanswered else "recent"
     if st.last_near_at is not None and now - st.last_near_at < NEAR_GAP_S:
         return "waiting"
     data, err = await _get_adsblol(f"/v2/point/{clat:g}/{clon:g}/{SAMPLE_RADIUS_NM}", "lookup")
@@ -1144,9 +1149,12 @@ async def aircraft_near(lat: float, lon: float) -> str:
     st.last_near_at = time.monotonic()
     if len(st.near) > 2000:
         st.near.clear()
+        st.unanswered.clear()
     st.near[key] = st.last_near_at
     if data is None:
+        st.unanswered.add(f"near {key}")
         return "failed"
+    st.unanswered.discard(f"near {key}")
     ingest(data)
     return "sampled"
 
