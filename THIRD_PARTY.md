@@ -198,7 +198,7 @@ These are fetched by the browser or proxied by the server at run time; none is b
 | A front-lines route beside a conflict feed | simplifaisoul/osiris (MIT), idea only | Ours, no code copied |
 | What a planet or the Moon is (diameter, length of year) on the sky view card | NASA planetary and lunar fact sheets | Public, credit to NASA |
 | Building footprints, heights and levels for the PHOTOREAL 3D basemap | OpenStreetMap through the Overpass API (`overpass-api.de`, else the public mirror `overpass.private.coffee`, or others the owner names in `SDA_OVERPASS_MIRRORS`, see `src/sda/overpass.py`), through `GET /api/buildings`, one request a second at most and each box cached 24 h | ODbL data, credited on screen; Overpass usage policy |
-| Google Photorealistic 3D Tiles for the PHOTOREAL 3D basemap | Google Map Tiles API, directly with `GOOGLE_MAPS_API_KEY` or through Cesium ion asset 2275207 with `CESIUM_ION_TOKEN`; loaded only while that basemap is chosen | Google Map Tiles API terms; Google and data-provider credits shown on screen by Cesium |
+| Google Photorealistic 3D Tiles for the PHOTOREAL 3D basemap | Google Map Tiles API, directly with a Google key or through Cesium ion asset 2275207 with an ion token, both handed over by `scripts/launch.ps1 -UseMapKeys`; loaded only while that basemap is on, turned on by hand in that tab, never in a browser under automation. While it is drawn no OpenStreetMap or Esri content is, and no picture, print, file or measurement takes its content | Google Map Tiles API terms; Google and data-provider credits shown on screen by Cesium |
 
 ## Claude on the owner's own plan (task A1)
 

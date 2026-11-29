@@ -104,7 +104,7 @@ Ingests **Two-Line Element sets (TLEs)** from CelesTrak, propagates orbits with 
 | **Six-Digit Catalog** | OMM JSON ingestion through `sgp4.omm` (WGS72), alpha-5 TLE ids above 99,999, so the catalog keeps working past the five-digit NORAD limit |
 | **Object Dossier** | Owner, launch date and site, status, size and mass for any object, from the public SATCAT (Spacebook, Space-Track, GCAT), cached daily |
 | **Basemaps and NASA Imagery** | Eight basemaps (Blue Marble, day/night, night lights, high-res, hybrid, streets, topographic, dark) with no key; NASA GIBS imagery for any date with a swipe compare, and NASA EONET natural events on the globe |
-| **3D Cities** | A 3D cities basemap: Google Photorealistic 3D Tiles through a free Cesium ion token (`CESIUM_ION_TOKEN`), or without one OpenStreetMap buildings extruded from their height and level tags, which come up by themselves below 3 km, each clickable for its height; a height measure in the map tools |
+| **3D Cities** | A 3D cities basemap: Google Photorealistic 3D Tiles through a free Cesium ion token handed over with `launch.ps1 -UseMapKeys` and turned on by hand in the tab, or without it OpenStreetMap buildings extruded from their height and level tags, which come up by themselves below 3 km, each clickable for its height; a height measure in the map tools |
 | **Public Cameras** | 194,219 public cameras (178,542 playable, 19,447 live video) in SQLite with an R*Tree index, ethics filters on import, clustered on the globe |
 | **Sky View and Aurora** | Stand anywhere and look up: 2,851 stars, constellation lines, the Sun, Moon and planets, satellites overhead; the OVATION aurora oval as a smooth texture at 110 km |
 | **Summit Conditions** | Wind, temperature, chill, snow and cloud at summit height for any peak on Earth from Open-Meteo pressure levels, scored GO / MARG / NO per day, with weather alerts, avalanche and fire data where the source covers it |
@@ -144,10 +144,14 @@ Open [localhost:8000](http://localhost:8000). The server starts instantly with a
 .\scripts\launch.ps1            # start the server and open the globe
 .\scripts\launch.ps1 -SetKeys   # enter API keys once, then start
 .\scripts\launch.ps1 -Status    # which keys are set, and which ones can cost money
+.\scripts\launch.ps1 -UseMapKeys  # hand the Cesium ion and Google keys to this one server
+.\scripts\launch.ps1 -MoveKeys    # seal map keys an older launcher left as user variables
 .\scripts\launch.ps1 -WhatIf    # show the port and the variable names it would use, change nothing
 ```
 
 The globe and every core feature run with no key at all. The launcher reads optional keys from the Windows user environment (never from a file in the repo), uses a local Ollama model for the agent when one is running, binds the first free port from 8010, and sets `SDA_TLE_CACHE_DIR` so a restart keeps the last good catalog. CelesTrak refuses a repeat download of the same group for two hours, so without that cache a quick restart falls back to the small bundled catalog.
+
+The Cesium ion and Google keys are the exception to the user environment: they are sealed with DPAPI under `%LOCALAPPDATA%\sda\keys` and used only with `-UseMapKeys`. Even then nothing of Cesium's or Google's is drawn until you press its button in the tab the launcher opened; a reload, a share link or the assistant cannot. `SECURITY.md` says what this does not protect against.
 
 Nothing that can bill reaches the server unless you ask for it. A paid key (Anthropic, OpenAI, Google Maps) is saved under a private `SDA_STORED_` name so other tools on the machine do not pick it up, and it is handed to the server only on a run started with `-AllowPaid`. Without that switch the agent answers from the local model alone, and the launcher's own environment changes are undone when it exits.
 

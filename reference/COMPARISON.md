@@ -809,13 +809,13 @@ look.
 ### 13.1 The quality in the link
 
 Google Earth's 3D cities are Google Photorealistic 3D Tiles. The page already
-loads them when `GOOGLE_MAPS_API_KEY` is set (`worldview.html` `checkConfig`), but
+can load them with a Google key (`launch.ps1 -UseMapKeys`, `static/js/iongate.js`), but
 a Google key needs a billing account, and Google's free allowance (1,000 root
 tile requests a month) has no hard cap. The same tiles reach Cesium through a
 Cesium ion Community account: free, no card, meant for personal non-commercial
 use, 1,000 scene loads of the Google tiles a month, limits Cesium describes as
 soft. That is the no-pay route to the quality in the link, and it needs one thing
-only the owner can do: sign up at cesium.com and set `CESIUM_ION_TOKEN`. Without
+only the owner can do: sign up at cesium.com and store an ion token with `launch.ps1 -SetKeys`. Without
 it, the keyless fallback is OpenStreetMap buildings extruded from their mapped
 heights, which reads as a model of the city, not a photograph of it.
 
