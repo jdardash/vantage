@@ -42,6 +42,7 @@ def servers(monkeypatch):
 
     monkeypatch.setattr(overpass.httpx, "AsyncClient", FakeClient)
     monkeypatch.setattr(hostthrottle, "wait_turn", no_wait)
+    monkeypatch.delenv("SDA_OVERPASS_MIRRORS", raising=False)
     overpass.reset()
     yield answers, asked
     overpass.reset()
@@ -59,10 +60,10 @@ def test_the_main_server_alone_when_it_answers(servers):
 
 def test_a_mirror_answers_and_the_failed_server_rests(servers, monkeypatch):
     answers, asked = servers
-    answers.update({"overpass-api.de": 502, "maps.mail.ru": OK})
+    answers.update({"overpass-api.de": 502, "overpass.private.coffee": OK})
     assert ask() == (OK, "")
     assert ask() == (OK, "")
-    assert asked == ["overpass-api.de", "maps.mail.ru", "maps.mail.ru"]
+    assert asked == ["overpass-api.de", "overpass.private.coffee", "overpass.private.coffee"]
     later = overpass.time.monotonic() + overpass.REST_S + 1
     monkeypatch.setattr(overpass.time, "monotonic", lambda: later)
     answers["overpass-api.de"] = OK
@@ -73,23 +74,34 @@ def test_a_mirror_answers_and_the_failed_server_rests(servers, monkeypatch):
 @pytest.mark.parametrize("bad", [{"remark": "runtime error: Query timed out"}, [1], 504])
 def test_partial_and_odd_answers_move_on(servers, bad):
     answers, asked = servers
-    answers.update({"overpass-api.de": bad, "maps.mail.ru": OK})
+    answers.update({"overpass-api.de": bad, "overpass.private.coffee": OK})
     assert ask() == (OK, "") and len(asked) == 2
 
 
 def test_all_down_says_why_and_still_tries_next_time(servers):
     answers, asked = servers
-    answers["maps.mail.ru"] = 429
-    assert ask() == (None, "busy") and len(asked) == 3
-    assert ask() == (None, "unavailable") and asked[3:] == ["overpass-api.de"]
+    answers["overpass.private.coffee"] = 429
+    assert ask() == (None, "busy") and len(asked) == 2
+    assert ask() == (None, "unavailable") and asked[2:] == ["overpass-api.de"]
+
+
+def test_no_other_server_is_told_what_is_on_screen_unless_named(servers, monkeypatch):
+    answers, asked = servers
+    assert ask() == (None, "unavailable")
+    assert asked == ["overpass-api.de", "overpass.private.coffee"]
+    monkeypatch.setenv("SDA_OVERPASS_MIRRORS", " https://mine.example/api , http://plain.example, x")
+    answers["mine.example"] = OK
+    overpass.reset()
+    assert ask() == (OK, "") and asked[2:] == [
+        "overpass-api.de", "overpass.private.coffee", "mine.example"]
 
 
 def test_buildings_and_places_go_through_it(servers):
     answers, _ = servers
-    answers["maps.mail.ru"] = OK
+    answers["overpass.private.coffee"] = OK
     assert asyncio.run(buildings.fetch_overpass("q")) == OK
     assert asyncio.run(places.fetch_overpass("q")) == (OK, "")
-    answers["maps.mail.ru"] = 429
+    answers["overpass.private.coffee"] = 429
     overpass.reset()
     assert asyncio.run(buildings.fetch_overpass("q")) is None
     overpass.reset()

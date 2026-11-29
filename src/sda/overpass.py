@@ -7,10 +7,14 @@ passed over for ``REST_S``, so a dead one costs its timeout once rather than on
 every map move, and each keeps its own one-second spacing.
 
 Only the query (a box and tags) is sent, with the caller's ``vantage/`` User-Agent.
+The box is the part of the map on screen, so who receives it is the owner's choice:
+only the two servers below are asked unless SDA_OVERPASS_MIRRORS names more
+(https URLs, comma separated), which are tried after them.
 """
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Any
 from urllib.parse import urlsplit
@@ -22,7 +26,6 @@ from sda import hostthrottle
 # Public instances from the OpenStreetMap wiki's list, all without a key.
 SERVERS = (
     "https://overpass-api.de/api/interpreter",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 )
 CONNECT_S = 5.0
@@ -36,10 +39,21 @@ def reset() -> None:
     _resting.clear()
 
 
+def servers() -> list[str]:
+    """``SERVERS``, then the owner's own choices from SDA_OVERPASS_MIRRORS."""
+    out = list(SERVERS)
+    for raw in os.environ.get("SDA_OVERPASS_MIRRORS", "").split(","):
+        url = raw.strip()
+        parts = urlsplit(url)
+        if parts.scheme == "https" and parts.netloc and url not in out:
+            out.append(url)
+    return out
+
+
 def order() -> list[str]:
     """The servers to try: rested ones first, then the rest so a query is never refused."""
     now = time.monotonic()
-    fresh = [u for u in SERVERS if now >= _resting.get(u, 0.0)]
+    fresh = [u for u in servers() if now >= _resting.get(u, 0.0)]
     return fresh or list(SERVERS[:1])
 
 
