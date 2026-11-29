@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Standing place names (static/js/placelabels.js) under Node, with tiles encoded here."""
 
 from __future__ import annotations
