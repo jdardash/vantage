@@ -526,6 +526,7 @@
       var layer = layerFor(i);
       if (old && old !== layer) old.show = false;
       layer.show = true;
+      if (m.compareOn && apart()) buildCompare();
       // The shown frame sits on top of every other imagery layer.
       if (typeof layers().raiseToTop === 'function') layers().raiseToTop(layer);
       if (m.compareLayer && typeof layers().raiseToTop === 'function') {
@@ -707,6 +708,23 @@
       showTag();
     }
 
+    // Two sides with one date compare nothing: the left side moves to the date that is
+    // furthest from the one on the right.
+    function apart() {
+      var now = current();
+      var left = m.frames[m.compareIndex];
+      if (!now || !left || (m.compareIndex !== m.index && left.label !== now.label)) return false;
+      var to = -1;
+      m.frames.forEach(function (f, i) {
+        if (f.label === now.label) return;
+        if (to < 0 || Math.abs(i - m.index) > Math.abs(to - m.index)) to = i;
+      });
+      if (to < 0) return false;
+      m.compareIndex = to;
+      if (m.compareSelect) m.compareSelect.value = String(to);
+      return true;
+    }
+
     function setCompare(on) {
       on = !!on;
       if (on && !SD) {
@@ -718,6 +736,7 @@
       if (on === m.compareOn) return false;
       m.compareOn = on;
       if (on) {
+        apart();
         buildCompare();
         showDivider();
         note('Imagery swipe: ' + m.frames[m.compareIndex].label + ' on the left, ' +
@@ -738,7 +757,7 @@
       if (!finite(n) || n < 0 || n >= m.frames.length) return false;
       m.compareIndex = n;
       if (m.compareSelect) m.compareSelect.value = String(n);
-      if (m.compareOn) buildCompare();
+      if (m.compareOn) { if (apart()) say('Both sides had that date, so the left side shows ' + m.frames[m.compareIndex].label + '.'); buildCompare(); }
       return true;
     }
 
@@ -967,14 +986,14 @@
       st.id = STYLE_ID;
       st.textContent = [
         '.ih-select { width: 100%; box-sizing: border-box; background: rgba(0,0,0,0.6);',
-        '  border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color, #ffb000); font: inherit;',
+        '  border: 1px solid rgba(138,180,248,0.3); color: var(--hud-color, #8ab4f8); font: inherit;',
         '  font-size: 9px; padding: 3px 4px; margin: 2px 0 4px; }',
         '.ih-compare-date { width: auto; margin: 0 0 0 4px; }',
         '.ih-controls { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }',
         '.ih-controls .mode-btn, .ih-find { padding: 5px 8px; }',
         '.ih-find { width: 100%; margin-bottom: 4px; }',
-        '.ih-slider { accent-color: var(--hud-color, #ffb000); }',
-        '.ih-date { color: var(--hud-color, #ffb000); }',
+        '.ih-slider { accent-color: var(--hud-color, #8ab4f8); }',
+        '.ih-date { color: var(--hud-color, #8ab4f8); }',
         '.ih-status { margin-top: 4px; line-height: 1.4; }'
       ].join('\n');
       doc.head.appendChild(st);

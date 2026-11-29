@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the globe's imagery history module (static/js/imagehistory.js), run under Node."""
 
 from __future__ import annotations
@@ -284,6 +285,30 @@ def test_swipe_two_dates(ran):
     assert r["pos"] == 0.3
     assert r["gone"] == 0 and r["leftAfter"] == 0
     assert any("2014-02-20 on the left, 2026-09-24 on the right" in m for m in r["intel"])
+
+
+scenario("swipe_apart", r"""
+  route('/api/wayback/changes', CHANGES);
+  var k = makeCtx();
+  var H = window.SDAImageHistory;
+  H.init(k); H.setEnabled(true); await settle();
+  function tags() { return byClass(byClass(k.viewer.container, 'ih-split')[0], 'ih-split-label').map(function (t) { return t.textContent; }); }
+  H.showFrame(0);
+  H.setCompareFrame(0);
+  H.setCompare(true);
+  var start = tags();
+  H.setCompareFrame(0);
+  var chosen = tags();
+  H.showFrame(1); H.setCompareFrame(2); H.showFrame(2);
+  return { start: start, chosen: chosen, slid: tags() };
+""")
+
+
+def test_the_swipe_never_shows_one_date_on_both_sides(ran):
+    r = value(ran, "swipe_apart")
+    assert r["start"] == ["2026-09-24", "2014-02-20"]
+    assert r["chosen"] == ["2026-09-24", "2014-02-20"]
+    assert r["slid"] == ["2014-02-20", "2026-09-24"]
 
 
 scenario("detect", r"""
