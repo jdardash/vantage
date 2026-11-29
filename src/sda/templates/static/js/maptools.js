@@ -3930,8 +3930,8 @@
     }
     function locate() {
       var me = global.SDAMyLocation;
-      var on = !!(me && typeof me.start === 'function' && me.start());
-      if (!on) status('This browser gave no position.');
+      var on = !!(me && typeof me.start === 'function' && me.start());  // it says over the globe why not
+      if (!on && !me) status('My location is not available.');
       return on;
     }
     function topDown() { orbitTo(isNum(camera.heading) ? camera.heading : 0, -Math.PI / 2); }

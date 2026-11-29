@@ -196,7 +196,7 @@
 
   function geoError(err) {
     var code = err && err.code;
-    if (code === 1) return 'Location permission was refused. The browser keeps that answer until you change it in the site settings.';
+    if (code === 1) return 'Location permission was refused, so your position is not shown. To allow it, open the site settings beside the address bar, then press My location again.';
     if (code === 2) return 'This device could not work out its position (no GPS, Wi-Fi or network fix).';
     if (code === 3) return 'The position did not arrive in time. Press MY LOCATION to try again.';
     return 'The position could not be read: ' + ((err && err.message) || 'unknown error') + '.';
@@ -214,6 +214,15 @@
 
     function render() { try { if (viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender(); } catch (e) { /* next frame */ } }
     function setStatus(t) { if (m.statusEl) m.statusEl.textContent = t || ''; }
+
+    // The panel may be closed (the round button on the globe does not open it), so a
+    // problem is also said over the globe, where the press happened.
+    function problem(t) {
+      setStatus(t);
+      var ui = global.SDAEarthUI;
+      if (ui && typeof ui.snack === 'function' && ui.snack(t, 9000)) return;
+      if (ctx.addIntelItem) ctx.addIntelItem(t);
+    }
 
     function rows() {
       var f = m.fix;
@@ -325,11 +334,11 @@
     function startBrowser() {
       if (m.watchId !== null) return true;
       if (global.isSecureContext === false) {
-        setStatus('Browsers give the position only to secure pages: open Vantage on https or on localhost.');
+        problem('Browsers give the position only to secure pages: open Vantage on https or on localhost.');
         return false;
       }
       if (!nav.geolocation || typeof nav.geolocation.watchPosition !== 'function') {
-        setStatus('This browser has no location service.');
+        problem('This browser has no location service.');
         return false;
       }
       setStatus('Asking the browser for your position...');
@@ -337,7 +346,7 @@
         fromBrowser(pos);
         setStatus('Live position from this browser.');
       }, function (err) {
-        setStatus(geoError(err));
+        problem(geoError(err));
         if (err && err.code === 1) stopBrowser(true);
       }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
       if (m.locBtn) m.locBtn.setAttribute('aria-pressed', 'true');

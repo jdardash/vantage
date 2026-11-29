@@ -460,12 +460,12 @@
     }
   }
 
-  function snack(text) {
+  function snack(text, ms) {
     if (!ui || !text) return false;
     ui.snack.textContent = text;
     ui.snack.classList.add('eu-on');
     if (ui.snackTimer) global.clearTimeout(ui.snackTimer);
-    ui.snackTimer = global.setTimeout(function () { ui.snack.classList.remove('eu-on'); }, SNACK_MS);
+    ui.snackTimer = global.setTimeout(function () { ui.snack.classList.remove('eu-on'); }, ms || SNACK_MS);
     return true;
   }
 

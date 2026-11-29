@@ -100,6 +100,16 @@ SCENARIOS: dict[str, str] = {
         return { status: text('ml-status')[0], cleared: WATCH.cleared,
           current: SDAMyLocation.current() };
     """,
+    "refused_panel_shut": r"""
+        window.SDAEarthUI = { said: [], snack: function (t) { this.said.push(t); return true; } };
+        SDAMyLocation.init(ctx);
+        SDAMyLocation.start();
+        var before = window.SDAEarthUI.said.length;
+        WATCH.err({ code: 1 });
+        window.isSecureContext = false;
+        SDAMyLocation.start();
+        return { before: before, said: window.SDAEarthUI.said };
+    """,
     "insecure": r"""
         window.isSecureContext = false;
         SDAMyLocation.init(ctx);
@@ -251,8 +261,17 @@ def test_denied_and_insecure_say_so(ran):
     r = value(ran, "denied")
     assert r["status"].startswith("Location permission was refused")
     assert r["cleared"] == [7] and r["current"] is None
+    assert "site settings" in r["status"]
     i = value(ran, "insecure")
     assert i["calls"] == 0 and "secure pages" in i["status"]
+
+
+@needs_node
+def test_a_refusal_is_said_over_the_globe_with_the_panel_shut(ran):
+    r = value(ran, "refused_panel_shut")
+    assert r["before"] == 0 and len(r["said"]) == 2
+    assert r["said"][0].startswith("Location permission was refused")
+    assert "secure pages" in r["said"][1]
 
 
 @needs_node
