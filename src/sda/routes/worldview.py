@@ -25,13 +25,13 @@ from urllib.parse import quote
 import httpx
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.responses import Response as PlainResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
 from sda import __version__ as SDA_VERSION
-from sda import owner_gate, spaceweather
+from sda import mapkeys, owner_gate, spaceweather
 from sda import warnings as weather_warnings
 from sda.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM
 from sda.dashboard import DASHBOARD_HTML
@@ -1075,30 +1075,25 @@ _LONDON_CAMERAS_URL = "https://api.tfl.gov.uk/Place/Type/JamCam"
     tags=["WorldView"],
     summary="Optional map-provider tokens for the WorldView frontend",
 )
-def worldview_config(request: Request) -> dict[str, str | None]:
-    """Expose optional map tokens read from environment variables.
+def worldview_config(request: Request) -> JSONResponse:
+    """The map keys this server was handed, for the page the launcher opened.
 
-    CESIUM_ION_TOKEN enables Cesium World Terrain and, on the PHOTOREAL 3D
-    basemap, Google Photorealistic 3D Tiles through Cesium ion (free
-    monthly allowance); GOOGLE_MAPS_API_KEY loads the same tiles directly.
-    Both are optional; without them the city view extrudes OpenStreetMap
-    buildings from /api/buildings.
+    A Cesium ion token allows Cesium World Terrain and, on the 3D cities map, Google's
+    Photorealistic 3D Tiles through ion (free monthly allowance); a Google Maps key loads
+    the same tiles directly. Both are optional; without them the city view extrudes
+    OpenStreetMap buildings from /api/buildings.
 
-    Only a page on this machine gets them (owner_gate.local_request): a token
-    sent to the LAN, through a tunnel or to another site could be used by anyone.
+    Two things have to hold. The request comes from a page on this machine
+    (owner_gate.local_request), and it carries this run's secret in X-Vantage-Launch
+    (sda.mapkeys): a proxy on this machine that rewrites Host and adds no header of its
+    own passes the first check and cannot pass the second. The answer is never stored.
     """
     client = request.client.host if request.client else None
-    if not owner_gate.local_request(client, request.headers):
-        return {"cesium_ion_token": None, "google_maps_api_key": None}
-    return map_tokens()
-
-
-def map_tokens() -> dict[str, str | None]:
-    """The map keys in this process's environment."""
-    return {
-        "cesium_ion_token": os.environ.get("CESIUM_ION_TOKEN") or None,
-        "google_maps_api_key": os.environ.get("GOOGLE_MAPS_API_KEY") or None,
-    }
+    offered = request.headers.getlist(mapkeys.HEADER)
+    found = mapkeys.empty()
+    if len(offered) == 1 and owner_gate.local_request(client, request.headers):
+        found = mapkeys.for_page(offered[0])
+    return JSONResponse(found, headers={"Cache-Control": "no-store", "Vary": mapkeys.HEADER})
 
 
 @router.get(

@@ -13,6 +13,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from sda import mapkeys
+
 router = APIRouter(tags=["WorldView"])
 
 # (variables that must all be set, what they add, page that gives them, cost)
@@ -38,11 +40,17 @@ KEYS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
 )
 
 
+def _is_set(name: str) -> bool:
+    if name in mapkeys.NAMES:
+        return mapkeys.has(name)
+    return bool((os.environ.get(name) or "").strip())
+
+
 @router.get("/api/keys", summary="Which optional keys are set (yes or no, never the value)")
 def list_keys() -> dict[str, Any]:
     """Each optional key with what it adds and the page that gives it."""
     return {"keys": [
         {"env": list(names), "adds": adds, "page": page, "cost": cost,
-         "set": all((os.environ.get(n) or "").strip() for n in names)}
+         "set": all(_is_set(n) for n in names)}
         for names, adds, page, cost in KEYS
     ], "where": "scripts/launch.ps1 -SetKeys asks for each key once, then starts the server"}

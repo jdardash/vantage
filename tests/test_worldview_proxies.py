@@ -82,29 +82,12 @@ def test_config_defaults_to_null_tokens(monkeypatch):
 LOCAL = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
 
 
-@pytest.mark.parametrize("who", [
-    (client, {}),                                       # a peer that is not this machine
-    (LOCAL, {"Host": "maps.example"}),                  # rebinding, or a public name
-    (LOCAL, {"X-Forwarded-For": "203.0.113.9"}),        # a tunnel or proxy on this machine
-    (LOCAL, {"Origin": "https://other.example"}),
-    (LOCAL, {"Sec-Fetch-Site": "cross-site"}),
-])
-def test_config_gives_its_tokens_to_loopback_pages_only(monkeypatch, who):
+def test_config_never_gives_a_key_from_the_environment(monkeypatch):
+    """tests/test_mapkeys.py has the rules; a variable is not one of the ways in."""
     monkeypatch.setenv("CESIUM_ION_TOKEN", "ion-token-123")
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "gmaps-key-456")
-    http, headers = who
-    assert http.get("/api/config", headers=headers).json() == {
+    assert LOCAL.get("/api/config").json() == {
         "cesium_ion_token": None, "google_maps_api_key": None}
-
-
-def test_config_reads_environment(monkeypatch):
-    monkeypatch.setenv("CESIUM_ION_TOKEN", "ion-token-123")
-    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "gmaps-key-456")
-    monkeypatch.setenv("SDA_ASSISTANT", "0")  # the assistant's off switch is not the map's
-    resp = LOCAL.get("/api/config")
-    data = resp.json()
-    assert data["cesium_ion_token"] == "ion-token-123"
-    assert data["google_maps_api_key"] == "gmaps-key-456"
 
 
 # --- /api/military-flights ---

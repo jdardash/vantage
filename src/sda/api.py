@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+# First: takes the map keys out of this process's environment before anything can start a child.
+import sda.mapkeys  # noqa: F401
+
+# isort: split
 import asyncio
 import json
 import logging
