@@ -826,9 +826,9 @@ heights, which reads as a model of the city, not a photograph of it.
 | Photorealistic 3D cities | `buildings3d.js`: Google tiles once a token is set (not yet seen with one); extruded OpenStreetMap buildings come up by themselves below 3 km without | Google tiles through a free Cesium ion token; OSM buildings keyless | G1 |
 | Satellite imagery | Esri World Imagery, NASA Blue Marble and Black Marble, keyless | | have |
 | Terrain | Esri elevation, keyless, on by default; marks are put on it (`maptools.js`, `groundsnap.js`) | | have |
-| Search and fly to | one pill over the globe: places while typing (Photon), everything else on Enter (Nominatim), a tilted landing (`omnisearch.js`) | | have |
-| Roads, borders and place labels over imagery | `reflayers.js` from above, standing names in a tilted view (`placelabels.js`) | Esri reference layers, keyless | G2 |
-| Historical imagery | `imagehistory.js` (Wayback) and NASA GIBS by day | Esri World Imagery Wayback, about 200 dated versions since 2014, keyless | G3 |
+| Search and fly to | one pill over the globe: places while typing (Photon), everything else on Enter (Nominatim), a great circle flight that keeps the place in frame, then a pin and one place card (`omnisearch.js`, `flight.js`, `whatshere.js`) | | have |
+| Roads, borders and place labels over imagery | `reflayers.js` from above, standing names below 60 km, in a tilted view and in a turned one, with streets, parks and landmarks (`placelabels.js`) | Esri reference layers, keyless | G2 |
+| Historical imagery | `imagehistory.js` (Wayback) and NASA GIBS by day; the two sides of a swipe are never the same picture date | Esri World Imagery Wayback, about 200 dated versions since 2014, keyless | G3 |
 | Timelapse | `imagehistory.js`, `loops.js` | NASA GIBS Harmonized Landsat Sentinel-2 by year, keyless | G3 |
 | Detect change (experimental) | swipe and difference in `imagehistory.js` | the same swipe on Wayback, plus a pixel-difference overlay | G3 |
 | Elevation contours, slope | `terrainviz.js` | Cesium globe materials on the keyless terrain | G4 |
@@ -850,12 +850,12 @@ heights, which reads as a model of the city, not a photograph of it.
 
 | Google Maps | Vantage now | Free way to close it | Task |
 | --- | --- | --- | --- |
-| Directions: drive, walk, cycle | `directions.js` | OSRM and Valhalla public servers, keyless, light use | G6 |
+| Directions: drive, walk, cycle | `directions.js`, the route framed clear of the open drawer | OSRM and Valhalla public servers, keyless, light use | G6 |
 | Directions: transit | `directions.js` | Transitous (MOTIS), keyless | G6 |
-| Explore nearby: food, fuel, hospitals, hotels | `places.js`, with Overpass mirrors when the main server is down | Overpass by category for the view | G7 |
+| Explore nearby: food, fuel, hospitals, hotels | `places.js`, from the main Overpass server; other mirrors only when the owner names them in `SDA_OVERPASS_MIRRORS` | Overpass by category for the view | G7 |
 | Place card: hours, phone, website, access | `places.js` | OpenStreetMap tags plus Wikidata | G7 |
 | Reviews and popular times | none | not planned: no free source exists |  |
-| Live traffic | `mapsoverlays.js` with a free TomTom key | TomTom flow tiles with a free key (no card) | G13 |
+| Live traffic | `mapsoverlays.js` with a free TomTom key, never cached; without it the panel says so and links to the key page. State traffic counts cover seven US states only | TomTom flow tiles with a free key (no card) | G13 |
 | Transit lines layer | `mapsoverlays.js` | OpenRailwayMap and public transport tiles, keyless | G13 |
 | Air quality layer | `mapsoverlays.js` | Open-Meteo air quality (CAMS), keyless | G13 |
 | Wildfires layer | NASA FIRMS (free key) | | have |
@@ -904,21 +904,30 @@ The rows below are what the money buys, plus the free web features added in 2024
 ### 13.5 How it looks next to Google Earth (2026-11-28)
 
 The owner asked for a globe that looks and handles like Google Earth on the web, under
-the Vantage name and with its own icons. This is round 1, on branch `par/earthlook`.
-Captures from a local server with no keys and a software renderer are in
-`C:/Dev/briefs/2026-11-28/earthlook/round1/`, next to `baseline/` from the same day. No
-second reader has judged them yet.
+the Vantage name and with its own icons. Round 1 was judged by an independent reader on
+2026-11-28, who scored it 57 of 100 against Google Earth (`judge1/` in
+`C:/Dev/briefs/2026-11-28/earthlook/`) and found this table wrong in places: several
+panels could not be opened at all, the poles were open holes with terrain on, the imagery
+credit named the wrong provider, and the phone had none. Round 2 (2026-11-29, branch
+`par/earthlook`, captures in `round2/`, real GPU, no keys) answers those findings and has
+not been scored.
 
 | What a visitor sees | Before | Now | Where |
 |---|---|---|---|
 | First view | panels, satellites and layers over a half-dark globe | a daylit planet on the Milky Way, nothing else; a saved setting still wins | `worldview.html`, `visuals.js` |
 | Loading | a checklist that waits for the catalog | the name on a starfield until the planet is drawn; the catalog follows | `worldview.html`, `earthui.css` |
-| Controls | one long panel | a narrow rail; each icon opens a drawer, and every old panel is in exactly one of them | `earthui.js` |
-| Search | results only after Enter | places while typing, Enter lands tilted at a distance fitted to the place | `omnisearch.js`, `photon.py` |
+| Controls | one long panel | a narrow rail; each icon opens a drawer, and every old panel is in exactly one of them and opens from it (round 1 hid some) | `earthui.js` |
+| Search | results only after Enter | places while typing, Enter flies a great circle, lands tilted at a distance fitted to the place, drops a pin and opens one place card | `omnisearch.js`, `flight.js`, `whatshere.js`, `photon.py` |
+| Map type | a list inside a drawer | a thumbnail button bottom left, as Google has it, with nine choices | `mappicker.js` |
+| Colour | amber on black, capitals, a terminal font | neutral dark cards, sentence case, one blue; amber only where it is data | `earthui.css`, `worldview.html` |
+| Poles | open holes with terrain on | the ground and NASA's picture carry on to both poles | `polarcaps.js` |
+| Credit | Esri credited for NASA's picture; none on a phone | the line names the layers that are drawn, on a phone too, with logos where the terms ask for them | `credits.js` |
+| A lost graphics context | a grey error panel for good | a card, then the same view put back by itself | `recover.js` |
+| A feature that needs a key | a dead button | says which key and links to where it is given | `needskey.js`, `/api/keys` |
 | Navigation | scattered buttons | my location, compass, 2D/3D and zoom, bottom right | `maptools.js` |
 | Bottom edge | readouts in several corners | imagery credit and date, scale, camera height on one strip | `earthui.js` |
 | Mountains | a flat ellipsoid until terrain was switched on | terrain on, marks put on the ground | `maptools.js`, `groundsnap.js` |
-| Names in a tilted view | smeared across the ground with the imagery | standing text from OpenFreeMap vector tiles | `placelabels.js` |
+| Names | smeared across the ground in a tilted view, upside down in a turned one | standing text from OpenFreeMap vector tiles | `placelabels.js` |
 | Cities | a basemap to choose | OpenStreetMap buildings come up below 3 km and go above 4 km | `buildings3d.js` |
 | Sharpness | half resolution on a slow machine | full resolution whenever the view stands still | `visuals.js` |
 
@@ -927,13 +936,15 @@ Where it still falls short of Google Earth, in order of how much a visitor notic
 1. Cities are grey blocks. The photographic mesh needs the token of 13.1, and no one has
    seen this build with it.
 2. Esri's imagery is mosaicked from many dates, so neighbouring tiles differ in tone and
-   season. Google blends its own. No keyless source fixes this.
+   season, with straight seams over the water off Manhattan and across Los Angeles. The
+   tone is corrected a little overall; the seams are in the picture Esri serves. Google
+   blends its own. No keyless source fixes this.
 3. Mountain detail stops where Esri's elevation does; Google's mesh holds cliffs and
    overhangs a height grid cannot.
-4. Buildings wait on a public Overpass server. On the evening of these captures the main
-   one answered 502; a mirror served 759 buildings for central Denver.
-5. Speed is only measured on a software renderer with the test suite running beside it:
-   planet at 6.0 s, catalog at 9.1 s.
+4. Buildings wait on one public Overpass server, which is often busy (it answered 502 on
+   the evening of round 1). Mirrors are off unless the owner names them.
+5. Motion: a 20 s drag at 1440x900 on this machine's GPU had a median frame of 33 ms and
+   a 95th percentile of 45 ms, about 30 pictures a second.
 
 **How high a share link stands.** The height in `c=lat,lon,height,...` was first written
 on a globe with no terrain, where height above the ellipsoid and height above the ground
