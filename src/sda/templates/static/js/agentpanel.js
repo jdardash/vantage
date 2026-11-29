@@ -962,14 +962,6 @@
     root.appendChild(body);
     ctx.mount.appendChild(root);
 
-    // The page wires a collapse toggle onto every .panel h3 it finds at load. If
-    // init runs before that pass, this handler is registered first and its
-    // stopImmediatePropagation keeps the page's from toggling a second time;
-    // if init runs after, the page's pass never sees this h3 at all.
-    title.addEventListener('click', function (e) {
-      e.stopImmediatePropagation();
-      root.classList.toggle('collapsed');
-    });
 
     var health = el('div', 'agentpanel-health');
     body.appendChild(health);

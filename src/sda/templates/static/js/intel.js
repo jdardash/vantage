@@ -339,10 +339,6 @@
       .forEach(function (n) { body.appendChild(n); });
     m.root.appendChild(head);
     m.root.appendChild(body);
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      m.root.classList.toggle('collapsed');
-    });
 
     function setStatus(msg) { m.status.textContent = msg; }
 

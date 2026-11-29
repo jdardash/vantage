@@ -597,14 +597,10 @@
       saveSettings();
       drawAreas();
     });
-    // The page toggles 'collapsed' on the heading; the digest is read on first open.
-    h3.addEventListener('click', function () {
-      setTimeout(function () {
-        if (!s.destroyed && !s.loaded && !s.loading && !panel.classList.contains('collapsed')) {
-          refresh();
-        }
-      }, 0);
-    });
+    // The digest is read when the panel is first opened.
+    panel.sdaOnOpen = function () {
+      if (!s.destroyed && !s.loaded && !s.loading) refresh();
+    };
     s.timer = setInterval(function () {
       var doc = global.document;
       if (s.loaded && !(doc && doc.hidden) && !panel.classList.contains('collapsed')) refresh();

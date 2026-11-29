@@ -1045,11 +1045,7 @@
       var body = el('div', 'panel-body');
       root.appendChild(head);
       root.appendChild(body);
-      head.addEventListener('click', function (e) {
-        try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-        root.classList.toggle('collapsed');
-        if (!root.classList.contains('collapsed') && onOpen) onOpen();
-      });
+      if (onOpen) root.sdaOnOpen = onOpen;
       ctx.mount.appendChild(root);
       m.panels[key] = { root: root, head: head, body: body };
       return body;

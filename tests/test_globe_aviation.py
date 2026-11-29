@@ -510,7 +510,7 @@ scenario("init_guards", r"""
 def test_init_guards_and_panel(ran):
     r = ran["init_guards"]
     assert (r["noMount"], r["noViewer"], r["ok"]) == (False, False, True)
-    assert r["title"] == "Aviation intel" and r["collapsed"] and r["style"]
+    assert r["title"] == "Aviation intel" and not r["collapsed"] and r["style"]
     assert r["buttons"] == [["MIL", "true"], ["SQUAWK", "true"], ["EST", "true"],
                             ["GPS", "true"]]
     assert r["requests"] == [] and r["handler"] == 1 and r["enabled"] is False

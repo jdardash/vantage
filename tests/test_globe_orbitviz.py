@@ -782,11 +782,11 @@ scenario("init_guards", r"""
   var heads = k.ctx.mount.children.map(function (p) {
     return [p.children[0].textContent, p.has('collapsed')]; });
   var watch = k.m.panels.watch;
-  var ev = watch.head.fire('click');
+  watch.head.fire('click');  // not its own to handle: the page's one listener does
   return { noMount: noMount, noViewer: noViewer, broken: broken, intel: bad.calls.intel,
     before: before, ok: k.ok, heads: heads,
     style: !!document.getElementById('sda-orbitviz-style'),
-    opened: !watch.root.has('collapsed'), stopped: !!ev.immediate, enabled: V.isEnabled(),
+    opened: !watch.root.has('collapsed'), onOpen: typeof k.m.panels.debris.root.sdaOnOpen, enabled: V.isEnabled(),
     mode: V.colorMode(), untouched: k.list.every(function (s) {
       return s.color === PAGE[s.noradId]; }),
     requests: REQUESTS.length, frameHooks: k.ctx.viewer._pre.length,
@@ -804,7 +804,7 @@ def test_init_guards_and_panels(ran):
     assert r["heads"] == [["Colour by", False], ["Watchlist", True], ["Visible tonight", True],
                           ["Constellations", True], ["Debris clouds", True],
                           ["Catalog history", True], ["Shadow and footprint", True]]
-    assert r["opened"] is True and r["stopped"] is True
+    assert r["opened"] is False and r["onOpen"] == "function"
     assert r["mode"] == "default" and r["untouched"] is True
     assert r["requests"] == 0 and r["frameHooks"] == 1
     assert r["events"] == ["sda:catalog-loaded", "sda:satellite-deselected",
@@ -1283,7 +1283,7 @@ scenario("debris_fallback", r"""
   var V = window.SDAOrbitViz;
   route('/api/orbitviz/debris', {}, 503);
   var k = start();
-  k.m.panels.debris.head.fire('click');
+  k.m.panels.debris.root.sdaOnOpen();
   await settle();
   var boxes = byClass(k.m.debrisList, 'ov-watch');
   return { status: k.m.debrisStatus.textContent, boxes: boxes.length,

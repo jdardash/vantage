@@ -233,10 +233,6 @@
     panel.appendChild(body);
     panel.hidden = true;  // shown only once the server says this is the owner
     mount.appendChild(panel);
-    title.addEventListener('click', function (e) {
-      if (e && e.stopImmediatePropagation) e.stopImmediatePropagation();
-      panel.classList.toggle('collapsed');
-    });
 
     body.appendChild(el('div', 'areasearch-intro',
       'Claude looks through the imagery tile by tile and marks what you ask for. It runs ' +

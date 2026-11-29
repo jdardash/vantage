@@ -741,12 +741,6 @@
     panel.appendChild(body);
     mount.appendChild(panel);
 
-    // The page collapses every ".panel h3" it finds at load. Handling the click
-    // here and stopping it keeps this panel to one toggle whatever the init order.
-    heading.addEventListener('click', function (evt) {
-      if (evt && evt.stopImmediatePropagation) evt.stopImmediatePropagation();
-      panel.classList.toggle('collapsed');
-    });
 
     if (ctx.isStatic) {
       body.appendChild(el(doc, 'div', 'sdalayers-note',

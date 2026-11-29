@@ -1362,6 +1362,7 @@
 <script src="static/js/watch.js"></script>
 <script src="static/js/digest.js"></script>
 <script src="static/js/viewmode.js"></script>
+<script src="static/js/panels.js"></script>
 <script src="static/js/earthui.js"></script>
 <script src="static/js/camwall.js"></script>
 <script src="static/js/omnisearch.js"></script>
@@ -1821,13 +1822,6 @@ var EXTENSIONS = [
   { global: 'SDAExport', mount: 'ext-exporter' }
 ];
 
-function wirePanelCollapse(h3) {
-  h3.addEventListener('click', function(e) {
-    if (e.target.tagName === 'INPUT') return;
-    this.parentElement.classList.toggle('collapsed');
-  });
-}
-
 function initExtensions() {
   EXTENSIONS.forEach(function(ext) {
     var mod = window[ext.global];
@@ -1855,7 +1849,6 @@ function initExtensions() {
         getConjunctions: function() { return conjEvents.slice(); },
         setConjunctions: setConjunctions
       });
-      mount.querySelectorAll('.panel h3').forEach(wirePanelCollapse);
     } catch (e) {
       addIntelItem(ext.global + ' did not start: ' + e.message);
     }
@@ -4705,7 +4698,8 @@ function setupEventListeners() {
     }
   });
 
-  document.querySelectorAll('.panel h3').forEach(wirePanelCollapse);
+  // Every panel opens and closes through one listener (static/js/panels.js).
+  SDAPanels.wire($('controls'));
 
   // Catalog group, contacts roster and share link
   $('cat-group').addEventListener('change', function() { switchCatalogGroup(this.value); });

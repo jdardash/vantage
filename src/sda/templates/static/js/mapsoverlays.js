@@ -877,10 +877,6 @@
         'shown: no free source publishes it.'));
       body.appendChild(el(doc, 'div', 'sdamo-credit sdamo-movement-credit',
         GPS_CREDIT + '. ' + COUNTS_CREDIT + '.'));
-      h.addEventListener('click', function (evt) {
-        if (evt && evt.target && evt.target.tagName === 'INPUT') return;
-        root.classList.toggle('collapsed');
-      });
       return root;
     }
 

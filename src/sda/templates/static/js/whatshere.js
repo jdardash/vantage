@@ -648,12 +648,6 @@
     body.appendChild(centreBtn);
     m.root.appendChild(headEl);
     m.root.appendChild(body);
-    // Taking the click first (and stopping it) gives one toggle whether init
-    // runs before or after the page's own collapse binding.
-    headEl.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      m.root.classList.toggle('collapsed');
-    });
 
     function openAtCentre() {
       var p = centre();

@@ -975,7 +975,7 @@ scenario("init_guards", r"""
 def test_init_guards_and_panel(ran):
     r = ran["init_guards"]
     assert r == {"noMount": False, "noViewer": False, "nothing": [None, None, False], "ok": True,
-                 "collapsed": True, "title": "Infrastructure", "style": True, "buttons": 9}
+                 "collapsed": False, "title": "Infrastructure", "style": True, "buttons": 9}
 
 
 def test_module_text_is_ascii_and_never_sets_html():

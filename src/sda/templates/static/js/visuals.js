@@ -743,7 +743,6 @@
       m.glowBox = m.boxes.glow;
       m.statusEl = el(doc, 'div', 'sdavis-status', '');
       body.appendChild(m.statusEl);
-      h.addEventListener('click', function () { root.classList.toggle('collapsed'); });
       return root;
     }
 

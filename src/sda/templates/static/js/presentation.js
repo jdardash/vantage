@@ -627,7 +627,6 @@
 
       m.statusEl = el(doc, 'div', 'sdapresent-status', statusLine());
       bodyEl.appendChild(m.statusEl);
-      h.addEventListener('click', function () { root.classList.toggle('collapsed'); });
       return root;
     }
 

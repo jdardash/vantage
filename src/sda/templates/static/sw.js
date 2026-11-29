@@ -120,6 +120,7 @@ var SHELL = [
   './static/js/orbitviz.js',
   './static/js/viewmode.js',
   './static/js/earthui.js',
+  './static/js/panels.js',
   './static/css/earthui.css',
   './static/js/camwall.js',
   './static/js/omnisearch.js',

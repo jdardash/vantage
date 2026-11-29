@@ -218,13 +218,15 @@
       zoning: toggle('zoning', 'ZONING', 'Open zoning and planning zones where cities and ' +
         'states publish them')
     };
-    root.appendChild(row);
+    var body = el('div', 'panel-body');
+    body.appendChild(row);
     m.status = el('div', 'cad-status', '');
-    root.appendChild(m.status);
+    body.appendChild(m.status);
     m.card = el('div', 'cad-card');
-    root.appendChild(m.card);
+    body.appendChild(m.card);
     m.attr = el('div', 'cad-attr', '');
-    root.appendChild(m.attr);
+    body.appendChild(m.attr);
+    root.appendChild(body);
     m.root = root;
 
     function setStatus(t) { m.status.textContent = t || ''; }

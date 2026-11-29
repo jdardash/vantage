@@ -239,13 +239,6 @@
     body.appendChild(ui.status);
     body.appendChild(note);
 
-    // The page binds a collapse toggle to every .panel h3 once at start-up.
-    // Taking the click here first (and stopping it) gives one toggle whether
-    // init runs before or after that binding.
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      ui.root.classList.toggle('collapsed');
-    });
 
     ui.setStatus = function (message) { ui.status.textContent = message; };
 

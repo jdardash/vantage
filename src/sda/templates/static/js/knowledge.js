@@ -282,10 +282,6 @@
     [row, m.luckyBtn, m.status, m.attr].forEach(function (n) { body.appendChild(n); });
     m.root.appendChild(head);
     m.root.appendChild(body);
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      m.root.classList.toggle('collapsed');
-    });
     m.wikiBtn.addEventListener('click', function () { setLayer('wiki', !m.on.wiki); });
     m.photoBtn.addEventListener('click', function () { setLayer('photos', !m.on.photos); });
     m.luckyBtn.addEventListener('click', function () { lucky(); });

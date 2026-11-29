@@ -808,10 +808,6 @@
     var body = el('div', 'panel-body');
     panel.appendChild(body);
     ctx.mount.appendChild(panel);
-    title.addEventListener('click', function (e) {
-      if (e && e.stopImmediatePropagation) e.stopImmediatePropagation();
-      panel.classList.toggle('collapsed');
-    });
 
     var net = el('div', 'offline-net', '');
     net.setAttribute('role', 'status');

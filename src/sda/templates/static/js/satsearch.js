@@ -292,13 +292,6 @@
     ui.list.id = 'satsearch-list';
     ui.list.setAttribute('role', 'listbox');
 
-    // The page binds a collapse toggle to every .panel h3 once at start-up.
-    // Taking the click here first (and stopping it) gives one toggle whether
-    // init runs before or after that binding.
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      ui.root.classList.toggle('collapsed');
-    });
 
     // The page's catalog array is replaced on reload, so read it each time.
     ui.catalog = function () {

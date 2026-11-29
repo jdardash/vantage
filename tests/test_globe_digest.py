@@ -136,7 +136,7 @@ scenario("lazy_then_render", r"""
   var panel = byClass(k.ctx.mount, 'panel')[0];
   var h3 = byTag(k.ctx.mount, 'H3')[0];
   panel.classList.remove('collapsed');
-  h3.fire('click');
+  panel.sdaOnOpen();
   await wait(5);
   await settle();
   var status = byClass(k.ctx.mount, 'dg-status')[0].textContent;

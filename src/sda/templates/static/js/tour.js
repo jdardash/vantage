@@ -517,7 +517,6 @@
       m.startBtn = btn;
       m.statusEl = el(doc, 'div', 'sdatour-status', intro());
       body.appendChild(m.statusEl);
-      h.addEventListener('click', function () { root.classList.toggle('collapsed'); });
       return root;
     }
 

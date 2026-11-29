@@ -1073,10 +1073,8 @@ def test_panel_uses_the_pages_markup_and_shows_the_health_line(fx: dict[str, Any
                         health: h.text(t.mount, 'agentpanel-health')[0],
                         status: h.calls[0], get: h.calls[1],
                         styles: document.head.children.length };
-        h3.dispatch('click', {});
-        const collapsed = panel.classList.contains('collapsed');
-        h3.dispatch('click', {});
-        return { first, collapsed, reopened: !panel.classList.contains('collapsed'),
+        h3.dispatch('click', {});  // the page's one listener opens and closes it
+        return { first, collapsed: panel.classList.contains('collapsed'),
                  buttons: h.all(t.mount, 'mode-btn').length,
                  starters: h.all(t.mount, 'agentpanel-starter').length };
         """,
@@ -1090,7 +1088,7 @@ def test_panel_uses_the_pages_markup_and_shows_the_health_line(fx: dict[str, Any
         "url": "http://srv/api/assistant/status", "method": "GET", "body": None}
     assert out["first"]["get"] == {"url": "http://srv/agent/health", "method": "GET", "body": None}
     assert out["first"]["styles"] == 1
-    assert out["collapsed"] is True and out["reopened"] is True
+    assert out["collapsed"] is False
     assert out["buttons"] >= 2
     assert out["starters"] == len(run_js("return P.STARTERS;"))
 

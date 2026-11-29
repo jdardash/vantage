@@ -344,10 +344,6 @@
       .forEach(function (n) { body.appendChild(n); });
     m.root.appendChild(head);
     m.root.appendChild(body);
-    head.addEventListener('click', function (e) {
-      if (e && e.target && e.target.tagName === 'INPUT') return;
-      m.root.classList.toggle('collapsed');
-    });
 
     function setStatus(msg) { m.statusEl.textContent = msg; }
 

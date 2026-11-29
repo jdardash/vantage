@@ -371,10 +371,6 @@
 
       m.statusEl = el(doc, 'div', 'sdaclouds-status', '');
       body.appendChild(m.statusEl);
-      h.addEventListener('click', function (evt) {
-        if (evt && evt.target && evt.target.tagName === 'INPUT') return;
-        root.classList.toggle('collapsed');
-      });
       return root;
     }
 

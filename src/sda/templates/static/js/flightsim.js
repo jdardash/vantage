@@ -400,7 +400,6 @@
       ui.note = el(doc, 'div', 'sdafs-note', '');
       body.appendChild(ui.status);
       body.appendChild(ui.note);
-      h.addEventListener('click', function () { root.classList.toggle('collapsed'); });
       return root;
     }
 

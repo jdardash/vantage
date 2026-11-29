@@ -580,10 +580,6 @@
       m.darkStatus = el(doc, 'div', 'sdaobs-status', '');
       body.appendChild(m.darkStatus);
       body.appendChild(el(doc, 'div', 'sdaobs-credit', CREDITS));
-      h.addEventListener('click', function (evt) {
-        if (evt && evt.target && evt.target.tagName === 'INPUT') return;
-        root.classList.toggle('collapsed');
-      });
       return root;
     }
 

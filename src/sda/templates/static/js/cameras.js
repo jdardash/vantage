@@ -714,10 +714,6 @@
     body.appendChild(m.list);
     m.root.appendChild(head);
     m.root.appendChild(body);
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      m.root.classList.toggle('collapsed');
-    });
 
     // Two lines: what the layer shows (view) and the answer to the last button,
     // search or click (status), so a view refresh never hides that answer.

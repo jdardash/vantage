@@ -1124,7 +1124,7 @@ scenario("init_guards", r"""
 def test_init_guards_and_panel(ran):
     r = ran["init_guards"]
     assert r == {"noMount": False, "noViewer": False, "noop": False, "ok": True,
-                 "collapsed": True, "title": "Armed conflict", "style": True,
+                 "collapsed": False, "title": "Armed conflict", "style": True,
                  "boxes": [True, True, False, False], "requests": 0}
 
 

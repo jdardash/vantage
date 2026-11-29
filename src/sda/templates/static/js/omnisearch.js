@@ -778,12 +778,6 @@
     body.appendChild(status);
     m.root.appendChild(head);
     m.root.appendChild(body);
-    // Taking the click first (and stopping it) gives one toggle whether init
-    // runs before or after the page's own collapse binding.
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      m.root.classList.toggle('collapsed');
-    });
     var panelView = makeView(input, list, status, {
       onClose: function () { list.replaceChildren(); status.textContent = ''; }
     });
