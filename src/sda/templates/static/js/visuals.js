@@ -569,11 +569,23 @@
       if (scene.requestRender) scene.requestRender();
     }
 
-    function onMoveStart() { setStill(false); }
+    function onMoveStart() { m.moving = true; m.lastView = null; setStill(false); }
+
+    // moveEnd can be lost when frames take seconds (Cesium times it by the frame);
+    // a view unchanged for a whole frame-rate window is standing still whatever
+    // was heard.
+    function checkStill() {
+      var cam = viewer.camera;
+      var p = cam && cam.positionCartographic;
+      if (!m.moving || m.still || !p) return;
+      var view = [p.longitude, p.latitude, p.height, cam.heading, cam.pitch].join();
+      if (view === m.lastView) { m.moving = false; setStill(true); }
+      m.lastView = view;
+    }
 
     function onMoveEnd() {
       if (m.stillTimer) global.clearTimeout(m.stillTimer);
-      m.stillTimer = global.setTimeout(function () { m.stillTimer = null; setStill(true); }, STILL_MS);
+      m.stillTimer = global.setTimeout(function () { m.stillTimer = null; m.moving = false; setStill(true); }, STILL_MS);
     }
 
     function applyAll() {
@@ -646,6 +658,7 @@
       m.fps = m.frames * 1000 / dt;
       m.frames = 0;
       m.winStart = t;
+      checkStill();
       if (m.enabled && m.auto && !m.still && !(doc && doc.hidden)) {
         var s = adaptScale(m, m.fps, presetFor(m.preset).scale);
         m.scale = s.scale;

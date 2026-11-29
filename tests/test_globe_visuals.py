@@ -211,7 +211,7 @@ v.camera.pitch = -0.5;
 SDAVisuals.init(ctx);
 SDAVisuals._postRender();
 v.camera.moveStart.raiseEvent();
-frames(40, 20); frames(40, 20);
+frames(40, 20); v.camera.positionCartographic.height = 5100; frames(40, 20);
 var moving = [v.resolutionScale, g.maximumScreenSpaceError];
 v.camera.moveEnd.raiseEvent();
 var before = v.resolutionScale;
@@ -222,9 +222,11 @@ frames(40, 10); frames(40, 10); frames(40, 10);   // slow, but nothing is moving
 var kept = v.resolutionScale;
 v.camera.moveStart.raiseEvent();
 var again = v.resolutionScale;
+frames(45, 20); frames(45, 20); frames(45, 20);   // moveEnd never comes
+var lost = v.resolutionScale;
 SDAVisuals.setEnabled(false);
 return { pure: pure, moving: moving, before: before, still: still, kept: kept, again: again,
-  fog: fog, off: [g.maximumScreenSpaceError, v.scene.fog.density] };
+  lost: lost, fog: fog, off: [g.maximumScreenSpaceError, v.scene.fog.density] };
 """)
 
 scenario("hidden_tab_does_not_adapt", r"""
@@ -553,6 +555,7 @@ def test_a_view_that_stands_still_is_drawn_in_full(ran):
     assert r["moving"] == [pytest.approx(0.85), 2] and r["before"] == r["moving"][0]
     assert r["still"] == [1, 1.33] and r["kept"] == 1
     assert r["again"] == pytest.approx(0.85)  # moving again takes the adapted scale back
+    assert r["lost"] == 1
     assert r["fog"] == pytest.approx(1.2e-4) and r["off"] == [2, 2e-4]
 
 
