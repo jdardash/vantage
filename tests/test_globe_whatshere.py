@@ -225,6 +225,7 @@ def test_right_click_fills_the_card(ran):
         "/api/cameras/nearest?lat=39.74&lon=-104.99&n=5&radius_km=50",
         "/api/geocode/reverse?lat=39.740000&lon=-104.990000",
         "/api/peaks/nearest?lat=39.74&lon=-104.99&n=5&radius_km=50",
+        "/api/peaks/summary",
         "https://api.open-meteo.com/v1/forecast?latitude=39.7400&longitude=-104.9900"
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,"
         "weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,is_day"
@@ -322,7 +323,7 @@ def test_empty_and_missing_catalogs_say_so(ran):
     assert ran["catalog_states"] == {
         "place": "The place lookup did not answer.",
         "cams": "No live camera within 50 km.",
-        "peaks": "The peak catalog is not imported.",
+        "peaks": "This server has no peak catalog yet. To add it, run on the server: python -m sda.peaks import",
     }
 
 
@@ -424,9 +425,13 @@ scenario("a_searched_place", r"""
     about: byClass(card(), 'wh-about')[0].children[0].textContent,
     reverse: requested('/api/geocode/reverse').length, pin: added.length,
     pinName: added[0] && added[0].name };
-  act('Directions').fire('click'); act('Save').fire('click'); act('Measure').fire('click');
+  act('Save').fire('click'); act('Measure').fire('click');
+  var measured = card() === null;
+  window.SDAWhatsHere.open({ lat: 45.9766, lon: 7.6585 }, { quiet: true, name: 'Matterhorn', detail: 'x' });
+  await settle();
+  act('Directions').fire('click');
   out.to = to; out.shown = shown; out.pins = pins; out.tool = tool;
-  out.gone = [card() === null, removed.length];
+  out.gone = [measured && card() === null, removed.length];
   // an article by that name somewhere else is not shown
   window.SDAWhatsHere.open({ lat: -33.9, lon: 18.4 }, { quiet: true, name: 'Matterhorn', detail: 'x' });
   await settle();
@@ -444,8 +449,27 @@ def test_a_searched_place_gets_a_card_a_pin_and_the_things_to_do_with_it(ran):
     assert r["to"] == [[45.9766, 7.6585, "Matterhorn"]] and r["shown"] == ["ext-directions"]
     assert r["pins"] == [[45.9766, 7.6585, "Matterhorn"]]
     assert r["tool"] == ["dist", [45.9766, 7.6585]]
-    assert r["gone"] == [True, 1]
+    assert r["gone"] == [True, 2]
     assert r["wrong"] == 0
+
+
+scenario("no_peak_catalog", r"""
+  serveAll();
+  route('/api/peaks/summary', { available: false });
+  var k = makeCtx({});
+  window.SDAWhatsHere.init(k.ctx);
+  window.SDAWhatsHere.open({ lat: 39.74, lon: -104.99 }); await settle();
+  var text = sec('NEAREST PEAKS').textContent;
+  window.SDAWhatsHere.open({ lat: 40.74, lon: -104.99 }); await settle();
+  return { text: text, nearest: requested('/api/peaks/nearest').length,
+    summary: requested('/api/peaks/summary').length };
+""")
+
+
+def test_a_server_without_the_peak_catalog_is_asked_once_and_says_so(ran):
+    r = ran["no_peak_catalog"]
+    assert "no peak catalog" in r["text"] and "python -m sda.peaks import" in r["text"]
+    assert r["nearest"] == 0 and r["summary"] == 1
 
 
 def test_one_card_for_a_right_click():

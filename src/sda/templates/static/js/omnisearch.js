@@ -45,6 +45,7 @@
     peak: 'PEAK', place: 'PLACE', layer: 'LAYER'
   };
   var TIER = { EXACT: 0, PREFIX: 1, WORD: 2, SUBSTRING: 3, OTHER: 4 };
+  var BY_ID = ['satellite', 'aircraft', 'coordinate'];
   var ALPHA5 = /^[A-HJ-NP-Z]\d{4}$/;
   var HEX = /^[0-9a-f]{6}$/;
   var CALLSIGN = /^[A-Z]{2,3}\d[0-9A-Z]{0,4}$/;
@@ -455,14 +456,14 @@
   // ---------------------------------------------------------------------
 
   var STYLE_CSS = [
-    '.os-input { width: 100%; box-sizing: border-box; background: rgba(255,176,0,0.04);',
-    '  border: 1px solid rgba(255,176,0,0.15); border-radius: 2px; padding: 6px 8px;',
-    '  color: var(--hud-color, #ffb000); font-size: 11px; font-family: inherit; outline: none; }',
+    '.os-input { width: 100%; box-sizing: border-box; background: rgba(138,180,248,0.04);',
+    '  border: 1px solid rgba(138,180,248,0.15); border-radius: 2px; padding: 6px 8px;',
+    '  color: var(--hud-color, #8ab4f8); font-size: 11px; font-family: inherit; outline: none; }',
     '.os-list { max-height: 260px; overflow-y: auto; margin-top: 4px; }',
     '.os-list .search-result { padding: 4px 6px; font-size: 10px; }',
-    '.search-result.os-active { background: rgba(255,176,0,0.16); }',
+    '.search-result.os-active { background: rgba(138,180,248,0.16); }',
     '.search-result.os-more .sr-name { font-weight: 400; font-style: italic; }',
-    '.os-status { font-size: 9px; min-height: 11px; margin-top: 3px; color: var(--hud-dim, #7a5500); }'
+    '.os-status { font-size: 9px; min-height: 11px; margin-top: 3px; color: var(--hud-dim, #a5abb3); }'
   ].join('\n');
 
   function injectStyle(doc) {
@@ -633,10 +634,16 @@
       if (r.kind === 'peak') {
         flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)), isNum(extra.elev_m) ? extra.elev_m : 0);
         var summit = global.SDASummit;
-        if (summit && typeof summit.open === 'function') {
+        var card = global.SDAWhatsHere;
+        var peak = { id: extra.peak_id != null ? extra.peak_id : r.id, name: r.name, lat: r.lat,
+          lon: r.lon, elev_m: extra.elev_m, prom_m: extra.prom_m };
+        if (card && typeof card.open === 'function') {
+          // The place card, whose Conditions button opens the full summit report.
+          card.open({ lat: r.lat, lon: r.lon }, { quiet: true, name: r.name, peak: peak, reachKm: 30,
+            detail: 'Summit' + (isNum(extra.elev_m) ? ', ' + Math.round(extra.elev_m).toLocaleString('en-US') + ' m' : '') });
+        } else if (summit && typeof summit.open === 'function') {
           try {
-            summit.open({ id: extra.peak_id != null ? extra.peak_id : r.id, name: r.name, lat: r.lat,
-              lon: r.lon, elev_m: extra.elev_m, prom_m: extra.prom_m });
+            summit.open(peak);
           } catch (e) { /* keep going */ }
         }
         note('Search: peak ' + r.name + (isNum(extra.elev_m) ? ' (' + Math.round(extra.elev_m) + ' m)' : ''));
@@ -774,10 +781,12 @@
           var q = String(input.value || '').trim();
           var fresh = v.last && v.last.query === q;
           var top = v.rows[v.active];
-          // A row the user chose, an exact hit, or a list that already holds
-          // places: fly. Otherwise look the places up, then fly.
+          // A row the user chose, an exact id, or a list that already holds
+          // places: fly. Otherwise look the places up, then fly: the local catalogs
+          // have a Mount Paris in Antarctica long before anyone has answered "Paris".
           if (fresh && top && (v.moved || v.last.full || (top.kind !== 'more' &&
-              (top.tier === TIER.EXACT || (v.last.suggested && top.tier < TIER.OTHER))))) {
+              ((top.tier === TIER.EXACT && BY_ID.indexOf(top.kind) >= 0) ||
+                (v.last.suggested && top.tier < TIER.OTHER))))) {
             choose(v.active);
           } else {
             widenAndGo();

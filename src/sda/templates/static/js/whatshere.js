@@ -321,6 +321,15 @@
       });
     }
 
+    function havePeaks() {
+      if (!m.havePeaks) {
+        m.havePeaks = getJson(api + '/api/peaks/summary').then(function (s) {
+          return !(s && s.available === false);
+        }, function () { m.havePeaks = null; return true; });
+      }
+      return m.havePeaks;
+    }
+
     function mapTools() {
       var mt = global.SDAMapTools;
       try { return mt && typeof mt.instance === 'function' ? mt.instance() : null; } catch (e) { return null; }
@@ -468,7 +477,7 @@
         ',' + Math.round(Math.max(500, Math.min(h, 2e7))) + ',0,-90,0';
     }
 
-    function actions(p) {
+    function actions(p, peak) {
       var row = el('div', 'wh-actions');
       function act(label, title, run, main) {
         var b = button('wh-act' + (main ? ' wh-main' : ''), label, title);
@@ -482,6 +491,7 @@
           dirs.setTo({ lat: p.lat, lon: p.lon, name: nameOf() });
           var ui = global.SDAEarthUI;
           if (ui && typeof ui.reveal === 'function') ui.reveal('ext-directions');
+          close();
         }, true);
       }
       if (mt && typeof mt.addPin === 'function') {
@@ -506,7 +516,7 @@
       if (global.SDASummit && typeof global.SDASummit.open === 'function') {
         act('Conditions', 'Mountain weather and conditions here', function () {
           close();
-          global.SDASummit.open({ lat: p.lat, lon: p.lon });
+          global.SDASummit.open(peak || { lat: p.lat, lon: p.lon });
         });
       }
       return row;
@@ -609,7 +619,7 @@
       card.appendChild(head);
       var place = el('div', 'wh-place wh-muted', (opts && opts.detail) || 'Finding the place...');
       card.appendChild(place);
-      card.appendChild(actions({ lat: lat, lon: lon }));
+      card.appendChild(actions({ lat: lat, lon: lon }, opts && opts.peak));
       var slot = el('div', null);
       card.appendChild(slot);
       dropPin({ lat: lat, lon: lon, name: known });
@@ -724,7 +734,11 @@
         cams.body.textContent = err && err.status === 503 ? 'The camera catalog is not imported.'
           : 'Nearby cameras did not load.';
       });
-      getJson(api + '/api/peaks/nearest' + q).then(function (j) {
+      // Asked once, so a server without the peak catalog is not asked again and again.
+      havePeaks().then(function (have) {
+        if (have === false) { var e503 = new Error('not imported'); e503.status = 503; throw e503; }
+        return getJson(api + '/api/peaks/nearest' + q);
+      }).then(function (j) {
         if (!live()) return;
         fillList(peaks.body, (j && j.peaks) || [], 'No catalogued summit within ' + NEAR_RADIUS_KM + ' km.',
           function (pk) {
@@ -742,7 +756,7 @@
           });
       }, function (err) {
         if (!live()) return;
-        peaks.body.textContent = err && err.status === 503 ? 'The peak catalog is not imported.'
+        peaks.body.textContent = err && err.status === 503 ? 'This server has no peak catalog yet. To add it, run on the server: python -m sda.peaks import'
           : 'Nearby peaks did not load.';
       });
       return true;

@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the universal search box (static/js/omnisearch.js), run under Node.
 
 The real satsearch.js (rank) and maptools.js (parseCoordinate) are loaded, so
@@ -364,6 +365,33 @@ def test_aircraft_on_the_globe_and_peaks(ran):
                             "elev_m": 4401, "prom_m": 2772}]
     assert r["feed"] == ["Search: aircraft UAL123", "Search: peak Mount Elbert (4401 m)"]
     assert r["requests"] == 0  # static demo: no server
+
+
+scenario("paris_is_not_a_mountain", r"""
+  var p = pageBox(), cards = [], summit = [];
+  window.SDASummit = { open: function (q) { summit.push(q); } };
+  window.SDAWhatsHere = { open: function (a, o) { cards.push([a.lat, o.name, o.detail, o.peak || null]); } };
+  var peak = { kind: 'peak', id: '9', name: 'Paris, Mount', tier: 0, lat: -68.97, lon: -70.86, extra: { elev_m: 2800 } };
+  var city = { kind: 'place', id: 'p', name: 'Paris', tier: 0, lat: 48.85, lon: 2.35, detail: 'France', extra: {} };
+  var asked = [];
+  window.fetch = function (u) { asked.push(u.indexOf('places=1') > 0);
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ results:
+      u.indexOf('places=1') > 0 ? [city, peak] : u.indexOf('/api/search') >= 0 ? [peak] : [] }); } }); };
+  var k = makeCtx({});
+  window.SDAOmniSearch.init(k.ctx);
+  await type(boxInput(), 'paris');
+  await press(boxInput(), 'Enter');
+  window.SDAOmniSearch.pick(peak);
+  return { cards: cards, asked: asked, summit: summit.length };
+""")
+
+
+def test_enter_waits_for_places_and_a_peak_opens_the_place_card(ran):
+    r = ran["paris_is_not_a_mountain"]
+    assert r["asked"][-1] is True and r["summit"] == 0
+    assert r["cards"][0] == [48.85, "Paris", "France", None]
+    assert r["cards"][1][1:3] == ["Paris, Mount", "Summit, 2,800 m"]
+    assert r["cards"][1][3]["id"] == "9"
 
 
 scenario("static_coordinates_and_places", r"""
