@@ -121,6 +121,7 @@ var SHELL = [
   './static/js/viewmode.js',
   './static/js/earthui.js',
   './static/js/panels.js',
+  './static/js/groundview.js',
   './static/js/polarcaps.js',
   './static/css/earthui.css',
   './static/js/camwall.js',

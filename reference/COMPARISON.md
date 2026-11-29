@@ -934,3 +934,13 @@ Where it still falls short of Google Earth, in order of how much a visitor notic
    one answered 502; a mirror served 759 buildings for central Denver.
 5. Speed is only measured on a software renderer with the test suite running beside it:
    planet at 6.0 s, catalog at 9.1 s.
+
+**How high a share link stands.** The height in `c=lat,lon,height,...` was first written
+on a globe with no terrain, where height above the ellipsoid and height above the ground
+were the same number. So a link with no other mark keeps that meaning: its height is
+above the ground, whatever the terrain is (the Kano link at 465 m over ground at 483 m
+now stands at 948 m; with terrain on it used to open under the street). A link made now
+adds `ag=` with the metres above the ground it was seen from, or `e=1` when the ground
+below was not loaded and the height is above the ellipsoid. No link opens closer than
+30 m to the ground, above 60 km the ground is ignored, and a view the visitor has already
+moved is left alone (`static/js/groundview.js`).

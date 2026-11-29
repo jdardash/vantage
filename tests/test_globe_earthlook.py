@@ -98,3 +98,9 @@ def test_the_planet_shows_before_the_catalog_loads(html: str) -> None:
         "applyShareState()", "initExtensions()", "settled.then(hideLoading)")]
     assert order == sorted(order)
     assert "Promise.all([\n      checkConfig(),\n      startSatLayer(),\n    ])" not in body
+
+
+def test_a_view_mode_changes_only_its_own_class(html: str) -> None:
+    # Setting className dropped earth-ui, so a share link with a mode opened in the old look.
+    assert "document.body.className =" not in html
+    assert "bodyClass.add('mode-' + mode)" in html

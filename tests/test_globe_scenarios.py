@@ -280,4 +280,4 @@ def test_registered_on_the_page():
     assert "getShareHash: function() { return encodeShareState(); }" in page
     assert "openShareHash: openShareHash" in page
     # Selecting the saved satellite flies to it; the saved camera must win.
-    assert "keepShareCamera(q.c);" in page
+    assert "keepShareCamera(q);" in page

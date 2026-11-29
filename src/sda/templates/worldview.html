@@ -1363,6 +1363,7 @@
 <script src="static/js/digest.js"></script>
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/panels.js"></script>
+<script src="static/js/groundview.js"></script>
 <script src="static/js/polarcaps.js"></script>
 <script src="static/js/earthui.js"></script>
 <script src="static/js/camwall.js"></script>
@@ -3592,9 +3593,12 @@ function setViewMode(mode) {
   if (window.WorldViewStyles && !WorldViewStyles.has(mode)) mode = 'normal';
   if (!FX_PRESETS[mode]) mode = 'normal';
   currentViewMode = mode;
-  document.body.className = 'mode-' + mode
-    + (detectionMode ? ' detection-mode' : '')
-    + (glStylesLive ? ' gl-styles' : '');
+  // Only the mode's own class changes; the shell's classes (earth-ui and its switches) stay.
+  var bodyClass = document.body.classList;
+  Array.from(bodyClass).forEach(function(c) { if (/^mode-/.test(c)) bodyClass.remove(c); });
+  bodyClass.add('mode-' + mode);
+  bodyClass.toggle('detection-mode', !!detectionMode);
+  bodyClass.toggle('gl-styles', !!glStylesLive);
   document.querySelectorAll('.mode-btn[data-mode]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.mode === mode);
   });
@@ -4403,6 +4407,7 @@ function encodeShareState() {
         Cesium.Math.toDegrees(viewer.camera.pitch).toFixed(2),
         Cesium.Math.toDegrees(viewer.camera.roll).toFixed(2)
       ].join(','));
+      parts = parts.concat(SDAGroundView.shareFields(Cesium, viewer, carto));
     }
   }
   var on = [];
@@ -4449,19 +4454,8 @@ function applyShareState() {
   if (!q.v) return false;
   pendingShare = q;
 
-  if (q.c) {
-    var c = q.c.split(',').map(Number);
-    if (c.length >= 3 && isFinite(c[0]) && isFinite(c[1]) && isFinite(c[2])) {
-      viewer.camera.setView({
-        destination: Cesium.Cartesian3.fromDegrees(c[0], c[1], c[2]),
-        orientation: {
-          heading: Cesium.Math.toRadians(isFinite(c[3]) ? c[3] : 0),
-          pitch: Cesium.Math.toRadians(isFinite(c[4]) ? c[4] : -45),
-          roll: Cesium.Math.toRadians(isFinite(c[5]) ? c[5] : 0)
-        }
-      });
-    }
-  }
+  // What the height is measured from: static/js/groundview.js.
+  if (q.c) SDAGroundView.applyCamera(Cesium, viewer, q);
   if (q.m) setViewMode(q.m);
   if (q.bm) setBasemap(q.bm, true);
   if (q.l !== undefined) {
@@ -4518,7 +4512,7 @@ function applyPendingShareSelection() {
   var selId = parseInt(q.sel, 10);
   if (isFinite(selId) && satEngine.byNoradId[selId]) selectSatellite(selId);
   if (isFinite(selId) && satEngine.byNoradId[selId] && q.c && (!q.cam || q.cam === 'free')) {
-    keepShareCamera(q.c);
+    keepShareCamera(q);
   }
   if (q.cam && q.cam !== 'free' && q.cam !== 'tour') setCameraMode(q.cam);
   updatePinButton();
@@ -4553,18 +4547,10 @@ function copyShareLink() {
 // Selecting a satellite flies the camera to it. A link or saved scenario that
 // names a camera as well keeps that camera: the fly-to is cancelled and the
 // saved view set again, so the place, height and angle come back as saved.
-function keepShareCamera(cParam) {
-  var c = String(cParam || '').split(',').map(Number);
-  if (c.length < 3 || !isFinite(c[0]) || !isFinite(c[1]) || !isFinite(c[2])) return;
+function keepShareCamera(q) {
+  if (!SDAGroundView.parseCamera(q)) return;
   viewer.camera.cancelFlight();
-  viewer.camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(c[0], c[1], c[2]),
-    orientation: {
-      heading: Cesium.Math.toRadians(isFinite(c[3]) ? c[3] : 0),
-      pitch: Cesium.Math.toRadians(isFinite(c[4]) ? c[4] : -45),
-      roll: Cesium.Math.toRadians(isFinite(c[5]) ? c[5] : 0)
-    }
-  });
+  SDAGroundView.applyCamera(Cesium, viewer, q);
 }
 
 // Saved scenarios (static/js/scenarios.js) open a view by its share hash.
