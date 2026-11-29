@@ -213,7 +213,7 @@ def test_tiles_give_named_points_only(ran):
 
 
 def test_zoom_tiles_and_when(ran):
-    assert ran["zooms"] == [14, 11, 7, 6, 8, 7]
+    assert ran["zooms"] == [14, 11, 7, 6, 9, 7]
     assert ran["around"] == [62, 63, 0]  # across the antimeridian
     assert 3 <= ran["poles"] <= 9
     assert ran["wants"] == [True, False, True, False, False]

@@ -594,6 +594,8 @@
       if (!r) return false;
       var flew = false;
       var extra = r.extra || {};
+      // The last place's card and pin are not about this one.
+      if (r.kind !== 'layer' && global.SDAWhatsHere && typeof global.SDAWhatsHere.close === 'function') global.SDAWhatsHere.close();
       if (r.kind === 'satellite') {
         var id = extra.norad_id != null ? extra.norad_id : Number(r.id);
         var eng = ctx.satEngine || {};

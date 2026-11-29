@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -76,4 +78,17 @@ def test_the_chrome_is_not_amber():
     for page in ("worldview.html", "bodies.html"):
         text = (TEMPLATES / page).read_text(encoding="utf-8").lower()
         assert "#ffb000" not in text and "255,176,0" not in text and "jetbrains" not in text, page
+        assert "#7a5500" not in text, page
     assert "TRACKED ENTITY" not in PAGE
+
+
+@pytest.mark.skipif(h.NODE is None, reason="node is not installed")
+def test_the_detail_rows_are_in_plain_words():
+    start = PAGE.index("var ROW_WORDS")
+    block = PAGE[start:PAGE.index("function makeInfoRow", start)]
+    words = ["ALTITUDE", "VELOCITY", "REL VEL", "NORAD ID", "TYPE", "Already", "constructor"]
+    out = subprocess.run(
+        [h.NODE, "-e", block + f"console.log(JSON.stringify({json.dumps(words)}.map(rowWords)))"],
+        capture_output=True, text=True, check=True, timeout=30).stdout
+    assert json.loads(out) == ["Altitude", "Speed", "Relative speed", "NORAD number", "Type",
+                               "Already", "constructor"]

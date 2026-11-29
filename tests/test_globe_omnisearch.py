@@ -368,9 +368,9 @@ def test_aircraft_on_the_globe_and_peaks(ran):
 
 
 scenario("paris_is_not_a_mountain", r"""
-  var p = pageBox(), cards = [], summit = [];
+  var p = pageBox(), cards = [], summit = [], shut = 0;
   window.SDASummit = { open: function (q) { summit.push(q); } };
-  window.SDAWhatsHere = { open: function (a, o) { cards.push([a.lat, o.name, o.detail, o.peak || null]); } };
+  window.SDAWhatsHere = { open: function (a, o) { cards.push([a.lat, o.name, o.detail, o.peak || null]); }, close: function () { shut++; } };
   var peak = { kind: 'peak', id: '9', name: 'Paris, Mount', tier: 0, lat: -68.97, lon: -70.86, extra: { elev_m: 2800 } };
   var city = { kind: 'place', id: 'p', name: 'Paris', tier: 0, lat: 48.85, lon: 2.35, detail: 'France', extra: {} };
   var asked = [];
@@ -382,12 +382,15 @@ scenario("paris_is_not_a_mountain", r"""
   await type(boxInput(), 'paris');
   await press(boxInput(), 'Enter');
   window.SDAOmniSearch.pick(peak);
-  return { cards: cards, asked: asked, summit: summit.length };
+  shut = 0;
+  window.SDAOmniSearch.pick({ kind: 'satellite', id: '25544', name: 'ISS', extra: {} });
+  return { shut: shut, cards: cards, asked: asked, summit: summit.length };
 """)
 
 
 def test_enter_waits_for_places_and_a_peak_opens_the_place_card(ran):
     r = ran["paris_is_not_a_mountain"]
+    assert r["shut"] == 1  # a card about Paris does not stay up over the ISS
     assert r["asked"][-1] is True and r["summit"] == 0
     assert r["cards"][0] == [48.85, "Paris", "France", None]
     assert r["cards"][1][1:3] == ["Paris, Mount", "Summit, 2,800 m"]

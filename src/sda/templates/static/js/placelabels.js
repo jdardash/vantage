@@ -184,7 +184,7 @@
   // Tile zoom for a camera this many metres above the ground.
   // Looking down there is no distance to fill, so the nine tiles can be finer.
   function zoomFor(heightM, pitchDeg) {
-    var z = Math.round(Math.log(4e7 / Math.max(200, heightM)) / Math.LN2) - (pitchDeg < -55 ? 1 : 2);
+    var z = Math.round(Math.log(4e7 / Math.max(200, heightM)) / Math.LN2) - (pitchDeg < -55 ? 0 : 2);
     return Math.max(6, Math.min(14, z));
   }
 
