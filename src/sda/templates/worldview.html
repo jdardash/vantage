@@ -1370,6 +1370,7 @@
 <script src="static/js/panels.js"></script>
 <script src="static/js/groundview.js"></script>
 <script src="static/js/flight.js"></script>
+<script src="static/js/recover.js"></script>
 <script src="static/js/credits.js"></script>
 <script src="static/js/polarcaps.js"></script>
 <script src="static/js/earthui.js"></script>
@@ -1918,6 +1919,7 @@ function initCesium() {
     infoBox: false,
     selectionIndicator: false,
     creditContainer: $('cesium-credits'),
+    showRenderLoopErrors: false, // static/js/recover.js says it, and starts the globe again
     requestRenderMode: false,
     targetFrameRate: 60,
     orderIndependentTranslucency: false,
@@ -1926,6 +1928,10 @@ function initCesium() {
     },
   });
 
+  // Until the share link has been applied the address already says where to open.
+  if (typeof SDARecover !== 'undefined') {
+    SDARecover.start(Cesium, viewer, { save: function () { return pageReady ? encodeShareState() : ''; } });
+  }
   viewer.imageryLayers.removeAll();
   if (window.SDACredits) SDACredits.start(Cesium, viewer);
   // Also sets globe.enableLighting, which the day/night basemap needs on.
@@ -5745,6 +5751,7 @@ async function startSatLayer() {
   }
 }
 
+var pageReady = false;
 async function init() {
   try {
     if (window.SDAEarthUI) SDAEarthUI.layout();
@@ -5780,6 +5787,8 @@ async function init() {
     applyShareState();
     initExtensions();
     if (window.SDAEarthUI) SDAEarthUI.ready();
+    pageReady = true;
+    if (window.SDARecover) SDARecover.restore();
     if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
     registerServiceWorker();
 
@@ -5822,6 +5831,7 @@ async function init() {
   } catch (e) {
     setLoadingProgress(0, 'Vantage did not start: ' + e.message);
     $('loading-overlay').classList.add('eu-failed');
+    if (window.SDARecover) SDARecover.failed(e);
   }
 }
 
