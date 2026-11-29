@@ -8,7 +8,7 @@ Transit lines need no route: the globe loads OpenRailwayMap's keyless tiles
 straight from its servers, which allow cross-origin use.
 
 The traffic tile answers 404 "Set TOMTOM_API_KEY for live traffic" without the
-key, 502 or 503 with a sentence when TomTom refuses, and is cached two minutes.
+key, 502 or 503 with a sentence when TomTom refuses, and is never cached.
 Air quality failures answer 200 with no points and ``error`` set to a sentence,
 as the other globe proxies do.
 """
@@ -38,7 +38,7 @@ async def traffic_status() -> dict[str, Any]:
 
 @router.get(
     "/api/tiles/traffic/{z}/{x}/{y}.png",
-    summary="Live traffic flow tile from TomTom (free key, cached two minutes)",
+    summary="Live traffic flow tile from TomTom (free key, never cached)",
     responses={200: {"content": {"image/png": {}}}},
 )
 async def traffic_tile(z: int, x: int, y: int) -> Response:
@@ -50,7 +50,7 @@ async def traffic_tile(z: int, x: int, y: int) -> Response:
     return Response(
         content=png,
         media_type="image/png",
-        headers={"Cache-Control": f"public, max-age={int(livetraffic.CACHE_TTL_S)}"},
+        headers={"Cache-Control": "no-store"},
     )
 
 

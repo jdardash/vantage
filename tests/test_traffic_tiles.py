@@ -32,7 +32,7 @@ class FakeTomTom:
 def tomtom(monkeypatch: pytest.MonkeyPatch) -> FakeTomTom:
     fake = FakeTomTom()
     monkeypatch.setattr(livetraffic, "fetch_tile", fake)
-    livetraffic.clear_cache()
+    livetraffic.reset()
     return fake
 
 
@@ -58,14 +58,15 @@ def test_status_without_key_says_what_the_key_adds(client, monkeypatch, tomtom):
     assert tomtom.calls == []
 
 
-def test_tile_with_key_is_proxied_and_cached(client, monkeypatch, tomtom):
+def test_tile_with_key_is_proxied_and_never_cached(client, monkeypatch, tomtom):
     monkeypatch.setenv("TOMTOM_API_KEY", FAKE_KEY)
     r = client.get("/api/tiles/traffic/12/2046/1362.png")
     assert r.status_code == 200 and r.content == PNG
     assert r.headers["content-type"] == "image/png"
-    assert r.headers["cache-control"] == "public, max-age=120"
+    assert r.headers["cache-control"] == "no-store"  # TomTom terms 11.4
     client.get("/api/tiles/traffic/12/2046/1362.png")
-    assert tomtom.calls == [(12, 2046, 1362, FAKE_KEY)]
+    assert tomtom.calls == [(12, 2046, 1362, FAKE_KEY)] * 2
+    assert not hasattr(livetraffic, "_cache")
     s = client.get("/api/tiles/traffic/status").json()
     assert s["live_traffic"] is True and s["message"] is None and FAKE_KEY not in str(s)
 

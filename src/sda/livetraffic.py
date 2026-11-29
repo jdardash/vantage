@@ -8,9 +8,11 @@ every request, sent only to TomTom, and
 never logged or returned.
 
 Without the key the tile route answers 404 "Set TOMTOM_API_KEY for live
-traffic" and the globe falls back to its simulated traffic layer. Tiles are
-cached two minutes; an upstream refusal is remembered for ten minutes so the
-globe can say in a sentence why tiles stopped.
+traffic" and the globe falls back to its simulated traffic layer. No tile is
+kept: TomTom's terms (clause 11.4) allow caching only in the client, as its
+headers say (no-store), and never on a server for several users. An upstream
+refusal is remembered for ten minutes so the globe can say in a sentence why
+tiles stopped.
 """
 
 from __future__ import annotations
@@ -26,8 +28,8 @@ KEY_ENV = "TOMTOM_API_KEY"
 USER_AGENT = "vantage/0.2 (worldview live traffic)"
 
 MAX_ZOOM = 22
-CACHE_TTL_S = 120.0
-CACHE_MAX = 800
+#: How often the globe asks for new tiles.
+REFRESH_S = 120.0
 ERROR_KEEP_S = 600.0
 
 ATTRIBUTION = "Traffic: TomTom"
@@ -43,8 +45,6 @@ UNAVAILABLE = (
 )
 BAD_TILE = "No such map tile"
 
-# (z, x, y) -> (monotonic time, png bytes)
-_cache: dict[tuple[int, int, int], tuple[float, bytes]] = {}
 _last_error: dict[str, Any] = {"at": None, "text": None}
 
 
@@ -57,9 +57,8 @@ class TrafficError(Exception):
         self.text = text
 
 
-def clear_cache() -> None:
-    """Forget every cached tile and the last upstream error (tests)."""
-    _cache.clear()
+def reset() -> None:
+    """Forget the last upstream error (tests)."""
     _last_error.update({"at": None, "text": None})
 
 
@@ -95,21 +94,14 @@ async def fetch_tile(z: int, x: int, y: int, key: str) -> tuple[int, bytes]:
 
 
 async def tile(z: int, x: int, y: int) -> bytes:
-    """One flow tile as PNG bytes, from the cache when under two minutes old."""
+    """One flow tile as PNG bytes, asked of TomTom every time."""
     if not valid_tile(z, x, y):
         raise TrafficError(400, BAD_TILE)
     key = api_key()
     if key is None:
         raise TrafficError(404, NO_KEY)
-    now = time.monotonic()
-    hit = _cache.get((z, x, y))
-    if hit is not None and now - hit[0] < CACHE_TTL_S:
-        return hit[1]
     status, body = await fetch_tile(z, x, y, key)
     if status == 200 and body[:8] == b"\x89PNG\r\n\x1a\n":
-        if len(_cache) >= CACHE_MAX:
-            _cache.pop(next(iter(_cache)))
-        _cache[(z, x, y)] = (now, body)
         return body
     if status in (401, 403):
         _remember(KEY_REFUSED)
@@ -132,7 +124,7 @@ def status() -> dict[str, Any]:
         "live_traffic": has_key,
         "message": None if has_key else NO_KEY_HELP,
         "error": error,
-        "refresh_s": int(CACHE_TTL_S),
+        "refresh_s": int(REFRESH_S),
         "max_zoom": MAX_ZOOM,
         "attribution": ATTRIBUTION,
     }
