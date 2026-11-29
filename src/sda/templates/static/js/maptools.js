@@ -2281,7 +2281,10 @@
     '.mt-card .mt-input{width:100%;box-sizing:border-box;margin-top:3px}',
     '.mt-card-count,.mt-card-msg{font-size:9px;opacity:.8}',
     'body.mt-drawing .cesium-widget canvas{cursor:crosshair !important}',
-    '@media (max-width:760px){.mt-readout{left:10px;bottom:110px}.mt-nav{top:auto;bottom:150px}}'
+    // On a phone the info card spans the top of the screen, so the nav stays at the right edge
+    // instead of stepping left of a card that is not beside it (it landed on the readout).
+    '@media (max-width:760px){.mt-readout{left:10px;bottom:110px}.mt-nav{top:auto;bottom:150px}',
+    '  #info-panel:not(.hidden) ~ .mt-nav{right:12px}}'
   ].join('\n');
 
   function injectStyle(doc) {
@@ -3531,18 +3534,29 @@
       if (!prefs.sun) return 0;
       var t = simTime();
       m.sunTime = t.getTime();
+      var at = t.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+      // Each line and the subsolar point name themselves on a click (browser audit
+      // 2026-11-24 found TYPE UNKNOWN); the lines, like the grid, let anything drawn
+      // under them answer first.
       TWILIGHT.forEach(function (tw, i) {
         var ring = terminatorPoints(t, tw.depression, 180);
         sunDs.entities.add({
           id: 'mt-sun-' + i,
           name: tw.name + (i ? ' twilight edge' : ' line'),
+          properties: {
+            type: i ? 'twilight edge' : 'day and night line',
+            detail_rows: [
+              ['MEANING', i ? tw.name + ' twilight ends here: the sun is ' + tw.depression + ' degrees below the horizon'
+                : 'Sunrise and sunset: the sun\'s upper edge on the horizon (0.833 degrees with refraction)'],
+              ['AT', at], ['SOURCE', 'Computed from the simulation clock (SUN button)']]
+          },
           polyline: {
             positions: degArray(ring),
             width: i ? 1 : 2,
             material: i ? new C.PolylineDashMaterialProperty({ color: color('#6aa8ff', tw.alpha), dashLength: 12 }) : color('#ffd060', tw.alpha),
             arcType: C.ArcType.GEODESIC
           }
-        });
+        }).sdaBackground = true;
       });
       var s = subsolarPoint(t);
       // Depth tested, unlike the other labels: this one is only redrawn as
@@ -3554,6 +3568,11 @@
       sunDs.entities.add({
         id: 'mt-sun-point',
         name: 'Subsolar point',
+        properties: {
+          type: 'subsolar point',
+          detail_rows: [['MEANING', 'Where the sun stands straight overhead'],
+            ['POSITION', formatHemi(s.lat, s.lon, 2)], ['AT', at]]
+        },
         position: deg(s.lon, s.lat, 3000),
         point: { pixelSize: 8, color: color('#ffd060'), outlineColor: C.Color.BLACK, outlineWidth: 1 },
         label: sunLabel

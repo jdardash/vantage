@@ -1701,6 +1701,9 @@ scenario("views_layers_toggles", r"""
   var gridLabels = mt.dataSources.grid.entities.values.filter(function (e) { return e.label; }).map(function (e) { return e.label.text; });
   var sunCount = mt.setTerminator(true);
   var sunIds = mt.dataSources.sun.entities.values.map(function (e) { return e.id; });
+  var sunNamed = mt.dataSources.sun.entities.values.map(function (e) {
+    return [e.name, e.properties && e.properties.type, (e.properties && e.properties.detail_rows || []).length, !!e.sdaBackground];
+  });
   v.camera.moveEnd.raise();
   var gridAfterMove = mt.dataSources.grid.entities.values.length;
   var gridOff = mt.action('graticule');
@@ -1741,7 +1744,7 @@ scenario("views_layers_toggles", r"""
   return {
     stored: stored.map(function (b) { return [b.name, Math.round(b.view.height), b.view.heading]; }), names: names,
     fly: [fly.orientation.heading, fly.orientation.pitch, fly.destination.h], rowNames: rowNames, layerState: layerState,
-    rowsSoon: rowsSoon, rowsLater: rowsLater, gridCount: gridCount, gridLabels: gridLabels, sunCount: sunCount, sunIds: sunIds,
+    rowsSoon: rowsSoon, rowsLater: rowsLater, gridCount: gridCount, gridLabels: gridLabels, sunCount: sunCount, sunIds: sunIds, sunNamed: sunNamed,
     gridAfterMove: gridAfterMove, gridOff: gridOff, gridLeft: mt.dataSources.grid.entities.values.length,
     needle: needle, scale: scale, mode2: mode2, modeCv: modeCv, units: units, nav: nav, hud: hud,
     prefs: [prefs.grid, prefs.sun, prefs.readout, prefs.nav, prefs.units], colour: colour,
@@ -1761,6 +1764,15 @@ def test_saved_views_layers_grid_sun_scale_and_navigation(ran):
     assert r["gridCount"] > 4 and "0\u00b0" in r["gridLabels"]
     assert r["sunCount"] == 4
     assert r["sunIds"] == ["mt-sun-0", "mt-sun-1", "mt-sun-2", "mt-sun-3", "mt-sun-point"]
+    # Browser audit 2026-11-24: a click on a terminator line or the subsolar point said
+    # TYPE UNKNOWN. Each names itself now; the lines yield to anything drawn under them.
+    assert r["sunNamed"] == [
+        ["Sunset line", "day and night line", 3, True],
+        ["Civil twilight edge", "twilight edge", 3, True],
+        ["Nautical twilight edge", "twilight edge", 3, True],
+        ["Astronomical twilight edge", "twilight edge", 3, True],
+        ["Subsolar point", "subsolar point", 3, False],
+    ]
     assert r["gridAfterMove"] > 0 and r["gridOff"] == 0 and r["gridLeft"] == 0
     # heading 0.5 rad is 28.6 degrees; the needle turns the other way.
     assert r["needle"] == "rotate(-28.6deg)"
@@ -1863,6 +1875,17 @@ def test_module_text_rules():
     assert "MIT" in text and "gods-eye-view" in text  # donor notice kept with the copied code
     own = Path(__file__).read_text(encoding="utf-8")
     assert all(ord(ch) < 128 for ch in own)
+
+
+def test_phone_nav_stays_right_of_an_open_card():
+    # Browser audit 2026-11-24 (phone_check.py at 390 x 844): with a card open the
+    # wide-screen rule moved the nav 302 px left, onto the cursor readout and the
+    # 3D/2D/CV switch, and HOME could not be tapped. The phone query keeps it right.
+    text = MODULE.read_text(encoding="utf-8")
+    narrow = text[text.index("@media (max-width:760px)"):]
+    narrow = narrow[:narrow.index("].join")]
+    assert "#info-panel:not(.hidden) ~ .mt-nav{right:12px}" in narrow
+    assert text.index("~ .mt-nav{right:302px}") < text.index("~ .mt-nav{right:12px}")
 
 
 scenario("page_terrain", r"""

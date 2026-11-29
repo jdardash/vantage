@@ -111,7 +111,10 @@
     '.vm-btn:last-child { border-right: 0; }',
     '.vm-btn:hover { color: var(--hud-color, #ffb000); }',
     '.vm-btn.vm-on { color: #000; background: var(--hud-color, #ffb000); }',
-    '@media (max-width: 760px) { .vm-float { top: auto; bottom: 112px; right: 10px; } }'
+    // On a phone the info card spans the top, so the switch keeps to the right edge
+    // rather than stepping 302 px left onto the map tools' readout.
+    '@media (max-width: 760px) { .vm-float { top: auto; bottom: 112px; right: 10px; }',
+    '  #info-panel:not(.hidden) ~ .vm-float { right: 10px; } }'
   ].join('\n');
 
   function injectStyle(doc) {

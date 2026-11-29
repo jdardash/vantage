@@ -161,3 +161,14 @@ scenario("destroy", r"""
 
 def test_destroy_removes_switch_and_listener(ran):
     assert ran["destroy"] == {"floats": 0, "listeners": 0}
+
+
+def test_phone_switch_stays_right_of_an_open_card():
+    # Browser audit 2026-11-24 (phone_check.py at 390 x 844): the wide-screen rule
+    # moved the switch 302 px left whenever a card was open, onto the map tools'
+    # readout. On a phone the card spans the top, so the switch keeps its place.
+    text = (h.JS_DIR / "viewmode.js").read_text(encoding="utf-8")
+    narrow = text[text.index("@media (max-width: 760px)"):]
+    narrow = narrow[:narrow.index("].join")]
+    assert "#info-panel:not(.hidden) ~ .vm-float { right: 10px; }" in narrow
+    assert text.index("~ .vm-float { right: 302px; }") < text.index("~ .vm-float { right: 10px; }")
