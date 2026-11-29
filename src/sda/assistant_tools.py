@@ -85,6 +85,16 @@ SYSTEM_NOTE = (
 )
 
 _ISO_FORMS = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+)?(Z|[+-]\d{2}:?\d{2})?$")
+#: The basemap that can draw Google's tiles: a person picks it, on the page, by hand.
+CITY_BASEMAP = "photoreal"
+_PERSONS_ONLY = re.compile(
+    r"photo\W*real|\b3d cities\b|google|cesium|(?:\b|_)ion(?:\b|_)", re.I)
+_PERSONS_HOSTS = re.compile(
+    r"(?:tile|maps|mts?\d*|khms?\d*)\.(?:googleapis|google)\.com|\bcesium\.com", re.I)
+PERSONS_ONLY = (
+    "Google and Cesium ion content (3D cities, their terrain and buildings) is turned on "
+    "by a person on the page, not by the assistant")
+
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
 
 
@@ -116,8 +126,20 @@ def page_layers() -> tuple[str, ...]:
 def basemaps() -> dict[str, str]:
     """Basemap name -> the words on its button, in button order."""
     found = re.findall(r'data-basemap="([a-z0-9_]+)"[^>]*>([^<]+)<', _template())
-    out = {name: " ".join(label.split()) for name, label in found}
+    out = {name: " ".join(label.split()) for name, label in found if name != CITY_BASEMAP}
     return out or dict(_FALLBACK_BASEMAPS)
+
+
+def not_for_the_assistant(*words: object) -> bool:
+    """Google's and Cesium ion's content is a person's to turn on, never a model's."""
+    for word in words:
+        if isinstance(word, dict):
+            if _PERSONS_HOSTS.search(json.dumps(word)) or not_for_the_assistant(
+                    word.get("id", ""), word.get("name", "")):
+                return True
+        elif _PERSONS_ONLY.search(str(word)):
+            return True
+    return False
 
 
 def _fold(text: str) -> str:
@@ -313,6 +335,8 @@ def client_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         layer_id = _text_arg(args, "id")
         on = _bool_arg(args, "on", True)
         entry = datalayers.get_layer(layer_id)
+        if not_for_the_assistant(layer_id, entry or ""):
+            raise AssistantToolError(PERSONS_ONLY)
         if entry is not None:
             return {"type": "set_layer", "id": layer_id, "on": on, "kind": "data",
                     "name": str(entry.get("name") or layer_id)}
@@ -324,6 +348,8 @@ def client_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "use one of the page layers: " + ", ".join(page_layers()))
     if name == "set_basemap":
         wanted = _text_arg(args, "name")
+        if not_for_the_assistant(wanted):
+            raise AssistantToolError(PERSONS_ONLY)
         maps = basemaps()
         folded = _fold(wanted)
         for key, label in maps.items():

@@ -152,7 +152,7 @@ def test_page_layers_and_basemaps_are_read_from_the_page() -> None:
         assert key in layers
     maps = assistant_tools.basemaps()
     assert list(maps)[:2] == ["earth", "daynight"]
-    assert {"hires", "streets", "topo", "dark", "photoreal"} <= set(maps)
+    assert {"hires", "streets", "topo", "dark"} <= set(maps) and "photoreal" not in maps
     assert maps["hires"] == "Hi-res"
 
 
@@ -165,7 +165,37 @@ def test_basemap_names_and_button_words(given: str, name: str) -> None:
 
 def test_unknown_basemap_names_the_choices() -> None:
     with pytest.raises(assistant_tools.AssistantToolError, match="choose one of earth"):
-        assistant_tools.client_action("set_basemap", {"name": "google"})
+        assistant_tools.client_action("set_basemap", {"name": "watercolour"})
+
+
+@pytest.mark.parametrize("name", ["photoreal", "3D cities", "Photo real", "google", "Cesium"])
+def test_a_model_cannot_choose_google_s_cities(name: str) -> None:
+    with pytest.raises(assistant_tools.AssistantToolError, match="by a person"):
+        assistant_tools.client_action("set_basemap", {"name": name})
+
+
+@pytest.mark.parametrize("layer", [
+    "google_3d_tiles", "photoreal", "ion_terrain", "cesium-osm-buildings", "odd"])
+def test_a_model_cannot_switch_on_an_ion_or_google_layer(
+    monkeypatch: pytest.MonkeyPatch, layer: str
+) -> None:
+    """Even one that a later catalogue lists, under any name."""
+    entry = {"id": layer, "name": "A layer", "url": "https://tile.googleapis.com/v1/3dtiles"}
+    monkeypatch.setattr(assistant_tools.datalayers, "get_layer", lambda _id: entry)
+    with pytest.raises(assistant_tools.AssistantToolError, match="by a person"):
+        assistant_tools.client_action("set_layer", {"id": layer})
+
+
+def test_every_layer_there_is_today_may_still_be_switched() -> None:
+    for layer in assistant_tools.datalayers.catalog():
+        assert assistant_tools.client_action("set_layer", {"id": layer["id"]})["kind"] == "data"
+    for key in assistant_tools.page_layers():
+        assert assistant_tools.client_action("set_layer", {"id": key})
+
+
+def test_the_tool_over_mcp_does_not_offer_it_either(owner: TestClient) -> None:
+    result = _call(owner, "set_basemap", {"name": "photoreal"})
+    assert result["isError"] is True and "by a person" in result["content"][0]["text"]
 
 
 def test_set_time_reads_iso_and_live() -> None:

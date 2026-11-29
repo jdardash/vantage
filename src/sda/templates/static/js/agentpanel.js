@@ -335,6 +335,21 @@
   //   {dataLayers, layerBox(id), toggleLayer(id, on), setBasemap(name), goLive(),
   //    setClockDate(date), timeState, updateTimeDisplay(), directions}
   // Returns {ok, text} or {ok: false, verb, reason}; never throws.
+  // Google and Cesium ion content is a person's to turn on (iongate.js), whatever a model
+  // or the server behind it asks for.
+  var PERSONS_ONLY = /photo\W*real|\b3d cities\b|google|cesium|(\b|_)ion(\b|_)/i;
+  var PERSONS_HOSTS = /(?:tile|maps|mts?\d*|khms?\d*)\.(?:googleapis|google)\.com|\bcesium\.com/i;
+  var PERSONS_ONLY_TEXT = 'Google and Cesium ion content is turned on by a person, not by the assistant.';
+
+  function personsOnly() {
+    for (var i = 0; i < arguments.length; i++) {
+      var w = arguments[i];
+      if (isObject(w) ? PERSONS_HOSTS.test(JSON.stringify(w)) || personsOnly(w.id, w.name)
+        : PERSONS_ONLY.test(textOf(w, ''))) return true;
+    }
+    return false;
+  }
+
   function applyPageAction(action, page) {
     var a = isObject(action) ? action : {};
     var pg = isObject(page) ? page : {};
@@ -347,6 +362,8 @@
         var on = a.on !== false;
         var verb = 'switch ' + (on ? 'on' : 'off') + ' the layer';
         if (!id) return fail(verb, 'the action named no layer.');
+        var entry = pg.dataLayers && typeof pg.dataLayers.get === 'function' ? pg.dataLayers.get(id) : null;
+        if (personsOnly(id, entry)) return fail(verb, PERSONS_ONLY_TEXT);
         if (a.kind === 'data') {
           var dl = pg.dataLayers;
           if (!dl || typeof dl.setLayer !== 'function') {
@@ -368,7 +385,10 @@
       }
       if (type === 'set_basemap') {
         if (typeof pg.setBasemap !== 'function') return fail('change the basemap', 'this page cannot change its basemap.');
-        pg.setBasemap(textOf(a.name, ''));
+        if (personsOnly(a.name)) return fail('change the basemap', PERSONS_ONLY_TEXT);
+        if (pg.setBasemap(textOf(a.name, '')) === false) {
+          return fail('change the basemap', 'this page has no such basemap for the assistant.');
+        }
         return { ok: true, text: text };
       }
       if (type === 'set_time') {

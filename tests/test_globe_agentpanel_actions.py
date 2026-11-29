@@ -295,3 +295,22 @@ def test_the_server_agent_cannot_look(afx: dict[str, Any], answers: dict[str, An
     assert out["posts"] == 1
     assert out["notes"] == ["Could not look at the view: only Claude on your plan can see "
                             "the globe."]
+
+
+def test_the_page_refuses_google_and_ion_from_a_model() -> None:
+    out = run_js(_FAKE_PAGE + """
+        const go = (a, pg) => P.applyPageAction(a, pg || page);
+        const r = {};
+        ['photoreal', '3D cities', 'google'].forEach(function (n) {
+          r[n] = go({ type: 'set_basemap', name: n, label: 'Dark' }); });
+        r.layer = go({ type: 'set_layer', id: 'google_tiles', kind: 'page' });
+        r.data = go({ type: 'set_layer', id: 'x', kind: 'data' }, { dataLayers: {
+          get: function () { return { url: 'https://assets.ion.cesium.com/1' }; },
+          setLayer: function (id) { calls.push(['data', id]); return true; } } });
+        r.refused = go({ type: 'set_basemap', name: 'dark' },
+          { setBasemap: function () { return false; } });
+        return { r: r, calls: calls };
+    """)
+    assert out["calls"] == []
+    assert all(x["ok"] is False for x in out["r"].values())
+    assert "by a person" in out["r"]["photoreal"]["reason"]
