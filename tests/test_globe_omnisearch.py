@@ -267,7 +267,7 @@ def test_place_views_fit_the_place(ran):
     assert r["village"] == [2000, -30] or 2000 < r["village"][0] < 4000
     assert r["noBox"] == [5000, -30]
     assert r["city"] == [35000, -45]
-    assert r["country"][1] == -90 and 400e3 < r["country"][0] < 500e3
+    assert r["country"][1] == -90 and 300e3 < r["country"][0] < 400e3
     assert r["state"][1] == -90 and r["house"] == [700, -35]
     assert r["unknown"] == [12000, -40]
     assert r["park"][1] == -60 and 90e3 < r["park"][0] < 120e3

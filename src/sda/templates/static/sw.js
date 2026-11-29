@@ -122,6 +122,7 @@ var SHELL = [
   './static/js/earthui.js',
   './static/js/panels.js',
   './static/js/groundview.js',
+  './static/js/flight.js',
   './static/js/credits.js',
   './static/js/polarcaps.js',
   './static/css/earthui.css',

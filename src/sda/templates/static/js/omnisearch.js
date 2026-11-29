@@ -187,9 +187,49 @@
     return Math.sqrt(x * x + y * y);
   }
 
+  // A country's search box holds every island it owns (France's runs from the Caribbean to
+  // Reunion), so these are seen as the land people mean: west, south, east, north.
+  var MAINLAND = {
+    'france': [-5.2, 41.3, 9.6, 51.1], 'united states': [-124.8, 24.4, -66.9, 49.4],
+    'united states of america': [-124.8, 24.4, -66.9, 49.4], 'usa': [-124.8, 24.4, -66.9, 49.4],
+    'netherlands': [3.3, 50.7, 7.3, 53.6], 'the netherlands': [3.3, 50.7, 7.3, 53.6],
+    'norway': [4.5, 57.9, 31.2, 71.2], 'united kingdom': [-8.7, 49.8, 1.8, 60.9],
+    'spain': [-9.4, 35.9, 4.4, 43.8], 'portugal': [-9.6, 36.9, -6.2, 42.2],
+    'denmark': [8.0, 54.5, 12.8, 57.8], 'chile': [-75.8, -55.9, -66.9, -17.5],
+    'ecuador': [-81.1, -5.1, -75.2, 1.5], 'australia': [112.9, -43.7, 153.7, -10.6],
+    'new zealand': [166.4, -47.3, 178.6, -34.4], 'south africa': [16.4, -34.9, 32.9, -22.1],
+    'russia': [27.3, 41.2, 180, 77.7], 'canada': [-141, 41.7, -52.6, 74],
+    'costa rica': [-86, 8, -82.5, 11.3], 'colombia': [-79.1, -4.3, -66.8, 12.5],
+    'venezuela': [-73.4, 0.6, -59.8, 12.3], 'brazil': [-74, -33.8, -34.7, 5.3],
+    'japan': [129.5, 31, 145.9, 45.6], 'india': [68.1, 8, 97.4, 35.6],
+    'yemen': [42.5, 12.5, 53.1, 19], 'mauritius': [57.3, -20.6, 57.9, -19.9],
+    'fiji': [176.8, -19.3, 180, -16.1], 'argentina': [-73.6, -55.1, -53.6, -21.8],
+    'italy': [6.6, 36.6, 18.6, 47.1], 'greece': [19.3, 34.8, 28.3, 41.8]
+  };
+
+  function mainland(row) {
+    var extra = (row && row.extra) || {};
+    if (String(extra.type || '').toLowerCase() !== 'country') return null;
+    return MAINLAND[fold(row.name)] || null;
+  }
+
+  // How far up the whole box is in the frame, for a 60 degree view (Cesium's, across the
+  // longer side of the window) of this width over height.
+  function fitRange(box, aspect) {
+    var dLon = box[2] - box[0];
+    if (dLon < 0) dLon += 360;
+    var lat = box[1] > 0 ? box[1] : box[3] < 0 ? box[3] : 0; // the widest parallel
+    var wide = Math.min(dLon, 180) * DEG_KM * 1000 * Math.cos(lat * Math.PI / 180);
+    var tall = (box[3] - box[1]) * DEG_KM * 1000;
+    var half = Math.tan(Math.PI / 6);
+    var tx = aspect >= 1 ? half : half * aspect;
+    var ty = aspect >= 1 ? half / aspect : half;
+    return clampTo(1.12 * Math.max(wide / 2 / tx, tall / 2 / ty), 2e5, 1.5e7);
+  }
+
   // Where a search row is seen from: metres from the target and degrees of
   // pitch. A village is seen from a slope a few km away, a country from above.
-  function placeView(row) {
+  function placeView(row, aspect) {
     var extra = (row && row.extra) || {};
     var kind = row && row.kind;
     var type = String(extra.type || '').toLowerCase();
@@ -201,6 +241,14 @@
     }
     if (type === 'city' || type === 'municipality') {
       return { range: d === null ? 15000 : clampTo(d * 800, 6000, 35000), pitch: -45 };
+    }
+    var land = mainland(row);
+    if (land) {
+      return { range: fitRange(land, aspect || 1.6), pitch: -90,
+        at: [(land[0] + land[2]) / 2, (land[1] + land[3]) / 2] };
+    }
+    if (type === 'country' && d !== null && d < 7000) {
+      return { range: fitRange(extra.bbox, aspect || 1.6), pitch: -90 };
     }
     if (type === 'country' || type === 'continent' || type === 'ocean') {
       return { range: d === null ? 2.5e6 : clampTo(d * 1100, 2e5, 1.2e7), pitch: -90 };
@@ -221,6 +269,11 @@
   // Three seconds next door, five to the other side of the planet.
   function flightSeconds(km) { return 3 + 2 * Math.min(1, Math.max(0, km) / 8000); }
 
+  function aspectOf(viewer) {
+    var c = viewer && viewer.scene && viewer.scene.canvas;
+    return c && c.clientWidth > 0 && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 1.6;
+  }
+
   var flightSeq = 0;
 
   // Height of the ground in metres at a point: what the globe has drawn, else
@@ -238,12 +291,8 @@
     });
   }
 
-  // Fly so the target sits in the middle of the screen. Returns false when the
-  // page cannot fly there; the flight may start up to 0.8 s later.
-  function flyToTarget(viewer, lon, lat, view, groundM) {
-    var C = global.Cesium;
-    if (!C || !viewer || !isNum(lon) || !isNum(lat)) return false;
-    var seq = ++flightSeq;
+  // Cesium's own flight: on a flat map, and where the two modules above are not on the page.
+  function cesiumFlight(C, viewer, lon, lat, view, groundM, seq) {
     var cam = viewer.camera;
     function start(h) {
       if (seq !== flightSeq) return;
@@ -264,6 +313,32 @@
     if (h && typeof h.then === 'function') h.then(start);
     else start(h);
     return true;
+  }
+
+  // Fly so the target sits in the middle of the screen. Returns false when the
+  // page cannot fly there; the flight may start up to 0.8 s later.
+  function flyToTarget(viewer, lon, lat, view, groundM) {
+    var C = global.Cesium;
+    if (!C || !viewer || !isNum(lon) || !isNum(lat)) return false;
+    var seq = ++flightSeq;
+    var GV = global.SDAGroundView;
+    var FL = global.SDAFlight;
+    if (view.at) { lon = view.at[0]; lat = view.at[1]; }
+    // From the side nothing hides: a valley is not looked at through its own ridge.
+    if (FL && GV && typeof GV.clearView === 'function') {
+      var gave = false;
+      var leave = function (v) {
+        if (gave || seq !== flightSeq) return;
+        gave = true;
+        var to = { lon: lon, lat: lat, ground: isNum(groundM) && groundM > 0 ? groundM : (v && v.ground) || 0,
+          range: (v && v.range) || view.range, heading: (v && v.heading) || 0, pitch: (v && v.pitch) || view.pitch };
+        if (FL.go(viewer, to) === null) cesiumFlight(C, viewer, lon, lat, view, groundM, seq);
+      };
+      global.setTimeout(function () { leave(null); }, 1500);
+      GV.clearView(C, viewer, lon, lat, view).then(leave, function () { leave(null); });
+      return true;
+    }
+    return cesiumFlight(C, viewer, lon, lat, view, groundM, seq);
   }
 
   // Cesium entity properties are PropertyBags in the page and plain values in
@@ -556,7 +631,7 @@
         return true;
       }
       if (r.kind === 'peak') {
-        flew = flyToTarget(viewer, r.lon, r.lat, placeView(r), isNum(extra.elev_m) ? extra.elev_m : 0);
+        flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)), isNum(extra.elev_m) ? extra.elev_m : 0);
         var summit = global.SDASummit;
         if (summit && typeof summit.open === 'function') {
           try {
@@ -567,7 +642,7 @@
         note('Search: peak ' + r.name + (isNum(extra.elev_m) ? ' (' + Math.round(extra.elev_m) + ' m)' : ''));
         return true;
       }
-      flew = flyToTarget(viewer, r.lon, r.lat, placeView(r));
+      flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)));
       note('Search: flying to ' + r.name);
       return flew;
     }
