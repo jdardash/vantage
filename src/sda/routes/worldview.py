@@ -1296,16 +1296,38 @@ async def proxy_geocode(
         try:
             results.append({
                 "name": row.get("display_name", ""),
-                "type": row.get("type") or row.get("category") or "place",
+                "type": _nominatim_type(row),
                 "lat": float(row["lat"]),
                 "lon": float(row["lon"]),
                 # Nominatim's 0 to 1 prominence of the place; None when absent.
                 "importance": _finite_or_none(row.get("importance")),
+                "bbox": _nominatim_bbox(row.get("boundingbox")),
             })
         except (KeyError, TypeError, ValueError):
             continue
 
     return {"results": results, "count": len(results)}
+
+
+def _nominatim_type(row: dict[str, Any]) -> str:
+    """What the place is. A town's outline is "administrative"; its addresstype says "town"."""
+    kind = row.get("type") or row.get("category") or "place"
+    if kind in ("administrative", "census", "political"):
+        kind = row.get("addresstype") or kind
+    return str(kind)
+
+
+def _nominatim_bbox(box: object) -> list[float] | None:
+    """Nominatim's ``[south, north, west, east]`` strings as ``[w, s, e, n]`` degrees."""
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return None
+    try:
+        south, north, west, east = (float(v) for v in box)
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (south, north, west, east)):
+        return None
+    return [west, south, east, north]
 
 
 def _finite_or_none(value: object) -> float | None:

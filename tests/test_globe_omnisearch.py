@@ -177,24 +177,103 @@ scenario("enter_widens_then_flies", r"""
   var typed = names(p.res);
   var ev = await press(input, 'Enter');
   var widened = names(p.res);
-  await press(input, 'Enter');
-  var d = k.ctx.viewer.camera.flown.destination;
+  var d = k.ctx.viewer.camera.flown;
   return { typed: typed, widened: widened, prevented: !!ev.defaultPrevented,
     stopped: !!ev.stopped, requests: requested('/api/search'),
-    flown: [d.lon, d.lat, d.h], visible: p.box.has('visible'), feed: k.feed };
+    flown: [d.sphere.center.lon, d.sphere.center.lat, d.offset.range,
+      Math.round(d.offset.pitch * 180 / Math.PI), d.duration > 3 && d.duration <= 5],
+    visible: p.box.has('visible'), feed: k.feed };
 """)
 
 
-def test_enter_widens_to_places_then_flies(ran):
+def test_one_enter_widens_to_places_and_flies(ran):
     r = ran["enter_widens_then_flies"]
     assert r["typed"] == ["Denver Union Station [CAMERA]", 'Search places for "denver"']
     assert r["widened"] == ["Denver [PLACE]", "Denver Union Station [CAMERA]"]
     assert r["prevented"] is True and r["stopped"] is True
     assert r["requests"] == ["/api/search?q=denver&limit=12&places=0&live=0",
                              "/api/search?q=denver&limit=12&places=1&live=1"]
-    assert r["flown"] == [-104.99, 39.74, 50000]
+    assert r["flown"] == [-104.99, 39.74, 12000, -40, True]
     assert r["visible"] is False
     assert r["feed"] == ["Search: flying to Denver"]
+
+
+scenario("suggestions", r"""
+  var p = pageBox();
+  serve();
+  route('/api/suggest', function (url) {
+    var q = decodeURIComponent(url.split('q=')[1].split('&')[0]);
+    return { status: q === 'issaq' ? 'ok' : 'busy', results: q === 'issaq' ? [
+      row('place', 'photon-1', 'Issaquah', 1,
+        { type: 'town', bbox: [-122.1, 47.5, -122.0, 47.6] })] : [] };
+  });
+  var k = makeCtx({ satEngine: engine() });
+  window.SDAOmniSearch.init(k.ctx);
+  var input = boxInput();
+  await type(input, 'iss');
+  await type(input, 'issaq');
+  var early = requested('/api/suggest').slice();
+  await wait(270); await settle();
+  var rows = names(p.res);
+  await press(input, 'Enter');
+  var f = k.ctx.viewer.camera.flown;
+  REQUESTS.length = 0;
+  await type(input, '25544'); await wait(270); await settle();
+  var digits = requested('/api/suggest').length;
+  await type(input, 'issaq');
+  await press(input, 'ArrowDown');
+  var before = byClass(p.res, 'os-active')[0].children[0].textContent;
+  await wait(270); await settle();
+  var after = byClass(p.res, 'os-active')[0].children[0].textContent;
+  await type(input, 'hst zz'); await wait(270); await settle();
+  return { early: early, rows: rows, range: f.offset.range, lon: f.sphere.center.lon,
+    digits: digits, before: before, after: after, cached: requested('/api/suggest').length,
+    gone: await window.SDAOmniSearch.search('hst').then(function (r) { return r.server; }) };
+""")
+
+
+def test_places_join_the_list_after_a_pause_in_typing(ran):
+    r = ran["suggestions"]
+    assert r["early"] == []  # nothing is asked between keystrokes
+    assert r["rows"] == ["Issaquah [PLACE]", "Issaquah Hwy 900 [CAMERA]",
+                         'Search places for "issaq"']
+    assert r["range"] == 9000 and r["lon"] == -104.99
+    assert r["digits"] == 0  # a catalog number is never a place
+    assert r["before"] == r["after"]  # rows arriving late leave the cursor row alone
+    assert r["cached"] == 1  # 'issaq' answered from memory, the new word asked once
+    assert r["gone"] is True
+
+
+scenario("place_views", r"""
+  var O = window.SDAOmniSearch;
+  function view(type, box, kind) {
+    var v = O.placeView({ kind: kind || 'place', extra: { type: type, bbox: box } });
+    return [Math.round(v.range), v.pitch];
+  }
+  return { valley: view('valley', [-119.676, 37.7171, -119.547, 37.7457]),
+    village: view('village', [7.70, 46.00, 7.72, 46.02]), noBox: view('village', null),
+    city: view('city', [-105.11, 39.61, -104.6, 39.91]),
+    country: view('country', [5.96, 45.8, 10.5, 47.8]),
+    state: view('state', [-124.4, 32.5, -114.1, 42.0]), house: view('house', null),
+    unknown: view('thing', null), park: view('national_park', [-119.9, 37.5, -119.2, 38.2]),
+    fiji: view('country', [176.9, -19.2, -178.5, -16.1]), bad: O.bboxKm([1, 2, 3]),
+    peak: view(null, null, 'peak'), seconds: [0, 4000, 8000, 20000].map(O.flightSeconds) };
+""")
+
+
+def test_place_views_fit_the_place(ran):
+    r = ran["place_views"]
+    assert r["valley"] == [9000, -30]
+    assert r["village"] == [2000, -30] or 2000 < r["village"][0] < 4000
+    assert r["noBox"] == [5000, -30]
+    assert r["city"] == [35000, -45]
+    assert r["country"][1] == -90 and 400e3 < r["country"][0] < 500e3
+    assert r["state"][1] == -90 and r["house"] == [700, -35]
+    assert r["unknown"] == [12000, -40]
+    assert r["park"][1] == -60 and 90e3 < r["park"][0] < 120e3
+    assert r["fiji"][0] < 800e3  # across the antimeridian, not round the world
+    assert r["bad"] is None and r["peak"] == [9000, -20]
+    assert r["seconds"] == [3, 4, 5, 5]
 
 
 scenario("exact_id_flies_at_once", r"""
@@ -269,8 +348,8 @@ scenario("peak_and_aircraft", r"""
   var d2 = k.ctx.viewer.camera.flown;
   return { rows: res.results.map(function (r) { return [r.kind, r.name, r.tier, r.detail]; }),
     selected: k.ctx.viewer.selectedEntity && k.ctx.viewer.selectedEntity.id,
-    plane: [d1.lon, d1.lat, d1.h], peak: [d2.destination.h,
-      Math.round(d2.orientation.pitch * 180 / Math.PI)],
+    plane: [d1.lon, d1.lat, d1.h], peak: [d2.sphere.center.h,
+      d2.offset.range, Math.round(d2.offset.pitch * 180 / Math.PI)],
     summit: summit, feed: k.feed, requests: REQUESTS.length };
 """)
 
@@ -280,7 +359,7 @@ def test_aircraft_on_the_globe_and_peaks(ran):
     assert r["rows"] == [["aircraft", "UAL123", 1, "A1B2C3 | United States"]]
     assert r["selected"] == "flight-a1b2c3"
     assert r["plane"] == [-104.7, 39.9, 50000]
-    assert r["peak"] == [13401, -35]
+    assert r["peak"] == [4401, 9000, -20]
     assert r["summit"] == [{"id": 9, "name": "Mount Elbert", "lat": 39.1178, "lon": -106.4454,
                             "elev_m": 4401, "prom_m": 2772}]
     assert r["feed"] == ["Search: aircraft UAL123", "Search: peak Mount Elbert (4401 m)"]

@@ -182,6 +182,8 @@ var Cesium = {
   Cartographic: { fromCartesian: function (p) {
     return p ? { latitude: p.lat * Math.PI / 180, longitude: p.lon * Math.PI / 180,
       height: p.h || 0 } : undefined; } },
+  BoundingSphere: function (c, r) { this.center = c; this.radius = r; },
+  HeadingPitchRange: function (h, p, r) { this.heading = h; this.pitch = p; this.range = r; },
   Math: { toRadians: function (d) { return d * Math.PI / 180; } },
   JulianDate: { toDate: function (j) { return j; } }
 };
@@ -206,6 +208,8 @@ function makeViewer(opts) {
     flights: [], positionCartographic: { height: opts.height || 2e7, latitude: 0, longitude: 0 },
     moveEnd: new CEvent(), moveStart: new CEvent(),
     flyTo: function (o) { this.flights.push(o); this.flown = o; },
+    flyToBoundingSphere: function (s, o) { this.flights.push(o);
+      this.flown = { sphere: s, offset: o.offset, duration: o.duration }; },
     cancelFlight: function () { this.cancelled = (this.cancelled || 0) + 1; },
     pickEllipsoid: function (pos) {
       if (!pos || pos.x < 0) return undefined;

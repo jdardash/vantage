@@ -87,6 +87,7 @@ from sda.routes.smallbodies import router as smallbodies_router
 from sda.routes.solar import router as solar_router
 from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
+from sda.routes.suggest import router as suggest_router
 from sda.routes.summit import router as summit_router
 from sda.routes.system import router as system_router
 from sda.routes.tracks import router as tracks_router
@@ -1131,6 +1132,7 @@ app.include_router(places_router)
 app.include_router(wayback_router)
 app.include_router(mapsoverlays_router)
 app.include_router(knowledge_router)
+app.include_router(suggest_router)
 app.include_router(directions_router)
 app.include_router(streetlevel_router)
 app.include_router(conjlive_router)

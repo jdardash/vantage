@@ -4191,11 +4191,9 @@ async function doSearch(query) {
       div.addEventListener('click', function() {
         var lat = parseFloat(this.dataset.lat);
         var lon = parseFloat(this.dataset.lon);
-        viewer.camera.flyTo({
-          destination: Cesium.Cartesian3.fromDegrees(lon, lat, 50000),
-          orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },
-          duration: 2.0,
-        });
+        if (window.SDAOmniSearch) {
+          SDAOmniSearch.flyToTarget(viewer, lon, lat, SDAOmniSearch.placeView({ kind: 'place' }));
+        }
         addIntelItem('Search: flying to ' + this.querySelector('.sr-name').textContent);
         closeSearch();
       });

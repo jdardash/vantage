@@ -49,6 +49,7 @@ from pydantic import BaseModel, Field
 
 from sda import cameras as camera_catalog
 from sda import peaks as peak_catalog
+from sda import photon
 from sda.propagator import build_satrec, datetime_to_jd, propagate_at
 from sda.tle_store import TLEStore, decode_catalog_field
 
@@ -468,6 +469,14 @@ def clear_place_cache() -> None:
     _place_last = 0.0
 
 
+async def _places_from_photon(raw: str) -> list[dict[str, Any]]:
+    """Places in proxy_geocode's shape, for when Nominatim does not answer."""
+    rows, _ = await photon.suggest(raw, 8)
+    return [
+        {**r, "name": ", ".join(p for p in (r["name"], r["detail"]) if p)} for r in rows
+    ]
+
+
 async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str]:
     from sda.routes.worldview import proxy_geocode
 
@@ -489,10 +498,12 @@ async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str
                 try:
                     data = await proxy_geocode(raw)
                 except Exception:
-                    return [], "error"
+                    data = {"error": "Nominatim request failed"}
                 rows = [r for r in (data.get("results") or []) if isinstance(r, dict)]
                 if data.get("error"):
-                    return [], "error"
+                    rows = await _places_from_photon(raw)
+                    if not rows:
+                        return [], "error"
                 if len(_place_cache) >= PLACE_CACHE_MAX:
                     _place_cache.pop(next(iter(_place_cache)))
                 _place_cache[key] = (time.monotonic(), rows)
@@ -510,7 +521,7 @@ async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str
         out.append(_result(
             "place", f"place-{i}", short or "Place", full, tier,
             lat=row.get("lat"), lon=row.get("lon"), type=row.get("type"), rank=i,
-            importance=importance,
+            importance=importance, bbox=row.get("bbox"),
         ))
     # Inside a tier, Nominatim's importance first, then its own order.
     out.sort(key=lambda r: (r["tier"], -(r["extra"].get("importance") or 0.0),

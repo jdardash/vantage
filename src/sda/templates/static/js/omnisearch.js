@@ -36,6 +36,7 @@
   var STYLE_ID = 'sda-omnisearch-style';
   var DEFAULT_LIMIT = 12;
   var TYPE_DELAY_MS = 180;
+  var SUGGEST_DELAY_MS = 250; // further pause before place names are looked up
   var CACHE_TTL_MS = 60000;
   var CACHE_MAX = 60;
   var KINDS = ['coordinate', 'satellite', 'aircraft', 'camera', 'peak', 'place', 'layer'];
@@ -158,6 +159,112 @@
   }
 
   function standoffKm(altKm) { return Math.max(1200, Math.min(altKm * 0.6, 25000)); }
+
+  // -- how far away to stop --------------------------------------------
+
+  var DEG_KM = 111.2;
+  var SETTLEMENT = ['town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'quarter', 'borough',
+    'valley', 'isolated_dwelling', 'city_block', 'locality'];
+  var SPOT = ['house', 'building', 'residential', 'apartments', 'street', 'road', 'attraction', 'hotel',
+    'restaurant', 'museum', 'monument', 'stadium', 'station', 'school', 'university'];
+
+  function clampTo(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function distanceKm(a, b) {
+    var r = Math.PI / 180;
+    var h = Math.pow(Math.sin((b.lat - a.lat) * r / 2), 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) *
+      Math.pow(Math.sin((b.lon - a.lon) * r / 2), 2);
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // Diagonal of [west, south, east, north] degrees in km, or null.
+  function bboxKm(box) {
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(isNum)) return null;
+    var dLon = box[2] - box[0];
+    if (dLon < 0) dLon += 360; // across the antimeridian
+    var x = Math.min(dLon, 180) * DEG_KM * Math.cos((box[1] + box[3]) / 2 * Math.PI / 180);
+    var y = (box[3] - box[1]) * DEG_KM;
+    return Math.sqrt(x * x + y * y);
+  }
+
+  // Where a search row is seen from: metres from the target and degrees of
+  // pitch. A village is seen from a slope a few km away, a country from above.
+  function placeView(row) {
+    var extra = (row && row.extra) || {};
+    var kind = row && row.kind;
+    var type = String(extra.type || '').toLowerCase();
+    var d = bboxKm(extra.bbox);
+    if (kind === 'peak' || type === 'peak' || type === 'volcano') return { range: 9000, pitch: -20 };
+    if (kind === 'coordinate') return { range: 6000, pitch: -35 };
+    if (SETTLEMENT.indexOf(type) >= 0) {
+      return { range: d === null ? 5000 : clampTo(d * 900, 2000, 9000), pitch: -30 };
+    }
+    if (type === 'city' || type === 'municipality') {
+      return { range: d === null ? 15000 : clampTo(d * 800, 6000, 35000), pitch: -45 };
+    }
+    if (type === 'country' || type === 'continent' || type === 'ocean') {
+      return { range: d === null ? 2.5e6 : clampTo(d * 1100, 2e5, 1.2e7), pitch: -90 };
+    }
+    if (SPOT.indexOf(type) >= 0 && (d === null || d < 3)) {
+      return { range: d === null ? 700 : clampTo(d * 1600, 500, 3000), pitch: -35 };
+    }
+    if (d === null) {
+      if (type === 'state' || type === 'region' || type === 'province') return { range: 8e5, pitch: -75 };
+      if (type === 'county') return { range: 1e5, pitch: -60 };
+      return { range: 12000, pitch: -40 };
+    }
+    if (d < 60) return { range: clampTo(d * 1100, 700, 66000), pitch: -40 };
+    if (d < 400) return { range: d * 1100, pitch: -60 };
+    return { range: Math.min(d * 1100, 1.2e7), pitch: -90 };
+  }
+
+  // Three seconds next door, five to the other side of the planet.
+  function flightSeconds(km) { return 3 + 2 * Math.min(1, Math.max(0, km) / 8000); }
+
+  var flightSeq = 0;
+
+  // Height of the ground in metres at a point: what the globe has drawn, else
+  // one terrain sample given 0.8 s, else the ellipsoid.
+  function groundHeight(C, viewer, lon, lat) {
+    var tp = viewer.terrainProvider;
+    if (!tp || tp instanceof C.EllipsoidTerrainProvider) return null;
+    var carto = C.Cartographic.fromDegrees(lon, lat);
+    return new Promise(function (resolve) {
+      var t = global.setTimeout(function () { resolve(0); }, 800);
+      C.sampleTerrain(tp, 11, [carto]).then(function (out) {
+        global.clearTimeout(t);
+        resolve(out[0] && isNum(out[0].height) ? out[0].height : 0);
+      }, function () { global.clearTimeout(t); resolve(0); });
+    });
+  }
+
+  // Fly so the target sits in the middle of the screen. Returns false when the
+  // page cannot fly there; the flight may start up to 0.8 s later.
+  function flyToTarget(viewer, lon, lat, view, groundM) {
+    var C = global.Cesium;
+    if (!C || !viewer || !isNum(lon) || !isNum(lat)) return false;
+    var seq = ++flightSeq;
+    var cam = viewer.camera;
+    function start(h) {
+      if (seq !== flightSeq) return;
+      try {
+        if (typeof cam.cancelFlight === 'function') cam.cancelFlight();
+        var p = cam.positionCartographic;
+        var km = p ? distanceKm({ lat: p.latitude * 180 / Math.PI, lon: p.longitude * 180 / Math.PI },
+          { lat: lat, lon: lon }) : 8000;
+        cam.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon, lat, h || 0), 0), {
+          offset: new C.HeadingPitchRange(0, C.Math.toRadians(view.pitch), view.range),
+          duration: flightSeconds(km)
+        });
+      } catch (e) { /* the page is going away */ }
+    }
+    if (typeof cam.flyToBoundingSphere !== 'function') return false;
+    var h = null;
+    try { h = isNum(groundM) ? groundM : groundHeight(C, viewer, lon, lat); } catch (e) { h = null; }
+    if (h && typeof h.then === 'function') h.then(start);
+    else start(h);
+    return true;
+  }
 
   // Cesium entity properties are PropertyBags in the page and plain values in
   // tests; read either.
@@ -312,21 +419,49 @@
 
     function getServer(q, full) {
       if (m.serverGone || typeof global.fetch !== 'function') return Promise.resolve(null);
-      var url = searchUrl(ctx.api, q, { full: full });
+      return getJson(searchUrl(ctx.api, q, { full: full }), function () { return true; }, function () {
+        m.serverGone = true;
+      });
+    }
+
+    function getJson(url, keep, onMissing) {
       var hit = m.cache[url];
       var now = Date.now();
       if (hit && now - hit.at < CACHE_TTL_MS) return Promise.resolve(hit.data);
       return global.fetch(url).then(function (r) {
-        if (r.status === 404) { m.serverGone = true; return null; }
+        if (r.status === 404) { if (onMissing) onMissing(); return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (data) {
         if (!data) return null;
+        if (!keep(data)) return data;
         var keys = Object.keys(m.cache);
         if (keys.length >= CACHE_MAX) delete m.cache[keys[0]];
         m.cache[url] = { at: now, data: data };
         return data;
       });
+    }
+
+    // Place names while typing. Photon answers these; Nominatim, which the
+    // full search asks, forbids search-as-you-type.
+    function suggest(q) {
+      if (m.serverGone || typeof global.fetch !== 'function') return Promise.resolve([]);
+      return getJson((ctx.api || '') + '/api/suggest?q=' + encodeURIComponent(q) + '&limit=6', function (d) {
+        return d.status === 'ok';
+      }).then(function (d) { return d && Array.isArray(d.results) ? d.results : []; }, function () { return []; });
+    }
+
+    // Suggestions added to a result list, without one that repeats a row
+    // already there (a peak in the local catalog, say).
+    function withPlaces(res, places) {
+      var fresh = places.filter(function (p) {
+        return !res.results.some(function (r) {
+          return (r.kind === 'place' || r.kind === 'peak') && fold(r.name) === fold(p.name) &&
+            isNum(r.lat) && isNum(r.lon) && distanceKm(r, p) < 5;
+        });
+      });
+      return { query: res.query, full: res.full, server: res.server, failed: res.failed, suggested: true,
+        results: mergeResults(res.results.concat(fresh), res.query, DEFAULT_LIMIT) };
     }
 
     // Everything for one query: { query, full, results, server, failed }.
@@ -421,8 +556,7 @@
         return true;
       }
       if (r.kind === 'peak') {
-        var elev = isNum(extra.elev_m) ? extra.elev_m : 0;
-        flew = flyTo(r.lon, r.lat - 0.12, elev + 9000, -35);
+        flew = flyToTarget(viewer, r.lon, r.lat, placeView(r), isNum(extra.elev_m) ? extra.elev_m : 0);
         var summit = global.SDASummit;
         if (summit && typeof summit.open === 'function') {
           try {
@@ -433,7 +567,7 @@
         note('Search: peak ' + r.name + (isNum(extra.elev_m) ? ' (' + Math.round(extra.elev_m) + ' m)' : ''));
         return true;
       }
-      flew = flyTo(r.lon, r.lat, r.kind === 'coordinate' ? 20000 : 50000, -45);
+      flew = flyToTarget(viewer, r.lon, r.lat, placeView(r));
       note('Search: flying to ' + r.name);
       return flew;
     }
@@ -466,6 +600,7 @@
             detail: m.serverGone ? 'Map tools place search' : 'Places, and a live aircraft lookup',
             tier: TIER.OTHER });
         }
+        var held = v.moved && v.keep ? v.keep : null;
         list.replaceChildren();
         v.rows.forEach(function (r, i) {
           var row = el('div', 'search-result' + (r.kind === 'more' ? ' os-more' : ''));
@@ -476,8 +611,11 @@
           row.addEventListener('click', function () { choose(i); });
           list.appendChild(row);
         });
-        v.active = 0;
-        v.moved = false;
+        // Suggestions arriving late must not move the row under the cursor keys.
+        v.active = held ? Math.max(0, v.rows.findIndex(function (r) {
+          return r.kind === held.kind && r.id === held.id; })) : 0;
+        v.moved = !!held;
+        v.keep = null;
         paintActive();
         var n = res.results.length;
         if (n) say(n + ' result' + (n === 1 ? '' : 's') + (res.failed ? '; the search service did not answer' : ''));
@@ -501,7 +639,29 @@
         return search(q, { full: full }).then(function (res) {
           if (seq !== v.seq) return null;
           render(res);
+          if (!full && v.pending) { v.pending = false; queueSuggest(q, seq); }
           return res;
+        });
+      }
+
+      function queueSuggest(q, seq) {
+        if (q.length < 3 || m.serverGone || /^\d+$/.test(q) || coordinateRow(q)) return;
+        v.timer = global.setTimeout(function () {
+          v.timer = null;
+          suggest(q).then(function (places) {
+            if (seq !== v.seq || !v.last || v.last.query !== q || v.last.full) return;
+            if (!places.length) return;
+            v.keep = v.rows[v.active];
+            render(withPlaces(v.last, places));
+          });
+        }, SUGGEST_DELAY_MS);
+      }
+
+      // Enter on a word that has only been half looked up: look it up in
+      // full, then go to the first thing found.
+      function widenAndGo() {
+        return run(true).then(function (res) {
+          if (res && res.results.length) choose(0);
         });
       }
 
@@ -509,6 +669,7 @@
         var r = v.rows[i];
         if (!r) return false;
         if (r.kind === 'more') { run(true); return true; }
+        v.stop();
         pick(r);
         close();
         return true;
@@ -533,11 +694,12 @@
           var fresh = v.last && v.last.query === q;
           var top = v.rows[v.active];
           // A row the user chose, an exact hit, or a list that already holds
-          // places: fly. Otherwise widen the search first.
-          if (fresh && top && (v.moved || v.last.full || (top.kind !== 'more' && top.tier === TIER.EXACT))) {
+          // places: fly. Otherwise look the places up, then fly.
+          if (fresh && top && (v.moved || v.last.full || (top.kind !== 'more' &&
+              (top.tier === TIER.EXACT || (v.last.suggested && top.tier < TIER.OTHER))))) {
             choose(v.active);
           } else {
-            run(true);
+            widenAndGo();
           }
         } else if (e.key === 'Escape') {
           e.preventDefault();
@@ -553,7 +715,7 @@
       input.addEventListener('keydown', onKey);
       input.addEventListener('input', function () {
         if (v.timer) global.clearTimeout(v.timer);
-        v.timer = global.setTimeout(function () { v.timer = null; run(false); }, TYPE_DELAY_MS);
+        v.timer = global.setTimeout(function () { v.timer = null; v.pending = true; run(false); }, TYPE_DELAY_MS);
       });
       v.run = run;
       v.choose = choose;
@@ -707,6 +869,10 @@
     aircraftTier: aircraftTier,
     mergeResults: mergeResults,
     searchUrl: searchUrl,
-    standoffKm: standoffKm
+    standoffKm: standoffKm,
+    bboxKm: bboxKm,
+    placeView: placeView,
+    flightSeconds: flightSeconds,
+    flyToTarget: flyToTarget
   };
 })(typeof window !== 'undefined' ? window : this);

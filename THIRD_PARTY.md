@@ -371,6 +371,7 @@ project's own, shared with `static/js/omnisearch.js`.
 | Categorical colour ramp | Tableau 10 colours (the matplotlib `tab10` list) | Colour values only |
 | Address geocoding, `src/sda/geocode_batch.py` and `POST /api/geocode/batch` | OpenStreetMap Nominatim (`nominatim.openstreetmap.org/search`), one request a second through `hostthrottle`, a generic `vantage/` User-Agent, answers cached 30 days, at most 500 addresses a batch | OpenStreetMap data (ODbL), credited in the import panel; Nominatim usage policy |
 | `tests/data/nominatim_search_white_house.json` | One live Nominatim search answer captured 2026-11-23 | ODbL |
+| Place names while typing, `src/sda/photon.py` and `GET /api/suggest` | Photon by komoot (`photon.komoot.io/api`), asked after a pause in typing, half a second apart through `hostthrottle`, a generic `vantage/` User-Agent, answers cached a day; also the fallback when Nominatim does not answer | OpenStreetMap data (ODbL), credited on the globe; Photon's public server asks for fair use |
 | Test fixtures in `tests/data/importer/` | Written by `tests/data/importer/make_fixtures.py` (stdlib only); city coordinates and populations rounded from public figures | Ours |
 ## Area search with Claude (task A5)
 
