@@ -69,6 +69,9 @@
 
   // ---------------------------------------------------------------- bytes and text
 
+  // Nothing is measured on, or read off, Google's 3D tiles (photorule.js).
+  function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
+
   function toBytes(data) {
     if (data == null) return new Uint8Array(0);
     if (data instanceof Uint8Array) return data;
@@ -1914,7 +1917,7 @@
     }
 
     function pickLatLon(pos) {
-      if (!pos) return null;
+      if (!pos || onGoogle()) return null;
       var hit = null;
       if (scene.globe && scene.globe.show !== false && typeof scene.globe.pick === 'function' &&
           typeof camera.getPickRay === 'function') {
@@ -1966,6 +1969,14 @@
     }
 
     buildPanel();
+
+    // Files stay on the person's disk, and what was opened from them does not survive a reload.
+    if (global.SDARecover && global.SDARecover.unsaved) {
+      global.SDARecover.unsaved('importer', function () {
+        var n = m.layers.length;
+        return n ? { what: n === 1 ? 'the file opened in Import' : n + ' files opened in Import' } : null;
+      });
+    }
 
     function destroy() {
       m.destroyed = true;

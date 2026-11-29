@@ -97,6 +97,29 @@ return {
 };
 """)
 
+scenario("route_over_a_reload", r"""
+var WORK = {};
+window.SDARecover = { unsaved: function (key, read, put, save) { WORK[key] = { read: read, put: put, save: save }; } };
+route('/api/directions', DRIVE);
+SDADirections.init(ctx);
+inputs()[0].value = '12.0, 8.52'; inputs()[1].value = '11.98, 8.545';
+var none = null, st;
+await SDADirections.go(); await settle();
+var kept = JSON.parse(JSON.stringify(WORK.directions.read()));
+// The page again, with nothing in it, and no answer to be had.
+route('/api/directions', {}, 500);
+var fresh = { viewer: makeViewer(), mount: new El('div'), api: '', addIntelItem: function () {} };
+var posts = POSTS.length;
+SDADirections.init(fresh);
+var empty = WORK.directions.read();
+WORK.directions.put(kept.state);
+ctx = fresh;
+var ds = fresh.viewer.dataSources.list[0];
+return { what: kept.what, empty: empty, typed: inputs().map(function (i) { return i.value; }), posts: POSTS.length - posts,
+  line: ds.entities.values.filter(function (e) { return e.polyline; }).length,
+  total: byClass(fresh.mount, 'sdadir-total')[0].textContent, flew: !!fresh.viewer.camera.flown };
+""")
+
 scenario("drive", r"""
 route('/api/directions', DRIVE);
 SDADirections.init(ctx);
@@ -493,3 +516,11 @@ def test_the_route_is_framed_clear_of_the_drawer(tmp_path):
     assert x1 - x0 > 600  # it fills the open part, not a corner of it
     (x0, y0), (x1, y1) = r["phone"]
     assert 0 < x0 < x1 < 390 and 60 < y0 < y1 < 844 - 520
+
+
+@needs_node
+def test_a_route_comes_back_after_a_graphics_loss_without_asking_the_router(ran):
+    r = value(ran, "route_over_a_reload")
+    assert r["what"] == "the route" and r["empty"] is None
+    assert r["typed"] == ["12.00000, 8.52000", "11.98000, 8.54500"] and r["posts"] == 0
+    assert r["line"] >= 1 and r["total"] and r["flew"] is False

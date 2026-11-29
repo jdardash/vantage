@@ -113,6 +113,8 @@ this.MediaRecorder = MediaRecorder;
 
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+// The real page has the credits; a page without them saves nothing (below).
+window.SDACredits = { barred: function () { return ''; } };
 // A viewer whose renders resize the canvas like Cesium and raise postRender.
 function page() {
   var mount = document.createElement('div');
@@ -247,13 +249,44 @@ var out = [];
 window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
 await SDACapture.saveImage(1, { download: false }).catch(function (e) { out.push(e.message); });
 await SDACapture.record(5, { download: false }).catch(function (e) { out.push(e.message); });
-window.SDACredits = undefined;
+window.SDACredits = { barred: function () { return ''; } };
 var pr = SDACapture.record(5, { download: false });
 pr.catch(function () {});
 window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
 for (var i = 0; i < 4; i++) p.viewer.scene.postRender.raiseEvent(p.viewer.scene);
 out.push(byClass(p.mount, 'sdacapture-status')[0].textContent, OPS.filter(function (o) { return o[0] === 'image'; }).length);
 return out;
+""",
+    "barred_at_the_grab": r"""
+var p = start(), said = '';
+p.viewer.scene.globe.tilesLoaded = false;
+var saving = SDACapture.saveImage(2, { download: false }).catch(function (e) { said = e.message; });
+p.viewer.scene.postRender.raiseEvent(p.viewer.scene);
+window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+p.viewer.scene.globe.tilesLoaded = true;
+p.viewer.scene.postRender.raiseEvent(p.viewer.scene);
+await saving;
+return [said, OPS.filter(function (o) { return o[0] === 'image'; }).length, p.viewer.resolutionScale];
+""",
+    "recording_at_a_loss": r"""
+var WORK = {};
+window.SDARecover = { unsaved: function (key, read, put, save) { WORK[key] = { read: read, put: put, save: save }; } };
+var p = start();
+var idle = WORK.capture.read();
+var pr = SDACapture.record(5, { download: false });
+var busy = WORK.capture.read();
+await WORK.capture.save();
+var blob = await pr;
+return [idle, busy, blob.size > 0, WORK.capture.read()];
+""",
+    "no_credits_no_picture": r"""
+var p = start(), out = [];
+window.SDACredits = undefined;
+await SDACapture.saveImage(1, { download: false }).catch(function (e) { out.push(e.message); });
+await SDACapture.record(5, { download: false }).catch(function (e) { out.push(e.message); });
+window.SDACredits = {};
+await SDACapture.saveImage(1, { download: false }).catch(function (e) { out.push(e.message); });
+return [out.length, out.every(function (t) { return /credits did not load/.test(t); }), OPS.length];
 """,
     "image_waits_for_tiles": r"""
 var p = start();
@@ -606,3 +639,15 @@ def test_google_imagery_is_not_saved_or_filmed(ran):
     """Refused at the start, and a recording stops when the tiles come on under it."""
     said = "Google does not allow it."
     assert value(ran, "barred") == [said, said, "Finishing the movie...", 1]
+
+
+def test_google_coming_on_while_the_finer_tiles_load_is_caught_at_the_grab(ran):
+    assert value(ran, "barred_at_the_grab") == ["Google does not allow it.", 0, 1.25]  # and the scale is put back
+
+
+def test_without_the_credits_nothing_is_saved_or_filmed(ran):
+    assert value(ran, "no_credits_no_picture") == [3, True, 0]
+
+
+def test_a_recording_is_told_to_recover_and_can_be_saved_first(ran):
+    assert value(ran, "recording_at_a_loss") == [None, {"what": "the recording"}, True, None]

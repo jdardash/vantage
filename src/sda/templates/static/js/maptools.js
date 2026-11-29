@@ -2714,8 +2714,11 @@
       var g = C.Cartographic.fromCartesian(c);
       if (!g) return null;
       var p = { lat: g.latitude * R2D, lon: wrapLon(g.longitude * R2D), height: g.height };
+      // A height read off Google's tiles is theirs: it is not shown, measured or kept.
+      if (onGoogle()) p.height = undefined;
       return validLatLon(p.lat, p.lon) ? p : null;
     }
+    function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
     function exaggeration() {
       if (isNum(scene.verticalExaggeration)) return scene.verticalExaggeration || 1;
       if (scene.globe && isNum(scene.globe.terrainExaggeration)) return scene.globe.terrainExaggeration || 1;
@@ -2752,7 +2755,7 @@
       ui.rLat.textContent = formatDecimal(p.lat, p.lon, 5);
       ui.rDms.textContent = toDMS(p.lat, 'lat', 1) + '  ' + toDMS(p.lon, 'lon', 1);
       ui.rMgrs.textContent = toMGRS(p.lat, p.lon, 5) || 'MGRS: polar cap (UPS)';
-      ui.rElev.textContent = terrainLive()
+      ui.rElev.textContent = terrainLive() && isNum(p.height)
         ? 'Elev ' + fixed(p.height / exaggeration(), 0) + ' m / ' + fixed(p.height / exaggeration() / FT, 0) + ' ft'
         : '';
     }
@@ -3240,6 +3243,10 @@
       if (!s || !p) return false;
       var t = s.tool;
       if (t.kind === 'pin') { addPin(p.lat, p.lon); return true; }
+      if (t.id === 'height' && onGoogle()) {
+        status("Heights are not measured on Google's 3D tiles: its terms do not allow it. Choose another basemap first.");
+        return false;
+      }
       if (t.kind === 'circle') { addRings(p.lat, p.lon); return true; }
       var ll = [round7(p.lon), round7(p.lat)];
       var last = s.points[s.points.length - 1];
@@ -3781,7 +3788,7 @@
       var mgrs = toMGRS(p.lat, p.lon, 5);
       [decimal, toDMS(p.lat, 'lat', 2) + '  ' + toDMS(p.lon, 'lon', 2),
         mgrs ? 'MGRS ' + mgrs : 'MGRS: polar cap (UPS)', formatUTM(p.lat, p.lon) ? 'UTM ' + formatUTM(p.lat, p.lon) : '',
-        terrainLive() ? 'Elev ' + elevText(p.height / exaggeration()) : 'Elev: terrain off'
+        !terrainLive() ? 'Elev: terrain off' : isNum(p.height) ? 'Elev ' + elevText(p.height / exaggeration()) : ''
       ].forEach(function (line) { if (line) box.appendChild(el('div', null, line)); });
       var place = el('div', null, 'Place: looking up...');
       box.appendChild(place);
@@ -3916,8 +3923,34 @@
       }));
       actions.appendChild(button('Cancel', 'Keep what was there', function () { openCard(d.id); }));
       box.appendChild(actions);
+      m.writing = { id: d.id, area: area, url: url, was: d.description + '\n' + (d.photo || '') };
       if (typeof area.focus === 'function') { try { area.focus(); } catch (err) { /* not focusable */ } }
     }
+
+    // A line being drawn and a card being written, over a graphics loss (recover.js).
+    function unfinished() {
+      var s = m.session;
+      var w = m.writing;
+      var out = {};
+      if (s && s.points.length) out.session = { tool: s.tool.id, points: s.points.slice(), heights: s.heights.slice() };
+      if (w && m.card && m.card.contains && m.card.contains(w.area) && w.area.value + '\n' + (w.url.value || '') !== w.was) {
+        out.card = { id: w.id, text: String(w.area.value), photo: String(w.url.value || '') };
+      }
+      return out.session || out.card ? { what: out.card ? 'the placemark text' : 'the line being drawn', state: out } : null;
+    }
+
+    function putBack(state) {
+      if (state.session && startTool(state.session.tool)) {
+        state.session.points.forEach(function (p, i) {
+          if (Array.isArray(p) && validLatLon(p[1], p[0])) addPoint({ lat: p[1], lon: p[0], height: state.session.heights[i] });
+        });
+      }
+      if (state.card && openCard(state.card.id, null, true) && m.writing) {
+        m.writing.area.value = String(state.card.text).slice(0, MAX_DESCRIPTION);
+        m.writing.url.value = state.card.photo;
+      }
+    }
+    if (global.SDARecover && global.SDARecover.unsaved) global.SDARecover.unsaved('maptools', unfinished, putBack);
 
     function openCard(id, pos, editing) {
       var d = store.get(id);
@@ -4151,8 +4184,14 @@
 
     // The globe's WebGL buffer is valid only inside the frame that drew it
     // (preserveDrawingBuffer is off), so the copy happens in postRender.
+    function barred() {
+      var credits = global.SDACredits;
+      return credits && typeof credits.barred === 'function' ? credits.barred('export')
+        : 'The credits did not load, so it is not known whose picture this is and nothing is saved.';
+    }
+
     function screenshot() {
-      var no = global.SDACredits && global.SDACredits.barred ? global.SDACredits.barred('export') : '';
+      var no = barred();
       if (no) { status(no); return Promise.reject(new Error(no)); }
       return new Promise(function (resolve, reject) {
         var done = false;
@@ -4162,6 +4201,8 @@
           done = true;
           if (typeof remove === 'function') remove();
           try {
+            // Asked again: Google may have come on since the button.
+            if (barred()) throw new Error(barred());
             var src = scene.canvas;
             var W = src.width;
             var H = src.height;
@@ -4220,6 +4261,8 @@
     function exportFile(kind) {
       var list = store.list();
       if (!list.length) { status('Nothing to export yet.'); return null; }
+      // Points may have been picked on Google's tiles, which nothing may be drawn from and saved.
+      if (barred()) { status(barred()); return null; }
       var isKml = kind === 'kml';
       var text = isKml ? drawingsToKML(list) : JSON.stringify(drawingsToGeoJSON(list), null, 1);
       download('sda-annotations-' + stamp() + (isKml ? '.kml' : '.geojson'), text,

@@ -34,6 +34,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 PRELUDE = r"""
 var window = this;
+window.SDACredits = { barred: function () { return ''; } };
 var D2R = Math.PI / 180;
 var downloads = [];
 var clipLog = [];
@@ -2311,3 +2312,105 @@ def test_kml_photo_overlay_drawn_as_photo(ran):
     assert r["type"] == "KML photo overlay"
     assert r["rows"]["PHOTO"] == "https://example.org/summit.jpg" and r["rows"]["DESCRIPTION"] == "From the cairn"
     assert "2 photo overlays shown as photos at their points" in r["status"]
+
+
+scenario("screenshot_barred_at_the_grab", r"""
+  var s = start();
+  var scene = s.ctx.viewer.scene;
+  var shot = s.mt.action('screenshot');
+  window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+  scene.postRender.fns.slice().forEach(function (f) { f(scene); });
+  try { await shot; } catch (e) { /* said in the status */ }
+  return [s.mt.ui.status.textContent, downloads.length];
+""")
+
+scenario("export_barred", r"""
+  var s = start(), out = [];
+  s.mt.importText ? 0 : 0;
+  s.mt.action('goto');
+  s.mt.addPin(48.8584, 2.2945, 'Tower');
+  function tryAll() { var r = ['geojson', 'kml'].map(function (k) { return !!s.mt.exportFile(k); }); return [r, downloads.length, s.mt.ui.status.textContent]; }
+  window.SDACredits = { barred: function (use) { return use === 'export' ? 'Google does not allow it.' : ''; } };
+  out.push(tryAll());
+  window.SDACredits = undefined; out.push(tryAll());
+  window.SDACredits = { barred: function () { return ''; } };
+  out.push(tryAll());
+  return out;
+""")
+
+scenario("heights_on_google", r"""
+  var s = start(), mt = s.mt, sc = s.ctx.viewer.scene, on = true;
+  window.SDAPhotoRule = { on: function () { return on; }, own: function (x) { return x; }, mark: function (x) { return x; } };
+  sc.globe.show = false;
+  sc.pickPositionSupported = true;
+  sc.pickPosition = function (pos) { return { lon: -10 + pos.x * 0.02, lat: 6 - pos.y * 0.02, h: 777.7 }; };
+  byText(s.ctx.mount, 'Height').click();
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  var told = mt.ui.status.textContent;
+  mt.cancel();
+  mt.state.lastMove = 0;
+  act(mt, 'MOUSE_MOVE', at(lonX(1), latY(1)));
+  var cursor = mt.state.cursor;
+  var text = findAll(document.body, function () { return true; }).concat(findAll(s.ctx.mount, function () { return true; })).map(function (n) { return n._text; }).join(' ');
+  byText(s.ctx.mount, 'Distance').click();
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  act(mt, 'LEFT_CLICK', at(lonX(2), latY(2)));
+  document.fire('keydown', { key: 'Enter' });
+  var kept = localStorage.getItem(window.SDAMapTools.STORE_KEYS.drawings) || '';
+  on = false;
+  byText(s.ctx.mount, 'Height').click();
+  act(mt, 'LEFT_CLICK', at(lonX(1), latY(1)));
+  return { told: told, height: cursor && cursor.height === undefined, shown: /77[78]/.test(text), kept: /777|778/.test(kept),
+    line: /LineString|"line"/.test(kept), after: mt.ui.status.textContent !== told };
+""")
+
+
+def test_google_coming_on_before_the_frame_is_caught_at_the_grab(ran):
+    assert ran["screenshot_barred_at_the_grab"] == ["Screenshot failed: Google does not allow it.", 0]
+
+
+def test_drawings_are_not_saved_to_a_file_while_google_is_on(ran):
+    google, nothing, free = ran["export_barred"]
+    assert google == [[False, False], 0, "Google does not allow it."]
+    assert nothing[:2] == [[False, False], 0] and "credits did not load" in nothing[2]
+    assert free[:2] == [[True, True], 2]
+
+
+def test_no_height_is_read_shown_or_kept_off_google_s_mesh(ran):
+    r = ran["heights_on_google"]
+    assert "not measured on Google" in r["told"]
+    assert r == {"told": r["told"], "height": True, "shown": False, "kept": False, "line": True, "after": True}
+
+
+scenario("work_over_a_reload", r"""
+  var WORK = {};
+  window.SDARecover = { unsaved: function (key, read, put, save) { WORK[key] = { read: read, put: put, save: save }; } };
+  var s = start(), mt = s.mt;
+  var idle = WORK.maptools.read();
+  mt.startTool('dist');
+  var begun = WORK.maptools.read();
+  mt.addPoint({ lat: 1, lon: 2, height: 5 }); mt.addPoint({ lat: 1.5, lon: 2.5, height: 6 });
+  var line = JSON.parse(JSON.stringify(WORK.maptools.read()));
+  mt.cancel();
+  var id = (mt.addPin(48.8584, 2.2945, 'Tower') || {}).id || JSON.parse(localStorage.getItem(window.SDAMapTools.STORE_KEYS.drawings))[0].id;
+  mt.openCard(id, null, true);
+  var untouched = WORK.maptools.read();
+  var area = findAll(document.body, function (n) { return n.tagName === 'TEXTAREA'; })[0];
+  El.prototype.contains = function (o) { return findAll(this, function (n) { return n === o; }).length > 0; };
+  area.value = 'half a note\nand more';
+  var card = JSON.parse(JSON.stringify(WORK.maptools.read()));
+  mt.closeCard();
+  WORK.maptools.put({ session: line.state.session, card: card.state.card });
+  var area2 = findAll(document.body, function (n) { return n.tagName === 'TEXTAREA'; })[0];
+  return { idle: idle, begun: begun, what: [line.what, card.what], untouched: untouched, text: area2 && area2.value,
+    points: mt.state.session.points, saved: JSON.parse(localStorage.getItem(window.SDAMapTools.STORE_KEYS.drawings)).map(function (d) { return d.description; }) };
+""")
+
+
+def test_a_line_and_a_note_being_made_come_back_after_a_graphics_loss(ran):
+    r = ran["work_over_a_reload"]
+    assert r["idle"] is None and r["begun"] is None and r["untouched"] is None
+    assert r["what"] == ["the line being drawn", "the placemark text"]
+    assert r["points"] == [[2, 1], [2.5, 1.5]]
+    assert r["text"] == "half a note\nand more" and r["saved"] == [""]

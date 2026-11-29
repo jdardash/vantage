@@ -723,10 +723,11 @@
         : 'REC starting';
     }
 
-    // Google's tiles may not leave the map (static/js/credits.js).
+    // Google's tiles may not leave the map (static/js/credits.js). No credits, no picture.
     function barred() {
       var credits = global.SDACredits;
-      return credits && credits.barred ? credits.barred('export') : '';
+      return credits && typeof credits.barred === 'function' ? credits.barred('export')
+        : 'The credits did not load, so it is not known whose picture this is and nothing is saved.';
     }
 
     function record(seconds, opts) {
@@ -861,6 +862,21 @@
           ' fps, up to ' + secs + ' s. Esc stops.');
         if (typeof opts.onStart === 'function') opts.onStart(r);
       });
+    }
+
+    // A reload would throw the movie away (recover.js); stopping it here saves what there is.
+    function keepRecording() {
+      var r = m.rec;
+      if (!r) return Promise.resolve();
+      var was = r.resolve, no = r.reject;
+      return new Promise(function (resolve, reject) {
+        r.resolve = function (blob) { was(blob); resolve(); };
+        r.reject = function (err) { no(err); reject(err); };
+        stop('the globe stopped');
+      });
+    }
+    if (global.SDARecover && global.SDARecover.unsaved) {
+      global.SDARecover.unsaved('capture', function () { return m.rec ? { what: 'the recording' } : null; }, null, keepRecording);
     }
 
     function cleanup(r) {

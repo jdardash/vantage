@@ -214,7 +214,8 @@ SCENARIOS: dict[str, str] = {
     """,
     "cards_are_marked": r"""
   var marked = [];
-  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+  window.SDAPhotoRule = { on: function () { return true; },
+    card: function (el) { marked.push(el.className || el.id); return el; },
     own: function (x) { return x; }, mark: function (x) { return x; } };
         SDAPeakFinder.init(ctx);
         return marked;

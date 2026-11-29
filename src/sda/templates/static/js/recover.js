@@ -7,8 +7,16 @@
 // time, basemap, what is selected) is written to the address, and the page and viewer are
 // built again from it. A render error with the context still there is tried again first.
 //
-// Three losses in three minutes is a machine that cannot draw this now, so the card stays
-// and asks instead of going round and round.
+// Three losses in three minutes, or five in the tab's life, is a machine that cannot draw
+// this, so the card stays and asks instead of going round and round. It also asks when the
+// browser keeps nothing for the tab (the count would be lost, and the page would reload for
+// ever), and when a reload would lose work: a module says what it holds with unsaved(), and
+// what it can hand over as plain data is put back after the reload without asking.
+//
+//   SDARecover.unsaved(key, read, put, save)
+//     read() -> null, or { what: 'a recording', state: plain data or undefined }
+//     put(state)   after the reload
+//     save()       for what can be saved now and not handed over; may return a promise
 
 (function (global) {
   'use strict';
@@ -16,21 +24,51 @@
   var STORE = 'sda.recover.v1';
   var WINDOW_MS = 180000;
   var MAX_LOSSES = 3;
+  var MAX_LIFE = 5;
+  var STATE_CHARS = 1500000;
   var MAX_RETRIES = 3;
   var RETRY_WINDOW_MS = 20000;
   var WAIT_MS = 2500;     // for the browser to give the context back before building again
   var CHECK_MS = 500;
   var SHOW_MS = 900;      // the card is never only a flash
 
-  var m = { card: null, lost: false, losses: 0, retries: [], opts: {} };
+  var m = { card: null, lost: false, losses: 0, retries: [], opts: {}, work: {}, back: null };
 
   function store(v) {
     try {
       var s = global.sessionStorage;
       if (v === undefined) return JSON.parse(s.getItem(STORE) || 'null') || {};
       s.setItem(STORE, JSON.stringify(v));
-      return v;
-    } catch (e) { return v || {}; }
+      return JSON.parse(s.getItem(STORE)) ? v : null;
+    } catch (e) { return v === undefined ? {} : null; }
+  }
+
+  function unsaved(key, read, put, save) {
+    m.work[key] = { read: read, put: put, save: save };
+    giveBack(key);
+  }
+
+  function giveBack(key) {
+    var w = m.work[key];
+    if (!m.back || !w || typeof w.put !== 'function' || !Object.prototype.hasOwnProperty.call(m.back, key)) return;
+    var state = m.back[key];
+    delete m.back[key];
+    try { w.put(state); } catch (e) { /* the page has changed; the rest is back */ }
+  }
+
+  // What a reload would take: { state by key, words for what cannot be handed over, savers }.
+  function held() {
+    var out = { state: {}, lost: [], save: [] };
+    Object.keys(m.work).forEach(function (key) {
+      var w = m.work[key], r = null;
+      try { r = w.read(); } catch (e) { r = null; }
+      if (!r) return;
+      var text = r.state === undefined || typeof w.put !== 'function' ? '' : JSON.stringify(r.state);
+      if (text && text.length < STATE_CHARS) { out.state[key] = r.state; return; }
+      out.lost.push(r.what);
+      if (typeof w.save === 'function') out.save.push({ what: r.what, run: w.save });
+    });
+    return out;
   }
 
   function el(tag, cls, text) {
@@ -40,6 +78,7 @@
     return n;
   }
 
+  // action: one button, a list of them, or none (a bar that says it is under way).
   function card(title, text, action) {
     var doc = global.document;
     if (m.card && m.card.parentNode) m.card.parentNode.removeChild(m.card);
@@ -50,10 +89,12 @@
     box.appendChild(el('h2', '', title));
     box.appendChild(el('p', '', text));
     if (action) {
-      var b = el('button', '', action.label);
-      b.setAttribute('type', 'button');
-      b.addEventListener('click', action.run);
-      box.appendChild(b);
+      [].concat(action).forEach(function (a) {
+        var b = el('button', '', a.label);
+        b.setAttribute('type', 'button');
+        b.addEventListener('click', a.run);
+        box.appendChild(b);
+      });
     } else box.appendChild(el('div', 'sda-recover-bar'));
     back.appendChild(box);
     doc.body.appendChild(back);
@@ -82,22 +123,47 @@
     var s = store();
     var times = (s.times || []).filter(function (t) { return now - t < WINDOW_MS; });
     times.push(now);
-    if (times.length > MAX_LOSSES) {
-      store({ times: [] });
-      card('The globe keeps stopping', 'The graphics driver has stopped drawing ' + times.length +
-        ' times in three minutes, most often because the computer is short of memory. Close other heavy ' +
-        'tabs or programs, then try again. Your view is kept in the address.', { label: 'Try again', run: again });
-      keepView();
+    var life = (s.life || 0) + 1;
+    var work = held();
+    var kept = { times: times, life: life, group: keepView(), back: true, work: work.state };
+    var often = times.length > MAX_LOSSES || life > MAX_LIFE;
+    if (often) kept.times = [];
+    var works = store(kept) !== null;
+    if (!works && Object.keys(work.state).length) {
+      // Too big for the tab's storage, or none: then it is lost like the rest.
+      Object.keys(work.state).forEach(function (key) { work.lost.push(read(key)); });
+      kept.work = {};
+      works = store(kept) !== null;
+    }
+    var left = work.lost.length ? ' Reloading loses ' + work.lost.join(' and ') + '.' : '';
+    if (often || !works || left) {
+      var buttons = work.save.map(function (w) {
+        return { label: 'Save ' + w.what + ' first', run: function () {
+          Promise.resolve().then(w.run).then(again, function () {
+            card('That could not be saved', 'Reloading loses ' + w.what + '.', { label: 'Reload now', run: again });
+          });
+        } };
+      });
+      buttons.push({ label: left ? 'Reload and lose it' : 'Try again', run: again });
+      card(often ? 'The globe keeps stopping' : 'The globe stopped',
+        (often ? 'The graphics driver has stopped drawing ' + (times.length > MAX_LOSSES ? times.length + ' times in three minutes'
+          : life + ' times in this tab') + ', most often because the computer is short of memory. Close other heavy ' +
+          'tabs or programs, then try again. '
+          : 'The picture is gone and the page has to load again to draw it. ') +
+        'Your view is kept in the address.' + left, buttons);
       return;
     }
     card('Putting your view back', why === 'error' ?
       'Drawing stopped on an error. The globe is starting again where you were.' :
       'The graphics driver restarted, which wipes the picture. The globe is starting again where you were.');
-    store({ times: times, group: keepView(), back: true });
     var went = false;
     function go() { if (!went) { went = true; again(); } }
     m.restored = function () { global.setTimeout(go, SHOW_MS); };
     global.setTimeout(go, why === 'error' ? SHOW_MS : WAIT_MS);
+  }
+
+  function read(key) {
+    try { return m.work[key].read().what; } catch (e) { return key; }
   }
 
   function isLost(scene) {
@@ -140,7 +206,9 @@
   function restore() {
     var s = store();
     if (!s.back) return false;
-    store({ times: s.times || [] });
+    store({ times: s.times || [], life: s.life || 0 });
+    m.back = s.work || null;
+    Object.keys(m.work).forEach(giveBack);
     var ui = global.SDAEarthUI;
     if (ui && s.group && typeof ui.open === 'function') ui.open(s.group);
     if (ui && typeof ui.snack === 'function') ui.snack('Your view is back. The graphics driver had restarted.');
@@ -156,6 +224,6 @@
     return true;
   }
 
-  global.SDARecover = { start: start, restore: restore, failed: failed, lost: lost,
-    count: function () { return m.losses; }, MAX_LOSSES: MAX_LOSSES, MAX_RETRIES: MAX_RETRIES };
+  global.SDARecover = { start: start, restore: restore, failed: failed, lost: lost, unsaved: unsaved,
+    count: function () { return m.losses; }, MAX_LOSSES: MAX_LOSSES, MAX_LIFE: MAX_LIFE, MAX_RETRIES: MAX_RETRIES };
 })(typeof window !== 'undefined' ? window : this);

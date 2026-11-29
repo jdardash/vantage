@@ -678,7 +678,8 @@ def test_capture_date_window_asks_the_server(ran):
 
 scenario("card_is_marked", r"""
   var marked = [];
-  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+  window.SDAPhotoRule = { on: function () { return true; },
+    card: function (el) { marked.push(el.className || el.id); return el; },
     own: function (x) { return x; }, mark: function (x) { return x; } };
 SDAStreetLevel.init(ctx);
 SDAStreetLevel.open(ANSWER.images[0]);

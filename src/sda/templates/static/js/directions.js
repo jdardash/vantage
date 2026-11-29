@@ -105,6 +105,9 @@
   // Pure helpers (exported for the Node tests)
   // ---------------------------------------------------------------------
 
+  // Nothing is measured on, or read off, Google's 3D tiles (photorule.js).
+  function onGoogle() { return !!(global.SDAPhotoRule && global.SDAPhotoRule.on()); }
+
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -377,6 +380,7 @@
         var h = canvas.clientHeight || canvas.height;
         var pos = new C.Cartesian2(w / 2, h / 2);
         var cart = null;
+        if (onGoogle()) return null;
         if (viewer.scene.pickPositionSupported && viewer.scene.globe &&
             viewer.scene.globe.show === false && typeof viewer.scene.pickPosition === 'function') {
           cart = viewer.scene.pickPosition(pos);
@@ -547,7 +551,7 @@
       points.forEach(function (p, i) { stopEntity(i, points.length, p, info.color); });
       // Asked for, and then gone elsewhere while the router worked: the line waits there.
       var FL = global.SDAFlight;
-      if (!m.turn || !FL || !FL.holds || FL.holds(m.turn)) flyToRoute(route.geometry);
+      if (m.turn !== -1 && (!m.turn || !FL || !FL.holds || FL.holds(m.turn))) flyToRoute(route.geometry);
       if (viewer && viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender();
     }
 
@@ -869,6 +873,7 @@
           return res.json().then(function (route) {
             if (seq !== m.seq) return null;
             m.route = route;
+            m.routePoints = points;
             setStatus('');
             renderRoute(route);
             draw(route, points);
@@ -1066,6 +1071,27 @@
     function setEnabled(on) {
       m.enabled = !!on;
       if (m.ds) m.ds.show = m.enabled;
+    }
+
+    // The route asked for comes back after a graphics loss (recover.js), drawn from what is here.
+    if (global.SDARecover && global.SDARecover.unsaved) {
+      global.SDARecover.unsaved('directions', function () {
+        var typed = m.stops.map(function (s) { return String(s.input.value || ''); });
+        if (!m.route && !typed.some(Boolean)) return null;
+        return { what: 'the route', state: { mode: m.mode, typed: typed, route: m.route || null, points: m.routePoints || [] } };
+      }, function (s) {
+        if (m.mode !== s.mode) setMode(s.mode);
+        while (m.stops.length < Math.min(s.typed.length, MAX_POINTS)) m.stops.splice(m.stops.length - 1, 0, newStop());
+        renderStops();
+        s.typed.forEach(function (t, i) { if (m.stops[i]) m.stops[i].input.value = t; });
+        if (!s.route || !s.points.length) return;
+        m.turn = -1; // drawn where it is: the view comes back on its own
+        m.route = s.route;
+        m.routePoints = s.points;
+        setStatus('');
+        renderRoute(s.route);
+        draw(s.route, s.points);
+      });
     }
 
     function destroy() {
