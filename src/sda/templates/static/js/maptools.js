@@ -2747,8 +2747,15 @@
       var s = canvasSize();
       var scale = null;
       if (s.w > 120 && s.h > 0) {
-        var a = pickCartesian(new C.Cartesian2(s.w / 2 - 50, s.h / 2));
-        var b = pickCartesian(new C.Cartesian2(s.w / 2 + 50, s.h / 2));
+        // From high up the terrain under the bar does not change its length, and asking
+        // every triangle of it costs 10 ms each time.
+        var flat = cameraHeight() > 50000 && typeof camera.pickEllipsoid === 'function';
+        var at = function (x) {
+          var p = new C.Cartesian2(x, s.h / 2);
+          return flat ? camera.pickEllipsoid(p, scene.globe && scene.globe.ellipsoid) : pickCartesian(p);
+        };
+        var a = at(s.w / 2 - 50);
+        var b = at(s.w / 2 + 50);
         if (a && b) {
           var ga = C.Cartographic.fromCartesian(a);
           var gb = C.Cartographic.fromCartesian(b);
@@ -4560,6 +4567,7 @@
       var now = Date.now();
       if (now - m.lastMove < 40) return;
       m.lastMove = now;
+      if (m.down && !m.session) return; // a drag moves the globe; the point under it is not read
       m.cursor = pickLatLon(mv && mv.endPosition, measuringHeight());
       updateReadout(m.cursor);
       if (m.session) updateLive();
@@ -4582,9 +4590,13 @@
       if (m.session && m.session.tool.kind !== 'pin' && m.session.tool.kind !== 'circle') finish();
     }, T.LEFT_DOUBLE_CLICK);
 
+    on(scene.canvas, 'pointerdown', function () { m.down = true; });
+    on(global, 'pointerup', function () { m.down = false; });
+    on(global, 'pointercancel', function () { m.down = false; });
+
     onCesium(scene.postRender, function () {
       var now = Date.now();
-      if (now - m.lastFrame < 150) return;
+      if (now - m.lastFrame < (m.down ? 400 : 150)) return;
       m.lastFrame = now;
       updateCompass();
       updateScale();

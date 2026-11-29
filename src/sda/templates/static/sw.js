@@ -271,7 +271,9 @@ self.addEventListener('install', function (event) {
       return Promise.all(SHELL.map(function (path) {
         if (seen[path]) return null;
         seen[path] = true;
-        return cache.add(new Request(path, { cache: 'reload' })).catch(function () {
+        // no-cache asks "has it changed?": a file that has not comes back as a 304, so a
+        // new version costs only the files that differ, and a first visit nothing twice.
+        return cache.add(new Request(path, { cache: 'no-cache' })).catch(function () {
           return null;
         });
       }));

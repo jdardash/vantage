@@ -145,11 +145,16 @@ def resolve_static_asset(asset_path: str) -> Path:
 
 
 @router.get("/static/{asset_path:path}", include_in_schema=False)
-def worldview_static(asset_path: str) -> FileResponse:
-    """Serve one bundled WorldView asset by relative path."""
+def worldview_static(asset_path: str, request: Request) -> Response:
+    """Serve one bundled WorldView asset by relative path, or 304 when it has not changed.
+
+    no-cache makes the browser ask on every load; without the 304 each ask was answered
+    with the whole file, about 1.2 MB a load.
+    """
     target = resolve_static_asset(asset_path)
-    return FileResponse(
+    response = FileResponse(
         target,
+        stat_result=target.stat(),
         media_type=STATIC_CONTENT_TYPES[target.suffix.lower()],
         headers={
             # The service worker must be allowed to control the whole origin,
@@ -158,6 +163,13 @@ def worldview_static(asset_path: str) -> FileResponse:
             "Cache-Control": "no-cache",
         },
     )
+    tag = response.headers.get("etag")
+    asked = [t.strip().removeprefix("W/")
+             for t in (request.headers.get("if-none-match") or "").split(",")]
+    if tag and tag in asked:
+        return Response(status_code=304, headers={
+            "ETag": tag, "Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+    return response
 
 
 # --- PWA on the live app: the service worker at the root, and its manifest ---
@@ -360,6 +372,11 @@ def _compute_geographic_positions(
 WS_MAX_SUBSCRIPTION = 200
 
 
+#: How long a new /ws/positions client has to say what it follows before it is sent
+#: everything: building the whole catalog costs about 0.6 s, so it is not done on spec.
+WS_FIRST_WAIT_S = 0.5
+
+
 def parse_ws_subscription(raw: object) -> set[int] | None:
     """Turn a client ``norad_ids`` message field into a filter set.
 
@@ -383,8 +400,9 @@ async def websocket_positions(websocket: WebSocket):
     """Stream server-propagated satellite positions to the globe.
 
     The client may send ``{"interval": seconds}`` to retune the cadence and
-    ``{"norad_ids": [...]}`` to follow a subset of the catalog (null or an empty
-    list restores the full catalog). Positions are geodetic lat/lon/alt derived
+    ``{"norad_ids": [...]}`` to follow a subset of the catalog. An empty list follows
+    nothing and nothing is sent until the next message; null is the full catalog, and
+    so is saying nothing for WS_FIRST_WAIT_S. Positions are geodetic lat/lon/alt derived
     from the server's own SGP4 run, which is what makes this stream a
     cross-check on the browser's propagation rather than a duplicate of it.
     """
@@ -393,21 +411,30 @@ async def websocket_positions(websocket: WebSocket):
     await websocket.accept()
     interval = 2.0
     norad_ids: set[int] | None = None
+    idle = False
+    wait: float | None = WS_FIRST_WAIT_S
 
     try:
         while True:
             try:
-                data = await asyncio.wait_for(websocket.receive_json(), timeout=0.01)
+                data = await asyncio.wait_for(websocket.receive_json(), timeout=wait)
             except WebSocketDisconnect:
                 break
             except Exception:
                 data = None
+                if websocket.client_state.name != "CONNECTED":
+                    break  # a closed socket raises on every further read
+            wait = 0.01
             if isinstance(data, dict):
                 if "interval" in data:
                     with contextlib.suppress(TypeError, ValueError):
                         interval = max(1.0, min(30.0, float(data["interval"])))
                 if "norad_ids" in data:
+                    idle = data["norad_ids"] == []
                     norad_ids = parse_ws_subscription(data["norad_ids"])
+            if idle:
+                wait = None
+                continue
 
             satellites, now = _compute_geographic_positions(store, norad_ids=norad_ids)
 

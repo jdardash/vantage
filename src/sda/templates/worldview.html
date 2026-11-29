@@ -1423,6 +1423,7 @@ var API = '';
 var IS_STATIC = !!window.STATIC_DEMO;
 var WORKER_URL = IS_STATIC ? 'static/js/sgp4-worker.js' : '/static/js/sgp4-worker.js';
 var REFRESH_SATS_MS = 10000;
+var HOVER_REST_MS = 70;
 var REFRESH_FLIGHTS_MS = 15000;
 var REFRESH_MIL_MS = 30000;
 var REFRESH_QUAKES_MS = 60000;
@@ -2006,13 +2007,22 @@ function initCesium() {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
   // Hover handler: label + pointer cursor for the satellite under the mouse
-  var hoverLastPick = 0;
+  // scene.pick waits for the GPU (about 70 ms), half of every second of a drag when asked on
+  // each move. So it is asked once the mouse rests, and never with a button down.
+  var hoverTimer = null;
+  var hoverDown = false;
+  scene.canvas.addEventListener('pointerdown', function() { hoverDown = true; });
+  window.addEventListener('pointerup', function() { hoverDown = false; });
+  window.addEventListener('pointercancel', function() { hoverDown = false; });
   handler.setInputAction(function(move) {
-    if (!satEngine.active) return;
-    var now = performance.now();
-    if (now - hoverLastPick < 80) return; // scene.pick is a GPU readback; throttle
-    hoverLastPick = now;
-    var picked = scene.pick(move.endPosition);
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = null;
+    if (hoverDown) return;
+    var at = Cesium.Cartesian2.clone(move.endPosition);
+    hoverTimer = setTimeout(function() { hoverTimer = null; if (!hoverDown) hoverAt(at); }, HOVER_REST_MS);
+  }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+  function hoverAt(at) {
+    var picked = scene.pick(at);
     var nid = (Cesium.defined(picked) && picked.id && picked.id.type === 'satellite')
       ? picked.id.noradId : null;
     var modulePick = !!(Cesium.defined(picked) && picked.id &&
@@ -2022,7 +2032,7 @@ function initCesium() {
       satEngine.lastLabelRebuild = 0; // rebuild labels next frame
     }
     scene.canvas.style.cursor = (nid != null || modulePick) ? 'pointer' : 'default';
-  }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+  }
 
   initStyleEngine(scene);
   initTactical(scene);
@@ -2374,7 +2384,7 @@ function buildSatCatalog(list) {
   if (useWorker) postCatalogToWorker();
   renderRoster();
   applyPendingShareSelection();
-  if (serverTrack.socket) sendServerTrackSubscription();
+  sendServerTrackSubscription();
 }
 
 function satrecFor(s) {
@@ -2724,9 +2734,10 @@ function serverTrackUrl() {
   return proto + '//' + window.location.host + '/ws/positions';
 }
 
+// Only what is drawn: the contacts while the satellite layer is on, and the selected one.
 function serverTrackIds() {
   var ids = [];
-  for (var i = 0; i < roster.length; i++) ids.push(roster[i]);
+  if (layerState.satellites) for (var i = 0; i < roster.length; i++) ids.push(roster[i]);
   if (satEngine.selectedId != null && ids.indexOf(satEngine.selectedId) === -1) {
     ids.push(satEngine.selectedId);
   }
@@ -2738,7 +2749,7 @@ function setServerTrackState(state, detail) {
   var el = $('server-track');
   if (!el) return;
   var text = { off: 'SRV: OFF', connecting: 'SRV: LINK...', live: 'SRV: TRACK',
-               retrying: 'SRV: RETRY', unavailable: 'SRV: N/A' }[state] || 'SRV: OFF';
+               retrying: 'SRV: RETRY', idle: 'SRV: IDLE', unavailable: 'SRV: N/A' }[state] || 'SRV: OFF';
   if (state === 'live' && detail) text += ' ' + detail;
   el.textContent = text;
   el.style.color = state === 'live' ? '#00ff88'
@@ -2748,6 +2759,8 @@ function setServerTrackState(state, detail) {
 function connectServerTrack() {
   if (IS_STATIC || !serverTrack.enabled) { setServerTrackState('off'); return; }
   if (serverTrack.socket) return;
+  // Nothing to follow, or nobody looking: no socket at all.
+  if (document.hidden || !serverTrackIds().length) { setServerTrackState('idle'); return; }
   setServerTrackState('connecting');
   var sock;
   try {
@@ -2770,6 +2783,7 @@ function connectServerTrack() {
   };
   sock.onerror = function () { /* onclose does the retry bookkeeping */ };
   sock.onclose = function () {
+    if (serverTrack.socket !== sock) return; // closed here, on purpose
     serverTrack.socket = null;
     releaseServerTracked();
     if (serverTrack.enabled) scheduleServerTrackRetry();
@@ -2790,14 +2804,33 @@ function scheduleServerTrackRetry() {
   }, delay);
 }
 
-function sendServerTrackSubscription() {
+function dropServerTrack(state) {
   var sock = serverTrack.socket;
-  if (!sock || sock.readyState !== 1) return;
+  serverTrack.socket = null;
+  if (serverTrack.timer) { clearTimeout(serverTrack.timer); serverTrack.timer = null; }
+  if (sock) { try { sock.close(); } catch (e) { /* closing */ } }
+  releaseServerTracked();
+  setServerTrackState(state);
+}
+
+// Called whenever what is drawn changes. An empty list never goes to the server: it would
+// read it as the whole catalog, 5 MB of JSON every two seconds that nothing here uses.
+function sendServerTrackSubscription() {
+  if (IS_STATIC || !serverTrack.enabled) return;
   var ids = serverTrackIds();
+  if (document.hidden || !ids.length) {
+    if (serverTrack.socket || serverTrack.timer || serverTrack.state !== 'idle') dropServerTrack('idle');
+    return;
+  }
+  var sock = serverTrack.socket;
+  if (!sock) {
+    if (!serverTrack.timer) connectServerTrack();
+    return;
+  }
+  if (sock.readyState !== 1) return; // it subscribes when it opens
   try {
     sock.send(JSON.stringify({ norad_ids: ids, interval: 2.0 }));
   } catch (e) { /* the close handler will retry */ }
-  if (ids.length === 0) releaseServerTracked();
 }
 
 function releaseServerTracked() {
@@ -2859,11 +2892,7 @@ function toggleServerTrack() {
     connectServerTrack();
     addIntelItem('Server track feed enabled');
   } else {
-    if (serverTrack.timer) { clearTimeout(serverTrack.timer); serverTrack.timer = null; }
-    if (serverTrack.socket) { try { serverTrack.socket.close(); } catch (e) { /* closing */ } }
-    serverTrack.socket = null;
-    releaseServerTracked();
-    setServerTrackState('off');
+    dropServerTrack('off');
     addIntelItem('Server track feed disabled; client propagation only');
   }
 }
@@ -4261,6 +4290,7 @@ function toggleLayer(layer, enabled) {
     if (enabled) { loadOrbitPaths(); }
     else { clearOrbitPolylines(); }
   }
+  if (layer === 'satellites') sendServerTrackSubscription();
   if (layer === 'flights') {
     for (id in flightEntities) { flightEntities[id].show = enabled; }
     if (window.SDAAircraftCard) SDAAircraftCard.setVisible(enabled);
@@ -5746,6 +5776,7 @@ async function init() {
     renderRoster();
     // The socket is a live-server feature; the static demo has no backend.
     if (!IS_STATIC) connectServerTrack();
+    document.addEventListener('visibilitychange', sendServerTrackSubscription);
     applyShareState();
     initExtensions();
     if (window.SDAEarthUI) SDAEarthUI.ready();
