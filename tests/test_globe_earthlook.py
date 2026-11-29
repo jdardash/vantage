@@ -86,3 +86,15 @@ def test_hidden_satellites_are_refreshed_slowly_and_faster_when_something_uses_t
         """
     )
     assert out == {"idle": 20000, "picked": 1000, "listed": 1000, "orbiting": 1000}
+
+
+def test_the_planet_shows_before_the_catalog_loads(html: str) -> None:
+    start = html.index("async function init()")
+    body = html[start:html.index("\n}", start)]
+    # Only a share link, which names objects, waits for the catalog.
+    assert "fromLink ? startSatLayer() : null" in body
+    order = [body.index(s) for s in (
+        "checkConfig()", "SDAPresent.whenSettled(3500)", "settled.then(startSatLayer)",
+        "applyShareState()", "initExtensions()", "settled.then(hideLoading)")]
+    assert order == sorted(order)
+    assert "Promise.all([\n      checkConfig(),\n      startSatLayer(),\n    ])" not in body

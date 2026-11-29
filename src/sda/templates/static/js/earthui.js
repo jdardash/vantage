@@ -444,8 +444,13 @@
   function watchCredit(doc) {
     var src = doc.getElementById('basemap-credit');
     if (!src) return;
-    function copy() { ui.credit.textContent = src.textContent; ui.credit.title = src.textContent; }
+    function copy() {
+      var text = [src.textContent, ui.extraCredit].filter(Boolean).join('. ');
+      ui.credit.textContent = text;
+      ui.credit.title = text;
+    }
     copy();
+    ui.copyCredit = copy;
     if (typeof global.MutationObserver === 'function') {
       new global.MutationObserver(copy).observe(src, { childList: true, characterData: true, subtree: true });
     }
@@ -458,6 +463,13 @@
     if (ui.snackTimer) global.clearTimeout(ui.snackTimer);
     ui.snackTimer = global.setTimeout(function () { ui.snack.classList.remove('eu-on'); }, SNACK_MS);
     return true;
+  }
+
+  // A source drawn over the basemap that asks to be named on the map; '' takes it off.
+  function credit(text) {
+    if (!ui) return;
+    ui.extraCredit = text || '';
+    if (ui.copyCredit) ui.copyCredit();
   }
 
   // With the feed hidden, the answer to something the user just did still shows.
@@ -532,6 +544,7 @@
     reveal: reveal,
     filter: filter,
     snack: snack,
+    credit: credit,
     setOption: setOption,
     setEnabled: function (on) { if (ui) global.document.body.classList.toggle('earth-ui', on !== false); },
     current: function () { return ui ? ui.group : null; },

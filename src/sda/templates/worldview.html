@@ -920,6 +920,10 @@
   <div id="ext-offline"></div>
   <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
   <div id="ext-terrainviz"></div>
+  <!-- Marks stay on the terrain (static/js/groundsnap.js); no panel -->
+  <div id="ext-groundsnap"></div>
+  <!-- Standing place names in a tilted view (static/js/placelabels.js); no panel -->
+  <div id="ext-placelabels"></div>
   <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
   <div id="ext-directions"></div>
   <!-- Viewshed from any point, terrain and 3D tiles (static/js/viewshed.js) -->
@@ -1339,6 +1343,8 @@
 <script src="static/js/loops.js"></script>
 <script src="static/js/maptools.js"></script>
 <script src="static/js/terrainviz.js"></script>
+<script src="static/js/groundsnap.js"></script>
+<script src="static/js/placelabels.js"></script>
 <script src="static/js/peaks.js"></script>
 <script src="static/js/peakfinder.js"></script>
 <script src="static/js/maritime.js"></script>
@@ -1756,6 +1762,8 @@ var EXTENSIONS = [
   { global: 'SDALoops', mount: 'ext-loops' },
   { global: 'SDAMapTools', mount: 'ext-maptools' },
   { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
+  { global: 'SDAGroundSnap', mount: 'ext-groundsnap' },
+  { global: 'SDAPlaceLabels', mount: 'ext-placelabels' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
   { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
@@ -5702,11 +5710,19 @@ async function init() {
 
     setLoadingProgress(40, 'LOADING DATA...');
 
-    // Load config and satellite data in parallel; globe is already visible
-    await Promise.all([
-      checkConfig(),
-      startSatLayer(),
-    ]);
+    // The planet first. A share link names objects and times, so it needs the
+    // catalog before its state is applied; anyone else can look at the globe
+    // while the catalog loads behind it.
+    var fromLink = !!parseShareHash(location.hash).v;
+    await Promise.all([checkConfig(), fromLink ? startSatLayer() : null]);
+    var settled = window.SDAPresent ? SDAPresent.whenSettled(3500) : Promise.resolve();
+    if (!fromLink) {
+      settled.then(startSatLayer).then(function () {
+        updateCatalogStatus();
+        renderRoster();
+        viewer.scene.requestRender();
+      }).catch(function (e) { addIntelItem('The satellite catalog did not load: ' + e.message); });
+    }
 
     setLoadingProgress(90, 'STARTING DATA FEEDS...');
 
@@ -5753,9 +5769,10 @@ async function init() {
     setLoadingProgress(100, 'SYSTEMS ONLINE');
     addIntelItem('Vantage initialized, all systems operational');
     addIntelItem('Keys: 1-6 styles, 7-0 camera, S/F/M/Q/J/V/E layers, A trails, X declutter, * always daylight, ? help');
-    (window.SDAPresent ? SDAPresent.whenSettled(6000) : Promise.resolve()).then(hideLoading);
+    settled.then(hideLoading);
   } catch (e) {
-    setLoadingProgress(0, 'INIT FAILED: ' + e.message);
+    setLoadingProgress(0, 'Vantage did not start: ' + e.message);
+    $('loading-overlay').classList.add('eu-failed');
   }
 }
 

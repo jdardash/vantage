@@ -67,6 +67,7 @@
     ctx: null, viewer: null, style: DEFAULT_STYLE,
     basemap: null, basemapLayers: [],
     layers: { places: null, roads: null },
+    placesHidden: false,
     ui: null
   };
 
@@ -144,6 +145,7 @@
       if (!want[kind]) return;
       if (!m.layers[kind]) m.layers[kind] = makeLayer(kind);
       coll.add(m.layers[kind], Math.min(at, coll.length));
+      if (kind === 'places') m.layers.places.show = !m.placesHidden;
       at += 1;
     });
     return want;
@@ -180,6 +182,17 @@
     m.basemapLayers = Array.isArray(layers) ? layers.slice() : [];
     if (m.viewer) apply(m.viewer, preset(m.style));
     render();
+  }
+
+  // placelabels.js draws standing names over a tilted view and hides these
+  // flat ones meanwhile; the layer and the chosen style stay as they are.
+  function hidePlaces(on) {
+    m.placesHidden = !!on;
+    if (m.layers.places) m.layers.places.show = !m.placesHidden;
+    if (m.ui && m.layers.places) {
+      var pl = global.SDAPlaceLabels;
+      m.ui.note.textContent = CREDIT_LINE + (m.placesHidden && pl ? '. ' + pl.CREDIT : '');
+    }
   }
 
   function buildUi(mount) {
@@ -231,6 +244,8 @@
     setEnabled: setEnabled,
     setStyle: setStyle,
     style: function () { return m.style; },
+    hidePlaces: hidePlaces,
+    labelsWanted: function () { return wanted(preset(m.style)).places; },
     basemapChanged: basemapChanged,
     drawn: function () { return { places: !!m.layers.places, roads: !!m.layers.roads }; }
   };

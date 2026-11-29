@@ -134,6 +134,8 @@ var SHELL = [
   './static/js/areasearch.js',
   './static/js/forecast.js',
   './static/js/terrainviz.js',
+  './static/js/groundsnap.js',
+  './static/js/placelabels.js',
   './static/js/peakfinder.js',
   './static/js/vesselcard.js',
   './static/js/passnotify.js',

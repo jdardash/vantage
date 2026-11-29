@@ -2322,8 +2322,10 @@
     return null;
   }
 
+  var TERRAIN_REV = 2;
   var DEFAULT_PREFS = {
-    units: 'metric', readout: true, nav: true, grid: false, sun: false, terrain: false,
+    terrainRev: TERRAIN_REV,
+    units: 'metric', readout: true, nav: true, grid: false, sun: false, terrain: true,
     exaggeration: 1, color: COLORS[0], rings: '1, 5, 10', eyes: '2, 2'
   };
 
@@ -2332,7 +2334,11 @@
     Object.keys(DEFAULT_PREFS).forEach(function (k) { p[k] = DEFAULT_PREFS[k]; });
     if (!raw || typeof raw !== 'object') return p;
     if (UNITS.indexOf(raw.units) >= 0) p.units = raw.units;
-    ['readout', 'nav', 'grid', 'sun', 'terrain'].forEach(function (k) { if (typeof raw[k] === 'boolean') p[k] = raw[k]; });
+    ['readout', 'nav', 'grid', 'sun'].forEach(function (k) { if (typeof raw[k] === 'boolean') p[k] = raw[k]; });
+    // Saved before terrain was on by default, 'terrain: false' says nothing
+    // about what the person wants; only a choice made since counts.
+    p.terrainRev = TERRAIN_REV;
+    if (raw.terrainRev === TERRAIN_REV && typeof raw.terrain === 'boolean') p.terrain = raw.terrain;
     if (isNum(raw.exaggeration)) p.exaggeration = clamp(raw.exaggeration, 1, 10);
     if (cleanColor(raw.color)) p.color = cleanColor(raw.color);
     if (typeof raw.rings === 'string' && raw.rings.length <= 200) p.rings = raw.rings;
@@ -3966,11 +3972,12 @@
       return !!(tp && typeof C.EllipsoidTerrainProvider === 'function' && !(tp instanceof C.EllipsoidTerrainProvider));
     }
 
-    function setTerrain(onFlag) {
+    // quiet: the page's own start, which has nothing to announce.
+    function setTerrain(onFlag, quiet) {
       var want = !!onFlag;
       m.terrainWant = want;
       prefs.terrain = want;
-      savePrefs();
+      if (!quiet) savePrefs();
       if (!want) {
         viewer.terrainProvider = new C.EllipsoidTerrainProvider();
         m.terrainOn = false;
@@ -3981,7 +3988,7 @@
       }
       var ion = !!(C.Ion && C.Ion.defaultAccessToken) && typeof C.createWorldTerrainAsync === 'function';
       updateToggles();
-      status('Loading terrain...');
+      if (!quiet) status('Loading terrain...');
       var p;
       try {
         p = ion ? C.createWorldTerrainAsync() : C.ArcGISTiledElevationTerrainProvider.fromUrl(ARCGIS_ELEVATION_URL);
@@ -3994,14 +4001,13 @@
         m.terrainOn = true;
         m.terrainSource = ion ? 'Cesium World Terrain' : 'Esri World Elevation 3D';
         updateToggles();
-        status('Terrain on: ' + m.terrainSource + '.');
+        if (!quiet) status('Terrain on: ' + m.terrainSource + '.');
         if (prefs.grid) drawGraticule();
         return true;
       }, function (err) {
+        // Not saved: the next visit tries again.
         m.terrainWant = false;
         m.terrainOn = false;
-        prefs.terrain = false;
-        savePrefs();
         updateToggles();
         status('Terrain did not load: ' + errMsg(err));
         return false;
@@ -4660,7 +4666,7 @@
     updateModeButtons(currentMode());
     if (prefs.grid) drawGraticule();
     if (prefs.sun) drawTerminator();
-    if (prefs.terrain && !m.terrainOn) setTerrain(true);
+    if (prefs.terrain && !m.terrainOn) setTerrain(true, true);
 
     return {
       root: rootEl,

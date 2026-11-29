@@ -39,8 +39,9 @@ def test_every_panel_has_one_place_behind_the_rail() -> None:
     names = grouped()
     assert len(names) == len(set(names))
     # ext-reflayers sits inside the basemap panel; ext-viewmode has nothing to show (its
-    # switch floats and is moved into the 3D group).
-    mounts = set(re.findall(r'id="(ext-[a-z0-9]+)"', body)) - {"ext-reflayers", "ext-viewmode"}
+    # switch floats and is moved into the 3D group). The last two have no panel at all.
+    mounts = set(re.findall(r'id="(ext-[a-z0-9]+)"', body)) - {
+        "ext-reflayers", "ext-viewmode", "ext-groundsnap", "ext-placelabels"}
     assert mounts - set(names) == set()
     there = set(re.findall(r'(?:data-eu|id)="([^"]+)"', body))
     assert set(names) - there == set()
@@ -200,6 +201,15 @@ window.timeState = { live: false }; UI.syncTime(); out.notLive = document.body.h
 window.timeState.live = true; UI.syncTime(); out.live = document.body.has('eu-time');
 return out;
 """,
+    "credit": r"""
+var src = document.getElementById('basemap-credit');
+if (!src) { src = new El('div'); src.id = 'basemap-credit'; document.body.appendChild(src); }
+src.textContent = 'Imagery: Esri';
+boot();
+var c = byClass(document.body, 'eu-credit')[0] || document.getElementById('eu-credit');
+var a = c.textContent; UI.credit('Names: OpenFreeMap'); var b = c.textContent; UI.credit('');
+return [a, b, c.textContent];
+""",
     "snack": r"""
 boot();
 var sn = byClass(document.body, 'eu-snack')[0];
@@ -285,6 +295,11 @@ def test_the_answer_to_a_click_shows_while_the_feed_is_hidden(ran: dict) -> None
     r = value(ran, "snack")
     assert r == {"late": False, "soon": True, "text": "Link copied", "on": True,
                  "feedOpen": False}
+
+
+def test_a_source_can_ask_to_be_named_on_the_map(ran: dict) -> None:
+    both = "Imagery: Esri. Names: OpenFreeMap"
+    assert value(ran, "credit") == ["Imagery: Esri", both, "Imagery: Esri"]
 
 
 def test_pure_helpers(ran: dict) -> None:

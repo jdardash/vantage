@@ -1,0 +1,229 @@
+"""Standing place names (static/js/placelabels.js) under Node, with tiles encoded here."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import struct
+import subprocess
+
+import pytest
+
+from tests.globe_vm import JS_DIR
+
+
+def varint(n: int) -> bytes:
+    out = b""
+    while True:
+        n, low = n >> 7, n & 127
+        out += bytes([low | (128 if n else 0)])
+        if not n:
+            return out
+
+
+def field(num: int, payload: bytes | int) -> bytes:
+    if isinstance(payload, int):
+        return varint(num << 3) + varint(payload)
+    return varint(num << 3 | 2) + varint(len(payload)) + payload
+
+
+def zigzag(n: int) -> int:
+    return n << 1 if n >= 0 else (-n << 1) - 1
+
+
+def tile_layer(name: str, rows: list[tuple[dict, int, int]], kind: int = 1) -> bytes:
+    """One Mapbox Vector Tile layer of points: (properties, x, y) per feature."""
+    keys: list[str] = []
+    values: list = []
+    feats = b""
+    for props, x, y in rows:
+        tags = b""
+        for k, v in props.items():
+            if k not in keys:
+                keys.append(k)
+            values.append(v)
+            tags += varint(keys.index(k)) + varint(len(values) - 1)
+        geom = varint(9) + varint(zigzag(x)) + varint(zigzag(y))
+        feats += field(2, field(1, 7) + field(2, tags) + field(3, kind) + field(4, geom))
+    body = field(15, 2) + field(1, name.encode()) + feats
+    body += b"".join(field(3, k.encode()) for k in keys)
+    for v in values:
+        if isinstance(v, str):
+            val = field(1, v.encode())
+        elif isinstance(v, float):
+            val = varint(3 << 3 | 1) + struct.pack("<d", v)  # skipped: not a string or int
+        else:
+            val = field(5, v)
+        body += field(4, val)
+    return field(3, body + field(5, 4096))
+
+
+TILE = (
+    tile_layer("transportation", [({"class": "city", "name": "A road"}, 5, 5)])
+    + tile_layer("place", [
+        ({"class": "town", "name": "Zermatt", "rank": 5}, 2048, 2048),
+        ({"class": "city", "name": "München", "name:en": "Munich", "rank": 2}, 10, 4095),
+        ({"class": "village", "name": "Next tile"}, 4100, 8),
+        ({"class": "country", "name": "Too big"}, 100, 100),
+        ({"class": "village"}, 100, 100),
+    ])
+    + tile_layer("mountain_peak", [({"class": "peak", "name": "Horn", "ele": 4478.0}, 1, 1)])
+    + tile_layer("water_name", [({"class": "lake", "name": "A line"}, 1, 1)], kind=2)
+)
+
+RUN = r"""
+var fs = require('fs'); var vm = require('vm');
+var window = this; global.window = global;
+var src = fs.readFileSync(process.argv[2], 'utf8');
+var bytes = new Uint8Array(Buffer.from(process.argv[3], 'base64'));
+function V(x, y, z) { this.x = x; this.y = y; this.z = z; }
+function Ev() { this.f = []; }
+Ev.prototype.addEventListener = function (fn) { var f = this.f; f.push(fn);
+  return function () { f.splice(f.indexOf(fn), 1); }; };
+function Labels() { this.items = []; }
+Labels.prototype = { add: function (o) { this.items.push(o); return o; },
+  get: function (i) { return this.items[i]; }, removeAll: function () { this.items = []; },
+  get length() { return this.items.length; } };
+var GROUND_HIT = null;
+var D = Math.PI / 180;
+global.Cesium = {
+  SceneMode: { SCENE3D: 3 }, LabelCollection: Labels, LabelStyle: {}, HorizontalOrigin: {},
+  VerticalOrigin: {}, Color: { fromCssColorString: function (c) { return c; } },
+  Cartesian2: function (x, y) { this.x = x; this.y = y; },
+  Ray: function (o, d) { this.origin = o; this.direction = d; },
+  Cartographic: { fromDegrees: function (a, b) { return { longitude: a * D, latitude: b * D }; },
+    fromCartesian: function (p) { return { longitude: p.x * D, latitude: p.y * D }; } },
+  Cartesian3: Object.assign(V, { fromDegrees: function (a, b, h) { return new V(a, b, h); },
+    subtract: function (a, b, r) { r.x = a.x - b.x; r.y = a.y - b.y; r.z = a.z - b.z; return r; },
+    magnitude: function (a) { return Math.hypot(a.x, a.y, a.z); },
+    normalize: function (a, r) { return r; },
+    distance: function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); } }),
+  SceneTransforms: { worldToWindowCoordinates: function (s, p) {
+    return { x: 700 + (p.x - 7.75) * 2000, y: 400 + (p.y - 46) * 2000 }; } }
+};
+var asked = []; var down = false; var rasterHidden = []; var credit = [];
+global.fetch = function (url) {
+  asked.push(url);
+  if (down) return Promise.reject(new Error('offline'));
+  if (/planet$/.test(url)) return Promise.resolve({ ok: true, json: function () {
+    return Promise.resolve({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }); } });
+  if (!TILES[url]) return Promise.resolve({ ok: false, status: 404 });
+  return Promise.resolve({ ok: true, arrayBuffer: function () {
+    return Promise.resolve(bytes.buffer); } });
+};
+var TILES = {};
+global.SDARefLayers = { labelsWanted: function () { return wanted; },
+  hidePlaces: function (on) { rasterHidden.push(on); } };
+global.SDAEarthUI = { credit: function (t) { credit.push(t); } };
+var wanted = true;
+new vm.Script(src).runInThisContext();
+var P = global.SDAPlaceLabels; var out = {};
+out.decoded = P.decode(bytes, 12, 2136, 1456);
+try { P.decode(bytes.subarray(0, 60), 12, 1, 1); out.cut = 'no error'; }
+catch (e) { out.cut = e.message; }
+out.zooms = [P.zoomFor(100), P.zoomFor(5000), P.zoomFor(90000), P.zoomFor(1e9)];
+out.around = P.tilesAround(179.9, 0, 6).map(function (t) { return t.x; }).slice(0, 3);
+out.poles = P.tilesAround(0, 89, 6).length;
+out.wants = [P.wantsLabels(5000, -30, 'on'), P.wantsLabels(5000, -80, 'on'),
+  P.wantsLabels(2e5, -30, 'on'), P.wantsLabels(5000, -30, 'clean')];
+out.kept = P.declutter([{ order: 2, box: [0, 0, 10, 10] }, { order: 1, box: [5, 5, 15, 15] },
+  { order: 3, box: [20, 0, 30, 10] }, { order: 4, box: [40, 0, 50, 10] }], 2)
+  .map(function (r) { return r.order; });
+var t = P.tilesAround(7.75, 46, 11)[4];
+TILES['https://tiles.test/11/' + t.x + '/' + t.y + '.pbf'] = true;
+var labels = [];
+var viewer = { camera: { moveEnd: new Ev(), pitch: -0.5, positionWC: new V(7.75, 46, 6000),
+    positionCartographic: { longitude: 7.75 * D, latitude: 46 * D, height: 5700 },
+    getPickRay: function () { return {}; } },
+  scene: { mode: 3, canvas: { clientWidth: 1440, clientHeight: 900 },
+    primitives: { add: function (c) { labels.push(c); return c; }, remove: function () {} },
+    globe: { show: true, tileLoadProgressEvent: new Ev(), getHeight: function () { return 700; },
+      pick: function (ray) { return ray.origin ? GROUND_HIT : new V(7.75, 46, 700); } } } };
+(async function () {
+  out.init = P.init({ viewer: viewer });
+  out.shown = await P.refresh();
+  out.texts = labels[0].items.map(function (l) { return l.text; });
+  out.order = out.texts[0];
+  out.snap = labels[0].items.every(function (l) { return l.sdaSnap; });
+  out.hiddenRaster = rasterHidden.slice(-1)[0]; out.credit = credit.slice(-1)[0];
+  var n = asked.length;
+  await P.refresh();
+  out.again = asked.length - n;
+  GROUND_HIT = new V(7.75, 46, 5900);        // a ridge right in front of the camera
+  out.behind = await P.refresh();
+  GROUND_HIT = null;
+  viewer.camera.pitch = -1.5;
+  out.above = await P.refresh();
+  out.shownRaster = rasterHidden.slice(-1)[0]; out.noCredit = credit.slice(-1)[0];
+  viewer.camera.pitch = -0.5; wanted = false;
+  out.clean = await P.refresh();
+  wanted = true; down = true; P.init({ viewer: viewer });
+  out.offline = await P.refresh(); out.offlineRaster = rasterHidden.slice(-1)[0];
+  out.listeners = viewer.camera.moveEnd.f.length;
+  out.bad = P.init(null);
+  console.log(JSON.stringify(out));
+  process.exit(0);
+})();
+"""
+
+
+@pytest.fixture(scope="module")
+def ran(tmp_path_factory) -> dict:
+    import base64
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    path = tmp_path_factory.mktemp("placelabels") / "run.js"
+    path.write_text(RUN, encoding="utf-8")
+    res = subprocess.run(
+        [node, str(path), str(JS_DIR / "placelabels.js"), base64.b64encode(TILE).decode()],
+        capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def test_tiles_give_named_points_only(ran):
+    rows = ran["decoded"]
+    assert [r["name"] for r in rows] == ["Zermatt", "Munich", "Horn"]
+    z = rows[0]
+    assert z["cls"] == "town" and z["rank"] == 5 and rows[2]["rank"] == 20
+    assert z["lon"] == pytest.approx((2136.5 / 4096) * 360 - 180)
+    assert 45 < z["lat"] < 47
+    assert ran["cut"] in ("truncated tile", "bad tile")
+
+
+def test_zoom_tiles_and_when(ran):
+    assert ran["zooms"] == [13, 11, 7, 6]
+    assert ran["around"] == [62, 63, 0]  # across the antimeridian
+    assert 3 <= ran["poles"] <= 9
+    assert ran["wants"] == [True, False, False, False]
+
+
+def test_the_more_important_name_wins_the_space(ran):
+    assert ran["kept"] == [1, 3]
+
+
+def test_names_stand_up_and_the_flat_ones_step_aside(ran):
+    assert ran["init"] is True and ran["shown"] == 3 == len(ran["texts"])
+    assert ran["order"] == "Munich" and ran["snap"] is True
+    assert ran["hiddenRaster"] is True and "OpenStreetMap" in ran["credit"]
+    assert ran["again"] == 0  # tiles are kept
+    assert ran["behind"] == 0
+    assert ran["above"] == 0 and ran["shownRaster"] is False and ran["noCredit"] == ""
+    assert ran["clean"] == 0
+
+
+def test_without_the_tiles_the_flat_names_stay(ran):
+    assert ran["offline"] == 0 and ran["offlineRaster"] is False
+    assert ran["listeners"] == 1 and ran["bad"] is False
+
+
+def test_registered_on_the_page():
+    page = (JS_DIR.parent.parent / "worldview.html").read_text(encoding="utf-8")
+    assert "{ global: 'SDAPlaceLabels', mount: 'ext-placelabels' }" in page
+    assert '<div id="ext-placelabels"></div>' in page
+    assert '<script src="static/js/placelabels.js"></script>' in page
+    assert "./static/js/placelabels.js" in (JS_DIR.parent / "sw.js").read_text(encoding="utf-8")
+    text = (JS_DIR / "placelabels.js").read_text(encoding="utf-8")
+    assert all(ord(ch) < 127 for ch in text) and "innerHTML" not in text

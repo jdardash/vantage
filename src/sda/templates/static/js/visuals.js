@@ -56,6 +56,18 @@
       perFragment: true, models: 'high' }
   };
 
+  var STILL_MS = 350;
+  var LOW_FOG = 0.6;
+  var DETAIL_BELOW_M = 60000;
+  var DETAIL_ABOVE_PITCH = -55 * Math.PI / 180;
+
+  // Screen-space error for the globe: two thirds of the preset's when the view
+  // is low, tilted and still.
+  function detailSse(sse, still, heightM, pitch) {
+    return still && heightM < DETAIL_BELOW_M && typeof pitch === 'number' && pitch > DETAIL_ABOVE_PITCH
+      ? Math.max(1, sse * 2 / 3) : sse;
+  }
+
   // Daylight is the default, as on any map: the night side is a choice, not something
   // that hides half the planet from whoever opens the page at 06:40 UTC.
   var DEFAULT_OPTS = { daylight: true, lighting: true, cityLights: true, atmosphere: true, fog: true,
@@ -261,6 +273,7 @@
       dynAtmo: globe.dynamicAtmosphereLighting,
       dynAtmoSun: globe.dynamicAtmosphereLightingFromSun,
       fog: scene.fog ? scene.fog.enabled : undefined,
+      fogDensity: scene.fog ? scene.fog.density : undefined,
       fxaa: pp && pp.fxaa ? pp.fxaa.enabled : undefined,
       resolutionScale: viewer.resolutionScale,
       browserRes: viewer.useBrowserRecommendedResolution,
@@ -522,7 +535,45 @@
       var p = presetFor(m.preset);
       viewer.useBrowserRecommendedResolution = (m.enabled && p.native) ? false
         : (original.browserRes === undefined ? true : original.browserRes);
-      viewer.resolutionScale = m.enabled ? m.scale : original.resolutionScale;
+      // The adapted scale is for moving; a view that stands still is drawn in full.
+      var want = m.enabled ? (m.still ? p.scale : m.scale) : original.resolutionScale;
+      if (viewer.resolutionScale !== want) viewer.resolutionScale = want;
+    }
+
+    // Finer terrain and imagery where a tilted view looks along the ground,
+    // and only while it stands still.
+    function applyDetail() {
+      var p = presetFor(m.preset);
+      if (!m.enabled) {
+        globe.maximumScreenSpaceError = original.sse;
+        if (scene.fog && typeof original.fogDensity === 'number') scene.fog.density = original.fogDensity;
+        return;
+      }
+      var cam = viewer.camera;
+      var h = cam && cam.positionCartographic ? cam.positionCartographic.height : Infinity;
+      // Haze belongs on the horizon, not on the far side of the valley.
+      if (scene.fog && typeof original.fogDensity === 'number') {
+        scene.fog.density = h < DETAIL_BELOW_M ? original.fogDensity * LOW_FOG : original.fogDensity;
+      }
+      globe.maximumScreenSpaceError = detailSse(p.sse, m.still, h, cam ? cam.pitch : undefined);
+    }
+
+    function setStill(on) {
+      if (m.stillTimer) { global.clearTimeout(m.stillTimer); m.stillTimer = null; }
+      if (!!m.still === on) return;
+      m.still = on;
+      // A frame count that spans both scales says nothing about either.
+      m.winStart = 0;
+      applyScale();
+      applyDetail();
+      if (scene.requestRender) scene.requestRender();
+    }
+
+    function onMoveStart() { setStill(false); }
+
+    function onMoveEnd() {
+      if (m.stillTimer) global.clearTimeout(m.stillTimer);
+      m.stillTimer = global.setTimeout(function () { m.stillTimer = null; setStill(true); }, STILL_MS);
     }
 
     function applyAll() {
@@ -530,7 +581,7 @@
       applyLighting();
       if (scene.fog) scene.fog.enabled = m.enabled ? !!m.opts.fog : original.fog;
       if (pp && pp.fxaa) pp.fxaa.enabled = m.enabled ? !!m.opts.fxaa : original.fxaa;
-      globe.maximumScreenSpaceError = m.enabled ? p.sse : original.sse;
+      applyDetail();
       if (scene.skyAtmosphere && original.perFragment !== undefined) {
         scene.skyAtmosphere.perFragmentAtmosphere = m.enabled ? p.perFragment : original.perFragment;
       }
@@ -595,7 +646,7 @@
       m.fps = m.frames * 1000 / dt;
       m.frames = 0;
       m.winStart = t;
-      if (m.enabled && m.auto && !(doc && doc.hidden)) {
+      if (m.enabled && m.auto && !m.still && !(doc && doc.hidden)) {
         var s = adaptScale(m, m.fps, presetFor(m.preset).scale);
         m.scale = s.scale;
         m.low = s.low;
@@ -694,6 +745,11 @@
     if (scene.postRender && scene.postRender.addEventListener) {
       scene.postRender.addEventListener(onPostRender);
     }
+    var cam0 = viewer.camera;
+    if (cam0 && cam0.moveStart && cam0.moveStart.addEventListener) {
+      cam0.moveStart.addEventListener(onMoveStart);
+      cam0.moveEnd.addEventListener(onMoveEnd);
+    }
     if (scene.preUpdate && scene.preUpdate.addEventListener) {
       scene.preUpdate.addEventListener(onPreUpdate);
     }
@@ -769,6 +825,7 @@
     FADES: FADES,
     SHADERS: { bright: BRIGHT_SHADER, blur: BLUR_SHADER, combine: COMBINE_SHADER },
     adaptScale: adaptScale,
+    detailSse: detailSse,
     statusText: statusText
   };
 })(typeof window !== 'undefined' ? window : this);

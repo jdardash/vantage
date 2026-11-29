@@ -320,6 +320,11 @@ function makeCtx(opts) {
 }
 function start(opts) {
   var ctx = makeCtx(opts);
+  // Terrain is on by default; these scenarios are about the rest unless they ask.
+  var K = window.SDAMapTools.STORE_KEYS.prefs;
+  if (!(opts && opts.freshPrefs) && !localStorage.getItem(K)) {
+    localStorage.setItem(K, JSON.stringify({ terrain: false, terrainRev: 2 }));
+  }
   var ok = window.SDAMapTools.init(ctx);
   if (!ok) throw new Error('init failed: ' + window.SDAMapTools.lastError());
   return { ctx: ctx, mt: window.SDAMapTools.instance() };
@@ -1539,7 +1544,7 @@ def test_terrain_toggle_keyless_ion_and_exaggeration(ran):
     assert r["globeEx"] == 4
     assert r["failed"] is False
     assert r["failStatus"] == "Terrain did not load: offline"
-    assert r["failWant"] is False and r["failPref"] is False
+    assert r["failWant"] is False and r["failPref"] is True  # the next visit tries again
 
 
 scenario("profile_los_ui", r"""
@@ -1886,6 +1891,41 @@ def test_phone_nav_stays_right_of_an_open_card():
     narrow = narrow[:narrow.index("].join")]
     assert "#info-panel:not(.hidden) ~ .mt-nav{right:12px}" in narrow
     assert text.index("~ .mt-nav{right:302px}") < text.index("~ .mt-nav{right:12px}")
+
+
+scenario("terrain_default", r"""
+  var K = window.SDAMapTools.STORE_KEYS.prefs;
+  localStorage.removeItem(K);
+  var s = start({ freshPrefs: true });
+  await flush();
+  var first = [s.mt.state.terrainOn, s.ctx.viewer.terrainProvider.kind];
+  var saved = localStorage.getItem(K);
+  // Preferences from before terrain was the default say nothing about it.
+  localStorage.setItem(K, JSON.stringify({ terrain: false, units: 'imperial' }));
+  var s2 = start({ freshPrefs: true });
+  await flush();
+  var old = s2.mt.state.terrainOn;
+  // A choice made since then is kept.
+  await s2.mt.setTerrain(false);
+  var s3 = start({ freshPrefs: true });
+  await flush();
+  var kept = s3.mt.state.terrainOn;
+  // Nothing answering leaves the ellipsoid, and no message over the globe.
+  localStorage.removeItem(K);
+  Cesium.ArcGISTiledElevationTerrainProvider.fromUrl = function () {
+    return Promise.reject(new Error('offline')); };
+  var s4 = start({ freshPrefs: true });
+  await flush();
+  return { first: first, saved: saved, old: old, kept: kept,
+    offline: [s4.mt.state.terrainOn, s4.ctx.viewer.terrainProvider.kind] };
+""")
+
+
+def test_terrain_is_on_by_default_and_falls_back_to_the_ellipsoid(ran):
+    r = ran["terrain_default"]
+    assert r["first"] == [True, "arcgis"] and not r["saved"]
+    assert r["old"] is True and r["kept"] is False
+    assert r["offline"] == [False, "ellipsoid"]
 
 
 scenario("page_terrain", r"""

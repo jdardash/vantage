@@ -201,6 +201,32 @@ var status = byClass(ctx.mount, 'sdavis-status')[0].textContent;
 return { down: down, down2: down2, up: up, manual: manual, status: status };
 """)
 
+scenario("still_view", r"""
+var d = SDAVisuals.detailSse;
+var pure = [d(2, true, 5000, -0.5), d(2, false, 5000, -0.5), d(2, true, 5000, -1.5),
+  d(2, true, 200000, -0.5), d(1.2, true, 5000, -0.5), d(2, true, 5000)];
+v.scene.fog = { enabled: true, density: 2e-4 };
+v.camera.positionCartographic = { longitude: 0, latitude: 0, height: 5000 };
+v.camera.pitch = -0.5;
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+v.camera.moveStart.raiseEvent();
+frames(40, 20); frames(40, 20);
+var moving = [v.resolutionScale, g.maximumScreenSpaceError];
+v.camera.moveEnd.raiseEvent();
+var before = v.resolutionScale;
+await new Promise(function (r) { setTimeout(r, 420); });
+var still = [v.resolutionScale, Math.round(g.maximumScreenSpaceError * 100) / 100];
+var fog = v.scene.fog.density;
+frames(40, 10); frames(40, 10); frames(40, 10);   // slow, but nothing is moving
+var kept = v.resolutionScale;
+v.camera.moveStart.raiseEvent();
+var again = v.resolutionScale;
+SDAVisuals.setEnabled(false);
+return { pure: pure, moving: moving, before: before, still: still, kept: kept, again: again,
+  fog: fog, off: [g.maximumScreenSpaceError, v.scene.fog.density] };
+""")
+
 scenario("hidden_tab_does_not_adapt", r"""
 SDAVisuals.init(ctx);
 document.hidden = true;
@@ -518,6 +544,16 @@ def test_presets(ran):
                          "perFragment": True}
     assert r["budgets"] == ["medium", "low", "high"]
     assert r["preset"] == "high" and r["select"] == "high"
+
+
+@needs_node
+def test_a_view_that_stands_still_is_drawn_in_full(ran):
+    r = value(ran, "still_view")
+    assert r["pure"] == [pytest.approx(4 / 3), 2, 2, 2, 1, 2]
+    assert r["moving"] == [pytest.approx(0.85), 2] and r["before"] == r["moving"][0]
+    assert r["still"] == [1, 1.33] and r["kept"] == 1
+    assert r["again"] == pytest.approx(0.85)  # moving again takes the adapted scale back
+    assert r["fog"] == pytest.approx(1.2e-4) and r["off"] == [2, 2e-4]
 
 
 @needs_node

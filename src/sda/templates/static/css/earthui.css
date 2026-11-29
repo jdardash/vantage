@@ -254,3 +254,19 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
   body.earth-ui #info-panel, body.earth-ui.sda-narrow #info-panel { top: 60px; left: 8px; right: 8px; width: auto; max-height: 40vh; }
   body.earth-ui.eu-open .mt-nav { display: none; }
 }
+
+/* The name over a starfield, nothing else unless loading goes wrong or drags on. */
+body.earth-ui #loading-overlay {
+  background:
+    radial-gradient(1px 1px at 12% 22%, rgba(255, 255, 255, 0.85), transparent 100%) 0 0 / 310px 270px,
+    radial-gradient(1px 1px at 71% 64%, rgba(255, 255, 255, 0.5), transparent 100%) 0 0 / 190px 230px,
+    radial-gradient(1.5px 1.5px at 41% 12%, rgba(220, 232, 255, 0.8), transparent 100%) 0 0 / 530px 470px,
+    radial-gradient(1px 1px at 8% 88%, rgba(255, 240, 220, 0.55), transparent 100%) 0 0 / 170px 130px,
+    #05070b;
+}
+body.earth-ui #loading-overlay .loading-logo { font-size: 40px; letter-spacing: 12px; text-indent: 12px; }
+body.earth-ui #loading-overlay .loading-bar { background: rgba(255, 255, 255, 0.12); }
+body.earth-ui #loading-overlay .loading-bar-fill { background: #fff; }
+body.earth-ui #loading-overlay .loading-status,
+body.earth-ui #sda-loading-detail, body.earth-ui #sda-loading-tiles { display: none !important; }
+body.earth-ui #loading-overlay.eu-failed .loading-status { display: block !important; color: #e8eaed; }

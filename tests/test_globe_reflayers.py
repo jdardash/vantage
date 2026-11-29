@@ -167,6 +167,22 @@ SCENARIOS = {
       if (stack(w2.v).join() !== 'basemap,roads,places') return 'not drawn: ' + stack(w2.v);
       return SDARefLayers.style();
     """,
+    "hidden_names": r"""
+      var w = world('hires');
+      SDARefLayers.init(w.ctx);
+      window.SDAPlaceLabels = { CREDIT: 'Names: OpenFreeMap' };
+      var layer = function () { return w.v.imageryLayers.list.filter(function (l) {
+        return l._sdaRef === 'places'; })[0]; };
+      SDARefLayers.hidePlaces(true);
+      var a = [layer().show, SDARefLayers.drawn().places, SDARefLayers.labelsWanted(),
+        w.mount.textContent.indexOf('OpenFreeMap') >= 0];
+      SDARefLayers.setStyle('everything');   // a style change keeps them hidden
+      var b = layer().show;
+      SDARefLayers.hidePlaces(false);
+      var c = [layer().show, w.mount.textContent.indexOf('OpenFreeMap') >= 0];
+      SDARefLayers.setStyle('clean');
+      return { a: a, b: b, c: c, clean: SDARefLayers.labelsWanted() };
+    """,
     "bad_store": r"""
       STORE['sda.reflayers.v1'] = '{not json';
       var w = world('hires');
@@ -251,6 +267,12 @@ def test_menu_buttons_and_credit(ran):
     assert got["stack"] == ["basemap", "roads", "places"]
     assert got["credit"] is True
     assert got["intel"] == ["Map style: EVERYTHING"]
+
+
+def test_flat_names_step_aside_for_standing_ones(ran):
+    r = value(ran, "hidden_names")
+    assert r["a"] == [False, True, True, True] and r["b"] is False
+    assert r["c"] == [True, False] and r["clean"] is False
 
 
 def test_choice_survives_reload(ran):
