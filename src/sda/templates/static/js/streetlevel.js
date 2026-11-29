@@ -924,6 +924,7 @@
       view.also.style.display = 'none';
       root.appendChild(view.also);
       root.appendChild(view.foot);
+      if (global.SDAPhotoRule) global.SDAPhotoRule.card(root);
       doc.body.appendChild(root);
       view.root = root;
       view.onKey = function (ev) {

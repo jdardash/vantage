@@ -212,6 +212,13 @@ SCENARIOS: dict[str, str] = {
         return { first: first, second: { centre: b.centre, fov: b.fov },
           turned: SDAPeakFinder.state().centre };
     """,
+    "cards_are_marked": r"""
+  var marked = [];
+  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+    own: function (x) { return x; }, mark: function (x) { return x; } };
+        SDAPeakFinder.init(ctx);
+        return marked;
+    """,
     "photo_labels": r"""
         v.terrainProvider = {};
         SDAPeakFinder.init(ctx);
@@ -369,3 +376,7 @@ def test_strip_follows_the_camera(ran):
     assert r["first"]["fov"] == pytest.approx(60)
     assert r["second"]["centre"] == pytest.approx(300)
     assert r["turned"] == pytest.approx(330)
+
+
+def test_the_strip_and_the_photo_are_marked_as_the_map_s(ran):
+    assert len(value(ran, "cards_are_marked")) == 2

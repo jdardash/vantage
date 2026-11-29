@@ -782,6 +782,7 @@
         .forEach(function (x) { body.appendChild(x); });
       f.appendChild(head);
       f.appendChild(body);
+      if (global.SDAPhotoRule) global.SDAPhotoRule.card(f);
       global.document.body.appendChild(f);
       m.frame = f;
     }

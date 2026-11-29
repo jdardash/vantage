@@ -540,3 +540,32 @@ def test_data_layers_are_search_hits(ran):
                          "Search: data layer Floods in the last two days is not available"]
     assert r["short"] == 0
     assert "layer" in r["kinds"]
+
+
+scenario("google_on", r"""
+  var p = pageBox(), asked = [], on = true;
+  window.SDAPhotoRule = { on: function () { return on; } };
+  var city = { kind: 'place', id: 'p', name: 'Paris', tier: 0, lat: 48.85, lon: 2.35, detail: 'France', extra: {} };
+  var peak = { kind: 'peak', id: '9', name: 'Paris, Mount', tier: 0, lat: -68.97, lon: -70.86, extra: {} };
+  window.fetch = function (u) { asked.push(String(u));
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ status: 'ok', results: [city, peak] }); } }); };
+  var k = makeCtx({});
+  k.ctx.satEngine = engine();
+  window.SDAOmniSearch.init(k.ctx);
+  await type(boxInput(), 'paris'); await wait(270); await settle();
+  var rows = names(p.res), said = byClass(p.box, 'os-status')[0].textContent;
+  await press(boxInput(), 'Enter');
+  var flown = !!k.ctx.viewer.camera.flown, places = asked.filter(function (u) { return /suggest|places=1/.test(u); }).length;
+  await type(boxInput(), 'hst'); var sat = names(p.res);
+  on = false;
+  await type(boxInput(), 'paris f'); await wait(270); await settle();
+  return { rows: rows, said: said, flown: flown, places: places, sat: sat, back: names(p.res).join(' ') };
+""")
+
+
+def test_places_and_summits_are_not_listed_beside_google(ran):
+    r = ran["google_on"]
+    assert r["rows"] == [] and r["flown"] is False and r["places"] == 0
+    assert "places are off while Google's 3D tiles are on" in r["said"]
+    assert r["sat"] and "HST" in r["sat"][0]
+    assert "Paris" in r["back"]  # and they come back with the map

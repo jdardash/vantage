@@ -142,8 +142,24 @@
     m.unhook.push(typeof off === 'function' ? off : function () { evt.removeEventListener(fn); });
   }
 
+  // With the rule, not in the theme's stylesheet: it holds in any look the page has.
+  var STYLE = 'body.sda-photoreal [data-map-source="card"] { display: none !important; }' +
+    'body.sda-photoreal [data-map-source="panel"] .panel-body > * { display: none !important; }' +
+    'body.sda-photoreal [data-map-source="panel"] .panel-body::before {' +
+    ' content: "Off while Google\'s 3D imagery is on: its terms allow no OpenStreetMap or Esri content with it.";' +
+    ' display: block; padding: 4px 0; font-size: 12px; line-height: 1.4; opacity: 0.8; }';
+
+  function style() {
+    var doc = global.document;
+    if (!doc || !doc.head || typeof doc.createElement !== 'function' || m.styled) return;
+    m.styled = doc.createElement('style');
+    m.styled.textContent = STYLE;
+    doc.head.appendChild(m.styled);
+  }
+
   function paint() {
     var body = global.document && global.document.body;
+    style();
     if (body) body.classList.toggle('sda-photoreal', m.on);
   }
 

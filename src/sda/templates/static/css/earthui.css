@@ -279,15 +279,6 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
   body.earth-ui.eu-open .mt-nav { display: none; }
 }
 
-/* Google allows no other map with its own (static/js/photorule.js): lists and cards made
-   from OpenStreetMap or Esri go with their dots and lines, and come back with them. */
-body.sda-photoreal [data-map-source="card"] { display: none !important; }
-body.sda-photoreal [data-map-source="panel"] .panel-body > * { display: none !important; }
-body.sda-photoreal [data-map-source="panel"] .panel-body::before {
-  content: "Off while Google's 3D imagery is on: its terms allow no OpenStreetMap or Esri content with it.";
-  display: block; padding: 4px 0; font-size: 12px; line-height: 1.4; opacity: 0.8;
-}
-
 /* The name over a starfield, nothing else unless loading goes wrong or drags on. */
 body.earth-ui #loading-overlay {
   background:

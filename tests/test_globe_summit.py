@@ -1116,3 +1116,19 @@ def test_drawer_shows_the_level_table_and_trend_days(ran):
     assert d["picked"]["strip"][9]["sel"] is True and d["picked"]["strip"][9]["color"] == "#8fa3b8"
     assert d["after"][10]["cls"] == "trend sel"
     assert d["notes"].startswith("Base: summit minus its prominence")
+
+
+scenario("card_is_marked", r"""
+  var marked = [];
+  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+    own: function (x) { return x; }, mark: function (x) { return x; } };
+  route('/api/summit/conditions', CONDITIONS);
+  var k = makeCtx();
+  window.SDASummit.init(k.ctx);
+  await window.SDASummit.open({ id: 'mb', name: 'Mont Blanc', lat: 45.8326, lon: 6.8652, elev_m: 4808 });
+  return marked;
+""")
+
+
+def test_the_drawer_is_marked_as_the_map_s(ran):
+    assert len(ran["card_is_marked"]) == 1

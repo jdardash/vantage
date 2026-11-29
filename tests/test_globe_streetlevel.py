@@ -674,3 +674,17 @@ def test_capture_date_window_asks_the_server(ran):
     assert "after=" not in got["cleared"]
     assert got["intel"] == ["Street level: pictures captured from 2019-01-01 to 2021-12-31",
                             "Street level: all capture dates"]
+
+
+scenario("card_is_marked", r"""
+  var marked = [];
+  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+    own: function (x) { return x; }, mark: function (x) { return x; } };
+SDAStreetLevel.init(ctx);
+SDAStreetLevel.open(ANSWER.images[0]);
+return marked;
+""")
+
+
+def test_the_viewer_is_marked_as_the_map_s(ran):
+    assert len(value(ran, "card_is_marked")) == 1

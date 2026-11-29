@@ -532,3 +532,21 @@ def test_an_answer_for_a_card_that_is_gone_writes_nothing(ran, what, after, fail
 @pytest.mark.parametrize("what", list(LATE_CASES))
 def test_the_same_answer_for_the_card_that_is_up_is_written(ran, what):
     assert ran[f"late_{what}_stay_false"]["same"] is False
+
+
+scenario("card_is_marked", r"""
+  var marked = [];
+  window.SDAPhotoRule = { on: function () { return true; }, card: function (el) { marked.push(el.className || el.id); return el; },
+    own: function (x) { return x; }, mark: function (x) { return x; } };
+  serveAll();
+  var k = makeCtx({});
+  window.SDAWhatsHere.init(k.ctx);
+  window.SDAWhatsHere.open({ lat: 39.74, lon: -104.99 });
+  return [marked, k.feed];
+""")
+
+
+def test_the_place_card_is_openstreetmap_s_and_says_why_it_is_not_there(ran):
+    marked, feed = ran["card_is_marked"]
+    assert marked == ["wh-card"]
+    assert any("Google" in line for line in feed)

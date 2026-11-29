@@ -212,3 +212,19 @@ def test_a_module_that_draws_from_a_map_claims_nothing_as_its_own():
     claims = {name for name, text in modules().items() if "SDAPhotoRule.own(" in text}
     assert claims and all(table[name] in ("own", "mixed", "city") for name in claims), claims
     assert set(table.values()) <= {"map", "own", "mixed", "city"}
+
+
+#: Put something on the body that is not a card of the map's, and what it is.
+FLOATS = {"directions": "the link a GPX file is saved through", "importer": "the table of the person's own file"}
+
+
+def floating(modules: dict[str, str], table: dict[str, str]) -> list[str]:
+    return sorted(name for name, text in modules.items()
+                  if table.get(name) == "map" and re.search(r"(?:doc|document)\.body\.appendChild\(", text)
+                  and "SDAPhotoRule.card" not in text and "rule.card(" not in text and name not in FLOATS)
+
+
+def test_a_card_or_strip_of_the_map_s_outside_the_panels_says_so():
+    assert floating(modules(), sources()) == []
+    new = dict(modules(), newmap="doc.body.appendChild(card);")
+    assert floating(new, dict(sources(), newmap="map")) == ["newmap"]

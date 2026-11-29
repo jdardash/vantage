@@ -1234,6 +1234,7 @@
     m.root = buildPanel();
     m.strip = buildStrip();
     m.photoBox = buildPhoto();
+    if (global.SDAPhotoRule) [m.strip, m.photoBox].forEach(global.SDAPhotoRule.card);
     try {
       global.document.body.appendChild(m.strip);
       global.document.body.appendChild(m.photoBox);

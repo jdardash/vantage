@@ -518,6 +518,13 @@
     var viewer = ctx.viewer;
     var m = { serverGone: !!ctx.isStatic, cache: {}, cleanup: [], views: [] };
 
+    // Places, summits and street names are OpenStreetMap's, and are not listed while Google's
+    // 3D tiles are on (photorule.js).
+    function noPlaces() {
+      var rule = global.SDAPhotoRule;
+      return !!(rule && rule.on());
+    }
+
     function note(text) { try { ctx.addIntelItem(text); } catch (e) { /* page feed only */ } }
 
     function getServer(q, full) {
@@ -548,10 +555,10 @@
     // Place names while typing. Photon answers these; Nominatim, which the
     // full search asks, forbids search-as-you-type.
     function suggest(q) {
-      if (m.serverGone || typeof global.fetch !== 'function') return Promise.resolve([]);
+      if (m.serverGone || noPlaces() || typeof global.fetch !== 'function') return Promise.resolve([]);
       return getJson((ctx.api || '') + '/api/suggest?q=' + encodeURIComponent(q) + '&limit=6', function (d) {
         return d.status === 'ok';
-      }).then(function (d) { return d && Array.isArray(d.results) ? d.results : []; }, function () { return []; });
+      }).then(function (d) { return d && Array.isArray(d.results) && !noPlaces() ? d.results : []; }, function () { return []; });
     }
 
     // Suggestions added to a result list, without one that repeats a row
@@ -581,13 +588,14 @@
       if (enough(q)) local = local.concat(aircraftRows(viewer, q, limit));
       if (enough(q)) local = local.concat(layerRows(q, limit));
       var failed = false;
-      return getServer(q, full).catch(function () { failed = true; return null; }).then(function (data) {
+      return getServer(q, full && !noPlaces()).catch(function () { failed = true; return null; }).then(function (data) {
         var rows = local.slice();
         var seen = {};
         rows.forEach(function (r) { seen[r.kind + ':' + r.id] = true; });
         var serverRows = data && Array.isArray(data.results) ? data.results : [];
         serverRows.forEach(function (r) {
           if (!r || KINDS.indexOf(r.kind) < 0) return;
+          if (noPlaces() && (r.kind === 'place' || r.kind === 'peak')) return;
           // The globe's own satellites carry live positions; theirs win.
           if (r.kind === 'satellite' && sats) return;
           if (r.kind === 'coordinate' && coord) return;
@@ -714,7 +722,7 @@
       function render(res) {
         v.last = res;
         v.rows = res.results.slice();
-        var canWiden = !res.full && res.query.length >= 2 && (!m.serverGone || mapToolsGoTo());
+        var canWiden = !res.full && !noPlaces() && res.query.length >= 2 && (!m.serverGone || mapToolsGoTo());
         if (canWiden) {
           v.rows.push({ kind: 'more', id: 'more', name: 'Search places for "' + res.query + '"',
             detail: m.serverGone ? 'Map tools place search' : 'Places, and a live aircraft lookup',
@@ -738,7 +746,9 @@
         v.keep = null;
         paintActive();
         var n = res.results.length;
-        if (n) say(n + ' result' + (n === 1 ? '' : 's') + (res.failed ? '; the search service did not answer' : ''));
+        var held3d = noPlaces() ? '; places are off while Google\'s 3D tiles are on' : '';
+        if (n) say(n + ' result' + (n === 1 ? '' : 's') + (res.failed ? '; the search service did not answer' : '') + held3d);
+        else if (held3d) say('Nothing matched "' + res.query + '"' + held3d + '.');
         else if (res.failed) say('The search service did not answer.');
         else say(res.full ? 'Nothing matched "' + res.query + '".' : 'No match yet; Enter searches places too.');
       }
@@ -751,7 +761,7 @@
           v.rows = []; v.last = null; list.replaceChildren(); say('');
           return Promise.resolve(null);
         }
-        if (full && m.serverGone) {
+        if (full && m.serverGone && !noPlaces()) {
           var mt = mapToolsGoTo();
           if (mt) { mt(q); close(); return Promise.resolve(null); }
         }
