@@ -31,6 +31,12 @@
   // session or the network is gone; one stray failure does not end the mesh.
   var TILE_FAILS_TO_FALL_BACK = 3;
   var R2D = 180 / Math.PI;
+  // On any basemap the city comes up by itself below VISIBLE_BELOW_M and goes
+  // again above this, so hovering at the line does not flicker.
+  var AUTO_LEAVE_M = 4000;
+  var AUTO_KEY = 'sda.buildings3d.auto';
+  var AUTO_COLOR = '#a39f97';
+  var RETRY_MS = [6000, 20000, 60000];
 
   var FAIL_TEXT = 'Google 3D tiles did not load (free monthly allowance used, or no network); ' +
     'showing OpenStreetMap buildings.';
@@ -140,6 +146,11 @@
   var config = null;     // the page's /api/config answer, via setConfig
   var wanted = false;    // city mode asked for, possibly before init
   var current = null;
+  var autoEnabled = readAuto();
+
+  function readAuto() {
+    try { return global.localStorage.getItem(AUTO_KEY) !== '0'; } catch (e) { return true; }
+  }
 
   function createModule(ctx) {
     var C = global.Cesium;
@@ -182,6 +193,34 @@
       if (box) box.textContent = text;
     }
 
+    function snack(text) {
+      var ui3 = global.SDAEarthUI;
+      if (ui3 && typeof ui3.snack === 'function') ui3.snack(text);
+    }
+
+    function clearRetry() {
+      if (m.retryTimer) global.clearTimeout(m.retryTimer);
+      m.retryTimer = null;
+    }
+
+    // The free servers fail often and briefly: say so on the map, try again a
+    // few times, then stop until the view moves somewhere new.
+    function retryLater(key) {
+      clearRetry();
+      if (m.retryKey !== key) { m.retryKey = key; m.retries = 0; }
+      var wait = RETRY_MS[m.retries];
+      if (wait === undefined) {
+        snack('Buildings could not be loaded here.');
+        return;
+      }
+      m.retries += 1;
+      snack('Buildings did not load. Trying again in ' + Math.round(wait / 1000) + ' s.');
+      m.retryTimer = global.setTimeout(function () {
+        m.retryTimer = null;
+        if (!m.destroyed) refreshOsm();
+      }, wait);
+    }
+
     function setNote(on) { if (ui.note) ui.note.style.display = on ? '' : 'none'; }
 
     function buildPanel() {
@@ -192,6 +231,14 @@
       ui.status = el('div', 'b3d-status', 'Choose PHOTOREAL 3D under Basemap to see cities in 3D.');
       ui.status.style.fontSize = '10px';
       body.appendChild(ui.status);
+      var lab = el('label', 'b3d-auto');
+      var auto = el('input');
+      auto.type = 'checkbox';
+      auto.checked = autoEnabled;
+      auto.addEventListener('change', function () { setAuto(!!auto.checked); });
+      lab.appendChild(auto);
+      lab.appendChild(el('span', null, ' Show buildings below 3 km on any map'));
+      body.appendChild(lab);
       var legend = el('div', 'b3d-legend');
       legend.style.marginTop = '6px';
       KINDS.forEach(function (k) {
@@ -238,6 +285,13 @@
       var cv = scene.canvas;
       if (cv && typeof camera.pickEllipsoid === 'function' && C.Cartesian2) {
         try {
+          // Under real terrain the ellipsoid lies kilometres past the point in view.
+          if (typeof camera.getPickRay === 'function' && typeof scene.globe.pick === 'function') {
+            var seen = scene.globe.pick(camera.getPickRay(new C.Cartesian2((cv.clientWidth || cv.width) / 2,
+              (cv.clientHeight || cv.height) / 2)), scene);
+            var s = seen && C.Cartographic.fromCartesian(seen);
+            if (s) return { lat: s.latitude * R2D, lon: s.longitude * R2D };
+          }
           var hit = camera.pickEllipsoid(new C.Cartesian2((cv.clientWidth || cv.width) / 2,
             (cv.clientHeight || cv.height) / 2));
           if (hit) {
@@ -377,7 +431,7 @@
           heightReference: C.HeightReference.CLAMP_TO_GROUND,
           extrudedHeight: Number(b.height_m),
           extrudedHeightReference: C.HeightReference.RELATIVE_TO_GROUND,
-          material: C.Color.fromCssColorString(group.color),
+          material: C.Color.fromCssColorString(m.autoOn ? AUTO_COLOR : group.color),
           outline: false
         },
         properties: { type: 'Building', detail_rows: detailRows(b) }
@@ -450,8 +504,11 @@
         var list = data && Array.isArray(data.buildings) ? data.buildings : [];
         if (data && data.error && !list.length) {
           setStatus(String(data.error));
+          retryLater(box.key);
           return null;
         }
+        m.retryKey = null;
+        clearRetry();
         addBox(box.key, list);
         var n = buildingCount();
         setStatus(n + ' OpenStreetMap buildings in view' +
@@ -461,7 +518,10 @@
         return n;
       }).catch(function () {
         m.loading = null;
-        if (gen === m.gen) setStatus('OpenStreetMap buildings did not load (no answer from this server).');
+        if (gen === m.gen) {
+          setStatus('OpenStreetMap buildings did not load (no answer from this server).');
+          retryLater(box.key);
+        }
         return null;
       });
     }
@@ -600,6 +660,7 @@
 
     function leave() {
       m.gen++;
+      clearRetry();
       m.on = false;
       m.route = null;
       m.loading = null;
@@ -618,12 +679,41 @@
       return Promise.resolve(null);
     }
 
+    // Below 3 km the buildings are part of the ground, whatever the basemap.
+    function checkAuto() {
+      if (m.on && !m.autoOn) return false;   // the PHOTOREAL 3D basemap has it
+      var h = cameraHeight();
+      var want = autoEnabled && !ctx.isStatic && !(scene.mode !== undefined && C.SceneMode &&
+        scene.mode !== C.SceneMode.SCENE3D) && (m.autoOn ? h <= AUTO_LEAVE_M : visibleAt(h));
+      if (want === !!m.autoOn) return false;
+      if (want) {
+        m.autoOn = true;
+        var box = doc.getElementById ? doc.getElementById('basemap-credit') : null;
+        m.creditWas = box ? box.textContent : null;
+        enter();
+      } else {
+        leaveAuto();
+      }
+      return true;
+    }
+
+    function leaveAuto() {
+      if (!m.autoOn) return;
+      leave();
+      m.autoOn = false;
+      if (m.creditWas) setCredit(m.creditWas);
+      m.creditWas = null;
+    }
+
     function setCityMode(on) {
+      if (on && m.autoOn) { m.creditWas = null; leaveAuto(); }
+      if (!on && m.autoOn) return Promise.resolve(m.layer);
       if (on) return m.on ? Promise.resolve(m.layer) : enter();
       return m.on ? leave() : Promise.resolve(null);
     }
 
     function onMoveEnd() {
+      if (checkAuto()) return;
       if (!m.on) return;
       if (m.layer === 'osm') refreshOsm();
       else if (m.layer) clampGround(true);
@@ -647,6 +737,8 @@
       m: m,
       setCityMode: setCityMode,
       refresh: refreshOsm,
+      checkAuto: checkAuto,
+      leaveAuto: leaveAuto,
       configChanged: function () {
         var route = chooseCityLayer(config);
         setNote(route === 'osm');
@@ -665,6 +757,7 @@
     if (current) { current.destroy(); current = null; }
     current = createModule(ctx);
     if (wanted) current.setCityMode(true);
+    else current.checkAuto();
     return true;
   }
 
@@ -673,7 +766,16 @@
     return current ? current.setCityMode(wanted) : Promise.resolve(null);
   }
 
+  function setAuto(on) {
+    autoEnabled = !!on;
+    try { global.localStorage.setItem(AUTO_KEY, autoEnabled ? '1' : '0'); } catch (e) { /* private window */ }
+    if (current) { if (autoEnabled) current.checkAuto(); else current.leaveAuto(); }
+    return autoEnabled;
+  }
+
   global.SDABuildings3D = {
+    setAuto: setAuto,
+    isAuto: function () { return autoEnabled; },
     init: init,
     setEnabled: setCityMode,
     setCityMode: setCityMode,

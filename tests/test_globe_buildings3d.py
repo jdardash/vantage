@@ -62,6 +62,10 @@ Cesium.createGooglePhotorealistic3DTileset = function (key, opts) {
 function failTile() { v.scene.primitives.list[0].tileFailed.raiseEvent(
   { url: 'https://tile.googleapis.com/v1/3dtiles/datasets/x.glb', message: '429' }); }
 var INTEL = [];
+// The scenarios below are about the basemap's city unless they call setAuto.
+var localStorage = { kept: { 'sda.buildings3d.auto': '0' },
+  getItem: function (k) { return this.kept[k] === undefined ? null : this.kept[k]; },
+  setItem: function (k, t) { this.kept[k] = String(t); } };
 var v = makeViewer();
 v.creditDisplay = { container: new El('div') };
 var mount = new El('div');
@@ -230,6 +234,88 @@ v.camera.moveEnd.raiseEvent();
 await settle();
 return { said: said, retried: buildingCalls().length, count: ents().length };
 """)
+
+scenario("auto", r"""
+var SNACKS = [];
+window.SDAEarthUI = { snack: function (t) { SNACKS.push(t); } };
+credit.textContent = 'Imagery: Earth';
+setCamera(v, 8.58719, 12.00949, 20000);
+SDABuildings3D.init(ctx);
+SDABuildings3D.setConfig({});
+SDABuildings3D.setAuto(true);
+await settle();
+var out = { high: buildingCalls().length, saved: localStorage.getItem('sda.buildings3d.auto') };
+setCamera(v, 8.58719, 12.00949, 900);
+v.camera.moveEnd.raiseEvent();
+await settle();
+out.low = { count: ents().length, layer: SDABuildings3D.state().layer, credit: credit.textContent,
+  colours: ents().map(function (e) { return e.polygon.material.css; }) };
+// A basemap change while low keeps them; the page calls setCityMode(false) each time.
+await SDABuildings3D.setCityMode(false);
+out.kept = ents().length;
+setCamera(v, 8.58719, 12.00949, 3500);   // between the two heights: neither on nor off again
+v.camera.moveEnd.raiseEvent();
+await settle();
+out.between = SDABuildings3D.state().on;
+setCamera(v, 8.58719, 12.00949, 5000);
+v.camera.moveEnd.raiseEvent();
+await settle();
+out.left = { on: SDABuildings3D.state().on, count: ents().length, credit: credit.textContent };
+// Choosing PHOTOREAL 3D while the automatic city is up hands over to it.
+setCamera(v, 8.58719, 12.00949, 900);
+v.camera.moveEnd.raiseEvent();
+await settle();
+await SDABuildings3D.setCityMode(true);
+await settle();
+out.photoreal = ents()[0].polygon.material.css;
+await SDABuildings3D.setCityMode(false);
+out.off = SDABuildings3D.state().on;
+SDABuildings3D.setAuto(false);
+v.camera.moveEnd.raiseEvent();
+await settle();
+out.never = SDABuildings3D.state().on;
+out.snacks = SNACKS;
+return out;
+""")
+
+
+def test_buildings_come_up_by_themselves_below_3_km(ran):
+    r = value(ran, "auto")
+    assert r["high"] == 0 and r["saved"] == "1"
+    assert r["low"]["count"] == 2 and r["low"]["layer"] == "osm"
+    assert "OpenStreetMap" in r["low"]["credit"]
+    assert len(set(r["low"]["colours"])) == 1  # plain walls, not the kind legend
+    assert r["kept"] == 2 and r["between"] is True
+    assert r["left"] == {"on": False, "count": 0, "credit": "Imagery: Earth"}
+    assert r["photoreal"] not in r["low"]["colours"]
+    assert r["off"] is False and r["never"] is False and r["snacks"] == []
+
+
+scenario("auto_retry", r"""
+var SNACKS = []; var WAITS = [];
+window.SDAEarthUI = { snack: function (t) { SNACKS.push(t); } };
+var real = window.setTimeout; var pending = [];
+window.setTimeout = function (fn, ms) {
+  if (ms >= 1000) { WAITS.push(ms); pending.push(fn); return 99; } return real(fn, ms); };
+setCamera(v, 8.58719, 12.00949, 465);
+route('/api/buildings', { buildings: [], count: 0, truncated: false, error: 'busy' });
+SDABuildings3D.setAuto(true);
+SDABuildings3D.init(ctx);
+await settle();
+for (var i = 0; i < 4; i++) { var fn = pending.shift(); if (fn) fn(); await settle(); }
+var asked = buildingCalls().length;
+SDABuildings3D.setAuto(false);
+window.setTimeout = real;
+return { asked: asked, waits: WAITS, snacks: SNACKS };
+""")
+
+
+def test_failed_buildings_are_tried_again_and_say_so(ran):
+    r = value(ran, "auto_retry")
+    assert r["asked"] == 4 and r["waits"] == [6000, 20000, 60000]
+    assert r["snacks"][0] == "Buildings did not load. Trying again in 6 s."
+    assert r["snacks"][-1] == "Buildings could not be loaded here." and len(r["snacks"]) == 4
+
 
 scenario("before_init", r"""
 setCamera(v, 8.58719, 12.00949, 465);
