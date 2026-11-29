@@ -1146,6 +1146,7 @@ def flight_dicts(body):
 
 @pytest.fixture
 def flights_reset(monkeypatch):
+    monkeypatch.setenv("SDA_OPENSKY", "1")
     monkeypatch.delenv("OPENSKY_CLIENT_ID", raising=False)
     monkeypatch.delenv("OPENSKY_CLIENT_SECRET", raising=False)
     wv.reset_flights_cache()

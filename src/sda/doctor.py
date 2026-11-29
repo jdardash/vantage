@@ -73,6 +73,8 @@ ENV_KEYS: tuple[tuple[str, bool], ...] = (
     ("SDA_SPACETRACK_USER", True),
     ("SDA_SPACETRACK_PASS", True),
     ("SDA_WEBHOOK_URLS", True),
+    ("SDA_OPENSKY", False),
+    ("SDA_OVERPASS_MIRRORS", False),
     ("SDA_TRACK_DIR", False),
     ("SDA_TRACK_DAYS", False),
     ("SDA_TRACK_SHIP_DAYS", False),
@@ -81,7 +83,6 @@ ENV_KEYS: tuple[tuple[str, bool], ...] = (
 
 NETWORK_TARGETS: tuple[tuple[str, str], ...] = (
     ("CelesTrak", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json"),
-    ("OpenSky", "https://opensky-network.org/api/states/all"),
     ("USGS", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_day.geojson"),
     ("Space-Track", "https://www.space-track.org"),
 )
@@ -468,7 +469,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--network",
         action="store_true",
-        help="also probe CelesTrak, OpenSky, USGS and Space-Track (off by default)",
+        help="also probe CelesTrak, USGS and Space-Track (off by default)",
     )
     parser.add_argument("--json", action="store_true", help="emit JSON instead of the table")
     args = parser.parse_args(argv)

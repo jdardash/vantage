@@ -101,7 +101,7 @@ MEMORY_NOTE = ("Rules last until the server stops. Set SDA_WATCH_FILE to a JSON 
 FILE_NOTE = "Rules, state and the last 500 alerts are kept in SDA_WATCH_FILE."
 LIMITS_NOTE = (
     "Checked on the server every 60 s. Aircraft rules see what the live layers have "
-    "loaded (OpenSky while the flights layer is on, adsb.lol's military and emergency "
+    "loaded (OpenSky with SDA_OPENSKY=1 and its layer on, adsb.lol's military and emergency "
     "feeds inside the shared daily budget). Ship rules need AISSTREAM_API_KEY. "
     "Aircraft whose owners opted out of tracking (PIA, LADD) are never watched."
 )

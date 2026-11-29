@@ -161,6 +161,7 @@ def test_doctor_and_health_with_archive_off():
 
 
 def test_flights_route_records_into_the_archive(archive, monkeypatch):
+    monkeypatch.setenv("SDA_OPENSKY", "1")
     monkeypatch.delenv("OPENSKY_CLIENT_ID", raising=False)
     monkeypatch.delenv("OPENSKY_CLIENT_SECRET", raising=False)
     monkeypatch.setenv("SDA_AIRCRAFTDB_DIR", "Z:/nonexistent/aircraftdb")

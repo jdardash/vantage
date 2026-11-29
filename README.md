@@ -398,7 +398,7 @@ The dashboard (`GET /`) and the globe (`GET /worldview`) are served as HTML outs
 | `GET` | `/api/export/tracks` | Every archived aircraft or ship track inside a box, over a time span |
 | `GET` | `/api/export/view` | The layers in view now as CSV, KML, GeoJSON or GPX |
 | `GET` | `/api/fires` | NASA FIRMS active fire detections (needs FIRMS_MAP_KEY) |
-| `GET` | `/api/flights` | Live flight data from OpenSky Network |
+| `GET` | `/api/flights` | Live aircraft around the view |
 | `GET` | `/api/forecast/point` | 16-day hourly forecast at a place from several models, with the ensemble spread |
 | `POST` | `/api/forecast/route` | Weather along a route every 25 km at the time each place is passed |
 | `GET` | `/api/forecast/sounding` | Forecast sounding (pressure levels) at a place for one hour, for a Skew-T |
@@ -488,7 +488,7 @@ The dashboard (`GET /`) and the globe (`GET /worldview`) are served as HTML outs
 | `GET` | `/api/tides/stations` | US and Canadian tide stations in a view |
 | `GET` | `/api/tides/{station}` | High and low tides at a station for three days |
 | `GET` | `/api/tiles/traffic/status` | Whether live TomTom traffic is available, and what the free key adds |
-| `GET` | `/api/tiles/traffic/{z}/{x}/{y}.png` | Live traffic flow tile from TomTom (free key, cached two minutes) |
+| `GET` | `/api/tiles/traffic/{z}/{x}/{y}.png` | Live traffic flow tile from TomTom (free key, never cached) |
 | `GET` | `/api/tles` | Raw TLE catalog for client-side propagation |
 | `GET` | `/api/tracks/snapshot` | Every archived aircraft or ship at a past moment, in a box |
 | `GET` | `/api/tracks/span` | What the track archive holds: span, size and limits |

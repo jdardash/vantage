@@ -37,7 +37,7 @@
   var LAYERS = {
     satellites: ['Satellites', 'CelesTrak'],
     orbits: ['Orbit paths', ''],
-    flights: ['Aircraft', 'OpenSky Network'],
+    flights: ['Aircraft', 'adsb.lol (ODbL)'],
     military: ['Military aircraft', 'adsb.lol'],
     quakes: ['Earthquakes', 'USGS'],
     traffic: ['Roads', 'OpenStreetMap contributors'],

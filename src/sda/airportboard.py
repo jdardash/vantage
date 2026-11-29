@@ -21,8 +21,8 @@ themselves report, and every part of it is an estimate:
   tracks of the last 30 minutes (landings seen plus aircraft on short final).
 * Movements per hour over the last 24 hours, METAR and TAF (sda.avwx).
 
-Positions come from the OpenSky answer the Aircraft layer already holds (no
-extra request) and from adsb.lol records this process has (sda.aviation). When
+Positions come from the adsb.lol records this process has (sda.aviation) and, with
+SDA_OPENSKY=1, the OpenSky answer the Aircraft layer already holds (no extra request). When
 neither covers the airport, one adsb.lol ``/v2/point`` request is made through
 the shared daily budget, at most once every five minutes per airport. Aircraft
 flagged private (PIA or LADD) are never listed, only counted.
@@ -762,10 +762,10 @@ async def live_positions(icao: str, lat: float, lon: float, now: float,
     if merged and not osky_near:
         meta["note"] = ("Positions come from adsb.lol, asked at most every 5 minutes for "
                         "this airport to stay inside the shared daily budget; turn on the "
-                        "Aircraft layer for OpenSky positions every 10 seconds.")
+                        "Aircraft layer for live positions around the view.")
     if not merged:
         meta["note"] = (f"No live positions within {BOARD_RADIUS_NM:.0f} nm of {icao} yet. "
-                        "Turn on the Aircraft layer (OpenSky), or wait for the adsb.lol "
+                        "Turn on the Aircraft layer, or wait for the adsb.lol "
                         "request budget.")
     return list(merged.values()), meta
 

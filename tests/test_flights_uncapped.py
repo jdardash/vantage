@@ -35,6 +35,7 @@ def fake_states(monkeypatch):
     monkeypatch.delenv("OPENSKY_CLIENT_ID", raising=False)
     monkeypatch.delenv("OPENSKY_CLIENT_SECRET", raising=False)
     monkeypatch.setenv("SDA_AIRCRAFTDB_DIR", "Z:/nonexistent/aircraftdb")
+    monkeypatch.setenv("SDA_OPENSKY", "1")
     wv.reset_flights_cache()
     av.reset_state()
     aircraftdb._TYPE_MEMO.clear()

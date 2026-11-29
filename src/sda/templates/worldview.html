@@ -3077,12 +3077,22 @@ function renderVisibleOrbits() {
 }
 
 // ===== FLIGHT LAYER (CIVILIAN) =====
-// Every aircraft OpenSky reports, uncapped; static/js/aircraftcard.js draws them
-// as one point collection with a filter bar and level-of-detail labels.
+// The aircraft adsb.lol has around the view (every aircraft OpenSky reports when the
+// server has SDA_OPENSKY=1); static/js/aircraftcard.js draws them as one point collection
+// with a filter bar and level-of-detail labels.
+var flightsAt = null;
+function flightsAreStale(at) {
+  if (!flightsAt) return true;
+  return Cesium.Math.toDegrees(Math.hypot(at.latitude - flightsAt.latitude,
+    (at.longitude - flightsAt.longitude) * Math.cos(at.latitude))) > 2;
+}
 async function loadFlights() {
   if (!layerState.flights) return;
   try {
-    var resp = await fetch(API + '/api/flights');
+    var at = viewer.camera.positionCartographic;
+    flightsAt = Cesium.Cartographic.clone(at);
+    var near = '?lat=' + Cesium.Math.toDegrees(at.latitude).toFixed(2) + '&lon=' + Cesium.Math.toDegrees(at.longitude).toFixed(2);
+    var resp = await fetch(API + '/api/flights' + near);
     if (!resp.ok) return;
     var data = await resp.json();
     var n = data.count || 0;
@@ -5749,6 +5759,9 @@ async function init() {
     setInterval(function() { if (layerState.orbits) { orbitCacheDirty = true; loadOrbitPaths(); } }, 30000);
     setInterval(function() { if (layerState.quakes) loadEarthquakes(); }, REFRESH_QUAKES_MS);
     setInterval(function() { if (layerState.flights) loadFlights(); }, REFRESH_FLIGHTS_MS);
+    viewer.camera.moveEnd.addEventListener(function() {
+      if (layerState.flights && flightsAreStale(viewer.camera.positionCartographic)) loadFlights();
+    });
     setInterval(function() { if (layerState.military) loadMilitaryFlights(); }, REFRESH_MIL_MS);
     setInterval(function() { if (layerState.traffic) loadTraffic(); }, 10000);
     setInterval(function() { if (layerState.sensors) refreshSensorCoverage(false); }, 15000);

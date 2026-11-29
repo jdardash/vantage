@@ -1,6 +1,6 @@
 // Every aircraft on the globe, and the extra rows on the aircraft card.
 //
-//   - The Aircraft layer: every row of /api/flights (OpenSky, no cap) drawn as
+//   - The Aircraft layer: every row of /api/flights (adsb.lol, or OpenSky when the server opts in) drawn as
 //     one PointPrimitiveCollection. Callsign labels are level-of-detail: only
 //     below 2,500 km camera height, and only for the nearest few hundred
 //     aircraft, rebuilt when the camera stops and on each poll.
@@ -56,7 +56,7 @@
     ['A7', 'A7 rotorcraft'], ['B', 'B gliders, balloons, UAV'], ['C', 'C surface vehicles']
   ];
   var SOURCES = [
-    ['any', 'Any source'], ['adsb', 'ADS-B'], ['mlat', 'MLAT'], ['tisb', 'TIS-B'],
+    ['any', 'Any source'], ['adsb', 'ADS-B'], ['mlat', 'MLAT'], ['estimated', 'Estimated'], ['tisb', 'TIS-B'],
     ['other', 'Other']
   ];
   var MILITARY = [['any', 'Civil and military'], ['only', 'Military only'], ['none', 'Civil only']];
@@ -345,7 +345,8 @@
         return;
       }
       var parts = ['Showing ' + withCommas(m.shown) + ' of ' + withCommas(m.total) +
-        ' aircraft (OpenSky Network' + (m.stale ? ', last good answer' : '') + ').'];
+        ' aircraft (' + (m.source || 'adsb.lol') + (m.stale ? ', last good answer' : '') + ').'];
+      if (m.note) parts.push(m.note);
       if (m.filter.type && !m.typed) {
         parts.push('No aircraft has a type yet: the aircraft registry is not imported ' +
           '(python -m sda.aircraftdb import).');
@@ -442,6 +443,8 @@
       m.typed = typed;
       m.categorised = categorised;
       m.stale = !!data.stale;
+      m.source = data.source || (data.authenticated ? 'OpenSky Network' : '');
+      m.note = data.note || '';
       updateOpened();
       restyle();
     }

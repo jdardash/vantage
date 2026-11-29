@@ -684,6 +684,17 @@ def satellite_orbits(
     return {"orbits": orbits, "count": len(orbits)}
 
 
+#: OpenSky's API terms: "for non-profit research and educational use only", and use "in
+#: any operational capacity", a running globe included, needs a written licence. So it is
+#: off, anonymous calls too, unless the owner sets SDA_OPENSKY=1, and the Aircraft layer
+#: is drawn from adsb.lol (sda.aviation), which is open data.
+OPENSKY_ENV = "SDA_OPENSKY"
+
+
+def opensky_enabled() -> bool:
+    return (os.environ.get(OPENSKY_ENV) or "").strip() == "1"
+
+
 #: OpenSky's OAuth2 client-credentials endpoint. Authenticated clients get a
 #: far higher request allowance than the anonymous feed; the credentials are
 #: read from the environment in this process and never reach the browser.
@@ -886,9 +897,20 @@ def archive_flights(states: list[Any], fallback_t: Any) -> None:
         _ARCHIVE_JOB = asyncio.get_running_loop().run_in_executor(None, job)
 
 
-@router.get("/api/flights", tags=["WorldView"], summary="Live flight data from OpenSky Network")
-async def proxy_flights(request: Request) -> Response:
-    """Every live aircraft from OpenSky Network, as packed rows for the globe.
+@router.get("/api/flights", tags=["WorldView"], summary="Live aircraft around the view")
+async def proxy_flights(
+    request: Request,
+    lat: float | None = Query(None, ge=-90.0, le=90.0),
+    lon: float | None = Query(None, ge=-180.0, le=180.0),
+) -> Response:
+    """Live aircraft from adsb.lol, as packed rows for the globe.
+
+    The area within 250 NM of ``lat``, ``lon`` is asked for (adsb.lol's keyless
+    allowance is 500 requests a day, so each area every five minutes at most), and
+    everything adsb.lol has told this process lately comes with it. A position over
+    two minutes old is carried along its track and marked ``estimated`` in ``source``.
+    With SDA_OPENSKY=1 the answer is every aircraft OpenSky Network reports instead,
+    see OPENSKY_ENV.
 
     Answers ``{"time", "fields", "rows", "count", "stale", "authenticated"}``,
     one row per aircraft in FLIGHT_FIELDS order; nothing is capped. Authenticated
@@ -897,7 +919,26 @@ async def proxy_flights(request: Request) -> Response:
     FLIGHTS_DEADLINE_S falls back to the last good answer (``stale`` true) when
     there is one under five minutes old.
     """
+    if not opensky_enabled():
+        return _flights_response(await adsblol_payload(lat, lon), request)
     return _flights_response(await flights_payload(), request)
+
+
+async def adsblol_payload(lat: float | None, lon: float | None) -> dict[str, Any]:
+    """The /api/flights answer from adsb.lol: the area in view, then what is known."""
+    from sda import aviation
+
+    state = "" if lat is None or lon is None else await aviation.aircraft_near(lat, lon)
+    rows = aviation.flight_rows(time.time())
+    out: dict[str, Any] = {
+        "time": round(time.time()), "fields": list(FLIGHT_FIELDS), "rows": rows,
+        "count": len(rows), "stale": False, "authenticated": False,
+        "source": aviation.ADSBLOL_SOURCE,
+    }
+    note = aviation.NEAR_NOTES.get(state, "")
+    if note:
+        out["note"] = note
+    return out
 
 
 async def flights_payload() -> dict[str, Any]:

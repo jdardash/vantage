@@ -785,6 +785,8 @@ class _State:
         self.sites: dict[str, tuple[float, dict[str, Any]]] = {}
         self.samples: dict[str, float] = {}
         self.last_sample_at: float | None = None
+        self.near: dict[str, float] = {}
+        self.last_near_at: float | None = None
         self.sample_areas: deque[dict[str, Any]] = deque(maxlen=200)
 
 
@@ -1106,6 +1108,68 @@ async def sample_area(lat: float, lon: float) -> str:
         "at": time.time(),
     })
     return "sampled"
+
+
+#: /api/flights: the same area no more than once in NEAR_REPEAT_S, two areas no closer
+#: than NEAR_GAP_S, and never the emergency reserve. Positions in between are dead reckoned.
+NEAR_GRID_DEG = 2.0
+NEAR_REPEAT_S = 300.0
+NEAR_GAP_S = 20.0
+NEAR_NOTES = {
+    "budget": "adsb.lol's free allowance for now is used up; showing what is already known.",
+    "failed": "adsb.lol did not answer; showing what is already known.",
+}
+
+
+async def aircraft_near(lat: float, lon: float) -> str:
+    """Ask adsb.lol for the aircraft around a view centre.
+
+    Returns 'sampled', 'recent', 'waiting' (another area was asked a moment ago),
+    'budget' or 'failed'.
+    """
+    st = _STATE
+    g = NEAR_GRID_DEG
+    clat = max(-88.0, min(88.0, round(lat / g) * g))
+    clon = _wrap_lon(round(lon / g) * g)
+    key = f"{clat:g},{clon:g}"
+    now = time.monotonic()
+    last = st.near.get(key)
+    if last is not None and now - last < NEAR_REPEAT_S:
+        return "recent"
+    if st.last_near_at is not None and now - st.last_near_at < NEAR_GAP_S:
+        return "waiting"
+    data, err = await _get_adsblol(f"/v2/point/{clat:g}/{clon:g}/{SAMPLE_RADIUS_NM}", "lookup")
+    if err == "budget":
+        return "budget"
+    st.last_near_at = time.monotonic()
+    if len(st.near) > 2000:
+        st.near.clear()
+    st.near[key] = st.last_near_at
+    if data is None:
+        return "failed"
+    ingest(data)
+    return "sampled"
+
+
+def flight_rows(now_s: float) -> list[list[Any]]:
+    """Every known aircraft as a packed row in routes/worldview.py FLIGHT_FIELDS order."""
+    rows: list[list[Any]] = []
+    for rec in _STATE.store.values():
+        at = position_state(rec, now_s)
+        if at["state"] == "lost":
+            continue
+        gs = rec.get("gs_kt")
+        src = rec.get("position_source")
+        climb = (rec.get("air") or {}).get("baro_rate")
+        rows.append([
+            rec["hex"], rec["callsign"], "", round(at["lat"], 4), round(at["lon"], 4),
+            rec["alt_m"], bool(rec["on_ground"]),
+            round(gs * 0.514444, 1) if gs is not None else None, rec["track"],
+            round(climb * FT_TO_M / 60, 1) if climb is not None else None, rec["squawk"],
+            "estimated" if at["state"] == "estimated" else (src if src == "mlat" else "adsb"),
+            rec["category"] or None, rec["type"], bool(rec["military"]),
+        ])
+    return rows
 
 
 async def gps_interference(
