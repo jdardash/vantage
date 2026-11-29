@@ -39,12 +39,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
-import httpx
+from sda import overpass
 
-from sda import hostthrottle
-
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-OVERPASS_HOST = "overpass-api.de"
 USER_AGENT = "vantage/0.2 (worldview places)"
 
 MAX_SPAN_DEG = 0.1
@@ -520,26 +516,10 @@ def overpass_query(category: str, south: float, west: float, north: float, east:
 
 async def fetch_overpass(query: str) -> tuple[dict[str, Any] | None, str]:
     """(Overpass's JSON answer, "") or (None, a sentence for the user)."""
-    await hostthrottle.wait_turn(OVERPASS_HOST)
-    try:
-        async with httpx.AsyncClient(timeout=60.0, headers={"User-Agent": USER_AGENT}) as client:
-            resp = await client.post(OVERPASS_URL, data={"data": query})
-    except httpx.HTTPError:
-        return None, UNAVAILABLE
-    if resp.status_code == 429:
-        return None, RATE_LIMITED
-    if resp.status_code != 200:
-        return None, UNAVAILABLE
-    try:
-        data = resp.json()
-    except ValueError:
-        return None, UNAVAILABLE
-    if not isinstance(data, dict):
-        return None, UNAVAILABLE
-    # A query that ran out of time answers 200 with a partial list and a remark.
-    if "error" in str(data.get("remark") or "").lower():
-        return None, UNAVAILABLE
-    return data, ""
+    data, problem = await overpass.fetch(query, USER_AGENT, 45.0)
+    if data is not None:
+        return data, ""
+    return None, RATE_LIMITED if problem == "busy" else UNAVAILABLE
 
 
 async def _box_places(

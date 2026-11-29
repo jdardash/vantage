@@ -19,12 +19,8 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-import httpx
+from sda import overpass
 
-from sda import hostthrottle
-
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-OVERPASS_HOST = "overpass-api.de"
 USER_AGENT = "vantage/0.2 (worldview 3D buildings)"
 
 MAX_SPAN_DEG = 0.02
@@ -39,7 +35,7 @@ _FOOT_M = 0.3048
 
 ATTRIBUTION = "Buildings: OpenStreetMap contributors (ODbL), via Overpass"
 UNAVAILABLE = (
-    "OpenStreetMap buildings did not load (the free Overpass server is busy or "
+    "OpenStreetMap buildings did not load (the free Overpass servers are busy or "
     "offline); move the map to try again."
 )
 
@@ -244,24 +240,8 @@ def overpass_query(box: tuple[float, float, float, float]) -> str:
 
 
 async def fetch_overpass(query: str) -> dict[str, Any] | None:
-    """Overpass's JSON answer, or None on any failure (busy, 429, timeout, bad JSON)."""
-    await hostthrottle.wait_turn(OVERPASS_HOST)
-    try:
-        async with httpx.AsyncClient(timeout=30.0, headers={"User-Agent": USER_AGENT}) as client:
-            resp = await client.post(OVERPASS_URL, data={"data": query})
-    except httpx.HTTPError:
-        return None
-    if resp.status_code != 200:
-        return None
-    try:
-        data = resp.json()
-    except ValueError:
-        return None
-    if not isinstance(data, dict):
-        return None
-    # A query that ran out of time answers 200 with a partial list and a remark.
-    if "error" in str(data.get("remark") or "").lower():
-        return None
+    """Overpass's JSON answer, or None when no server gave one (see sda.overpass)."""
+    data, _ = await overpass.fetch(query, USER_AGENT, 20.0)
     return data
 
 
