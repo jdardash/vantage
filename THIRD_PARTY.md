@@ -611,6 +611,7 @@ No code was copied for this task. Flight category bands follow the FAA definitio
 
 | What | Source | Terms |
 | --- | --- | --- |
+| Ground beyond 85.05 degrees in `static/data/polar/*.jpg` (`scripts/build_polar_caps.py`) | Blue Marble: Next Generation, NASA Earth Observatory, by way of NASA EOSDIS GIBS | Public domain (NASA) |
 | Milky Way in `static/data/starmap/*.jpg` (the sky box of the globe) | Deep Star Maps 2020, `milkyway_2020_4k.exr`, NASA/Goddard Space Flight Center Scientific Visualization Studio, https://svs.gsfc.nasa.gov/4851 (fetched 2026-11-28); Gaia DR2: ESA/Gaia/DPAC. Cut into six faces and tone-mapped by `scripts/build_starmap.py` | Public domain (NASA SVS); credit asked and given here |
 | Stars drawn on the faces | The Hipparcos and Tycho stars already in `static/data/sky.json` and `sky8.json` (d3-celestial) | BSD-3-Clause, see the sky data row above |
 | Orientation | Checked against Cesium's own `tycho2t3_80` faces by correlation; no Cesium image is shipped | Ours |

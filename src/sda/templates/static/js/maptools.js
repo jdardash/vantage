@@ -3997,7 +3997,8 @@
       }
       return Promise.resolve(p).then(function (provider) {
         if (!m.terrainWant || m.destroyed) return false;
-        viewer.terrainProvider = provider;
+        // Esri's grid ends at 85 degrees; static/js/polarcaps.js gives it two caps.
+        viewer.terrainProvider = global.SDAPolarCaps ? global.SDAPolarCaps.wrap(C, provider) : provider;
         m.terrainOn = true;
         m.terrainSource = ion ? 'Cesium World Terrain' : 'Esri World Elevation 3D';
         updateToggles();

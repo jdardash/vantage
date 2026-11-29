@@ -1363,6 +1363,7 @@
 <script src="static/js/digest.js"></script>
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/panels.js"></script>
+<script src="static/js/polarcaps.js"></script>
 <script src="static/js/earthui.js"></script>
 <script src="static/js/camwall.js"></script>
 <script src="static/js/omnisearch.js"></script>
@@ -1606,6 +1607,7 @@ var BASEMAPS = {
     label: 'EARTH (NASA BLUE MARBLE, ESRI CLOSE UP)',
     credit: 'NASA Blue Marble via GIBS; Esri, Maxar, Earthstar Geographics close up',
     lighting: false,
+    imagery: true,
     layers: function() {
       return [{ provider: blueMarble() }, { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL }];
     }
@@ -1616,6 +1618,7 @@ var BASEMAPS = {
     label: 'DAY / NIGHT (NASA)',
     credit: 'NASA Blue Marble and Black Marble via GIBS; Esri close up',
     lighting: true,
+    imagery: true,
     layers: function() {
       return [
         { provider: blueMarble() },
@@ -1634,6 +1637,7 @@ var BASEMAPS = {
     label: 'HI-RES (ESRI WORLD IMAGERY)',
     credit: 'Esri, Maxar, Earthstar Geographics',
     lighting: false,
+    imagery: true,
     layers: function() {
       return [{ provider: esriImagery() }];
     }
@@ -1643,6 +1647,7 @@ var BASEMAPS = {
     label: 'HYBRID (IMAGERY, LABELS, ROADS)',
     credit: 'Esri, Maxar, Earthstar Geographics; Esri boundaries, places and transportation',
     lighting: false,
+    imagery: true,
     layers: function() {
       return [
         { provider: esriImagery() },
@@ -1655,6 +1660,7 @@ var BASEMAPS = {
     label: 'STREETS (ESRI WORLD STREET MAP)',
     credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
     lighting: false,
+    poles: ['#99d9f2', '#ffffff'],
     layers: function() {
       return [{ provider: esriTiles('World_Street_Map', 19, 'Esri, HERE, Garmin, OpenStreetMap contributors') }];
     }
@@ -1664,6 +1670,7 @@ var BASEMAPS = {
     label: 'TOPO (ESRI WORLD TOPOGRAPHIC)',
     credit: 'Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors',
     lighting: false,
+    poles: ['#b8e6fe', '#fdfdfd'],
     layers: function() {
       return [{ provider: esriTiles('World_Topo_Map', 19, 'Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors') }];
     }
@@ -1673,6 +1680,7 @@ var BASEMAPS = {
     label: 'DARK (ESRI DARK GRAY CANVAS)',
     credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
     lighting: false,
+    poles: ['#222327', '#3f3f41'],
     layers: function() {
       return [
         { provider: esriTiles('Canvas/World_Dark_Gray_Base', 16, 'Esri dark gray canvas') },
@@ -1687,6 +1695,7 @@ var BASEMAPS = {
     label: 'PHOTOREALISTIC 3D (GOOGLE TILES WHEN SET UP, ELSE OPENSTREETMAP BUILDINGS)',
     credit: 'Esri, Maxar, Earthstar Geographics; OpenStreetMap contributors (buildings)',
     lighting: false,
+    imagery: true,
     city: true,
     layers: function() {
       return [{ provider: esriImagery() }];
@@ -1719,6 +1728,12 @@ function setBasemap(name, quiet) {
     if (spec.brightness !== undefined) layer.brightness = spec.brightness;
     return layer;
   });
+  // Web Mercator stops at 85 degrees: NASA's picture of the ends goes over the base.
+  if ((entry.imagery || entry.poles) && window.SDAPolarCaps) {
+    var caps = SDAPolarCaps.images(Cesium, entry.poles);
+    caps.forEach(function(layer, i) { viewer.imageryLayers.add(layer, 1 + i); });
+    basemapLayers.splice.apply(basemapLayers, [1, 0].concat(caps));
+  }
   viewer.scene.globe.enableLighting = entry.lighting;
   currentBasemap = name;
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(b) {
