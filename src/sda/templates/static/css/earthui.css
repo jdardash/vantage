@@ -1,0 +1,256 @@
+/* The globe's shell (static/js/earthui.js): neutral dark chrome, a thin rail, one
+   drawer, a search pill, round navigation buttons and a one-line strip. Every rule
+   hangs on body.earth-ui, so without that script the page keeps its older look. */
+
+body.earth-ui {
+  --eu-font: Roboto, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --eu-bg: rgba(28, 30, 34, 0.94);
+  --eu-raise: rgba(255, 255, 255, 0.07);
+  --eu-line: rgba(255, 255, 255, 0.12);
+  --eu-text: #e8eaed;
+  --eu-dim: #a5abb3;
+  --eu-accent: #7cc4ff;
+  --eu-rail: 56px;
+  --eu-drawer: 372px;
+  font-family: var(--eu-font);
+  font-size: 13px;
+  color: var(--eu-text);
+}
+body.earth-ui.mode-normal { --hud-color: #e8eaed; --hud-dim: #a5abb3; --hud-glow: transparent; }
+body.earth-ui .hud { text-shadow: none; }
+/* Never drawn: their parts live in the strip and in Settings. */
+body.earth-ui #header, body.earth-ui #status-bar { display: none; }
+body.earth-ui #crosshair { display: none; }
+body.earth-ui.eu-cross #crosshair, body.earth-ui.detection-mode #crosshair { display: block; }
+body.earth-ui:not(.eu-feed) #intel-feed { display: none; }
+body.earth-ui:not(.eu-time) #time-control { display: none; }
+
+/* ----- type and line colour for everything that floats over the globe ----- */
+
+body.earth-ui > :not(#cesiumContainer):not(#loading-overlay) *:not(svg):not(svg *) {
+  font-family: var(--eu-font) !important;
+  letter-spacing: normal !important;
+}
+body.earth-ui.mode-normal :is(#controls, #info-panel, #conj-detail, #risk-matrix, #time-control, #timeline-strip,
+  #intel-feed, #keyboard-help, .mt-pop, .os-list)
+  *:not(svg):not(svg *):not([class*="risk"]):not([class*="tag"]):not([class*="chip"]):not([class*="swatch"]):not(i):not(.key) {
+  border-color: var(--eu-line) !important;
+}
+body.earth-ui :is(#controls, #info-panel, #conj-detail, .mt-pop) *:not(svg):not(svg *):not(h1):not(h2):not(h3):not(i) {
+  font-size: 12.5px !important;
+  line-height: 1.45;
+}
+body.earth-ui :is(#controls, #info-panel, #conj-detail, #keyboard-help, #time-control, .mt-pop, #search-box)
+  :is(*)::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 4px; }
+
+/* ----- rail ----- */
+
+.eu-rail, .eu-strip, .eu-snack { display: none; }
+body.earth-ui .eu-rail {
+  position: fixed; z-index: 32; left: 0; top: 0; bottom: 0; width: var(--eu-rail);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0;
+  background: rgba(20, 22, 25, 0.9); border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.eu-rail-btn {
+  width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: #c6cad0; cursor: pointer; padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.eu-rail-btn svg, .eu-ico { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.eu-rail-btn svg { width: 22px; height: 22px; }
+.eu-rail-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.eu-rail-btn.eu-on { background: rgba(124, 196, 255, 0.2); color: #a9d8ff; }
+.eu-rail-btn:focus-visible { outline: 2px solid var(--eu-accent); outline-offset: 1px; }
+.eu-rail-btn.eu-mark { color: #7cc4ff; margin-bottom: 6px; }
+.eu-rail-btn.eu-mark svg { width: 26px; height: 26px; }
+.eu-rail-btn.eu-last { margin-top: auto; }
+
+/* ----- search pill ----- */
+
+body.earth-ui #search-box {
+  display: block; position: fixed; z-index: 31; top: 12px; left: calc(var(--eu-rail) + 12px); transform: none;
+  width: var(--eu-drawer); background: var(--eu-bg); border: 1px solid transparent; border-radius: 22px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); overflow: hidden; backdrop-filter: blur(10px);
+}
+body.earth-ui #search-input {
+  height: 44px; padding: 0 18px 0 46px; border: 0; font-size: 15px !important; color: var(--eu-text);
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5abb3' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='M15 15l5 5'/%3E%3C/svg%3E") no-repeat 14px center / 20px 20px;
+}
+body.earth-ui #search-input::placeholder { color: var(--eu-dim); }
+body.earth-ui #search-box:not(.visible) #search-results,
+body.earth-ui #search-box:not(.visible) .os-box-status { display: none; }
+body.earth-ui #search-results { max-height: min(440px, calc(100vh - 160px)); }
+body.earth-ui .search-result { padding: 9px 18px 9px 46px; font-size: 14px; border: 0; }
+body.earth-ui .search-result .sr-name { font-size: 14px !important; font-weight: 500; }
+body.earth-ui .search-result .sr-type, body.earth-ui .search-result .sr-full { font-size: 12px !important; color: var(--eu-dim); }
+body.earth-ui .search-result:hover, body.earth-ui .search-result.os-active { background: rgba(255, 255, 255, 0.09); outline: none; }
+body.earth-ui .os-box-status { font-size: 12px !important; color: var(--eu-dim); padding: 2px 18px 9px 46px !important; }
+body.earth-ui .os-box-status:empty { display: none; }
+
+/* ----- drawer ----- */
+
+body.earth-ui #controls {
+  display: none; left: calc(var(--eu-rail) + 12px); top: 68px; width: var(--eu-drawer);
+  max-height: calc(100vh - 68px - 46px); overflow-y: auto; border-radius: 14px;
+  background: var(--eu-bg); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px);
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent; z-index: 30;
+}
+body.earth-ui.eu-open #controls { display: block; }
+body.earth-ui .sda-sheet-handle { display: none !important; }
+.eu-head { position: sticky; top: 0; z-index: 5; padding: 12px 14px 10px; background: rgb(28, 30, 34); }
+.eu-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+body.earth-ui #controls .eu-title { font-size: 17px !important; font-weight: 500; }
+.eu-close { border: 0; background: transparent; color: var(--eu-dim); width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
+body.earth-ui #controls .eu-close { font-size: 20px !important; line-height: 1; background: transparent !important; }
+.eu-close:hover { color: #fff; }
+body.earth-ui #controls .eu-filter { width: 100%; border-radius: 16px; padding: 6px 14px; outline: none; }
+.eu-empty { display: none; padding: 8px 2px 0; color: var(--eu-dim); }
+.eu-group { display: none; padding: 0 6px 8px; }
+.eu-group.eu-on { display: block; }
+body.eu-filtering .eu-group { display: block; }
+body.eu-filtering .eu-group.eu-none { display: none; }
+body.eu-filtering .eu-group .eu-miss { display: none; }
+
+body.earth-ui #controls .panel {
+  background: transparent; border: 0; border-radius: 0; margin: 0; padding: 0 8px; backdrop-filter: none;
+}
+body.earth-ui #controls .eu-group .panel { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+body.earth-ui #controls .panel h3 {
+  font-size: 14px; font-weight: 500; color: var(--eu-text); text-transform: none; border: 0;
+  margin: 0; padding: 12px 2px; line-height: 1.3;
+}
+body.earth-ui #controls .panel.collapsed h3 { padding: 12px 2px; }
+body.earth-ui #controls .panel h3::after {
+  content: ''; float: right; width: 7px; height: 7px; margin: 4px 6px 0 0; opacity: 0.7;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(225deg) translate(-3px, -3px);
+}
+body.earth-ui #controls .panel.collapsed h3::after { content: ''; transform: rotate(45deg); margin-top: 1px; }
+body.earth-ui #controls .panel-body { padding-bottom: 12px; }
+body.earth-ui #controls .orbit-legend { background: transparent; border: 0; margin: 0; text-transform: none; padding: 10px; }
+
+body.earth-ui :is(#controls, #info-panel, #conj-detail, .mt-pop) :is(button, select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])):not(.mt-swatch):not(.eu-close):not([class*="swatch"]) {
+  background-color: var(--eu-raise) !important; background-image: none !important; border: 1px solid transparent; border-radius: 8px;
+  color: inherit; text-transform: none; padding: 5px 10px; box-shadow: none;
+}
+body.earth-ui #controls select option { background: #1c1e22; color: var(--eu-text); }
+body.earth-ui :is(#controls, #info-panel, #conj-detail, .mt-pop) button:not(.mt-swatch):hover { background-color: rgba(255, 255, 255, 0.14) !important; }
+body.earth-ui :is(#controls, #info-panel) button:is(.active, .on, .vm-on, [aria-pressed="true"]):not(.mt-swatch) {
+  background-color: rgba(124, 196, 255, 0.24) !important; color: #cfe8ff !important; box-shadow: none;
+}
+body.earth-ui #controls input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--eu-accent); }
+body.earth-ui #controls input[type="checkbox"] { width: 15px; height: 15px; }
+body.earth-ui #controls .layer-toggle { opacity: 1; padding: 6px 0; }
+body.earth-ui #controls :is(.mt-x, .mt-name, .mt-note) { background: transparent !important; padding: 2px 4px; }
+body.earth-ui #controls .slider-row label { flex-basis: 92px; text-transform: none; }
+body.earth-ui #controls .eu-status .panel-body > span,
+body.earth-ui #controls .eu-status .panel-body > div { display: block; padding: 2px; margin: 0; border: 0; color: var(--eu-dim); text-align: left; }
+body.earth-ui #controls #btn-help, body.earth-ui #controls [data-eu="links"] a { color: var(--eu-text) !important; text-transform: none; }
+
+/* ----- cards at the right ----- */
+
+body.earth-ui :is(#info-panel, #conj-detail, #risk-matrix, .mt-pop) {
+  background: var(--eu-bg); border: 0; border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  color: var(--eu-text);
+}
+body.earth-ui #info-panel { top: 12px; right: 12px; width: 320px; padding: 14px 16px; max-height: calc(100vh - 330px); overflow-y: auto; }
+body.earth-ui #info-panel.hidden { transform: translateX(360px); }
+body.earth-ui #info-panel h3 { font-size: 14px; font-weight: 500; text-transform: none; border: 0; color: var(--eu-dim); }
+body.earth-ui #conj-detail { top: 12px; }
+body.earth-ui .info-label { text-transform: none; }
+
+/* ----- navigation cluster ----- */
+
+body.earth-ui .mt-nav { top: auto; bottom: 48px; right: 16px; gap: 8px; z-index: 20; }
+body.earth-ui #info-panel:not(.hidden) ~ .mt-nav { right: 16px; }
+body.earth-ui .mt-nav :is(.mt-btn, .mt-compass) {
+  width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(28, 30, 34, 0.9);
+  color: var(--eu-text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); font-size: 13px !important; font-weight: 500;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; text-transform: none; margin: 0;
+}
+body.earth-ui .mt-nav :is(.mt-btn, .mt-compass):hover { background: rgba(60, 64, 70, 0.95); }
+body.earth-ui .mt-nav .mt-zoom { font-size: 22px !important; font-weight: 300; }
+body.earth-ui .mt-nav .mt-zoom-in { border-radius: 20px 20px 4px 4px; margin-bottom: -7px; }
+body.earth-ui .mt-nav .mt-zoom-out { border-radius: 4px 4px 20px 20px; }
+body.earth-ui .mt-nav .mt-home { display: none; }
+body.earth-ui .mt-needle b { color: #ff6b5e; font-size: 10px !important; }
+body.earth-ui .mt-needle i { background: linear-gradient(#ff6b5e 50%, #c6cad0 50%); top: 15px; }
+
+body.earth-ui #controls .vm-float { position: static; border: 0; background: transparent; gap: 6px; }
+
+/* ----- strip ----- */
+
+body.earth-ui .eu-strip {
+  position: fixed; z-index: 12; right: 0; bottom: 0; left: var(--eu-rail); height: 24px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 16px; white-space: nowrap;
+  color: #e8eaed; background: linear-gradient(0deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.16)); pointer-events: none;
+}
+body.earth-ui .eu-strip, body.earth-ui .eu-strip * { font-size: 12px !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+body.earth-ui .eu-strip .eu-credit { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #c6cad0; font-size: 11px !important; }
+body.earth-ui .eu-strip #imagery-date { pointer-events: auto; color: inherit !important; }
+body.earth-ui .eu-strip .mt-readout {
+  position: static; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 0; border: 0;
+  background: transparent; color: inherit; line-height: 1;
+}
+body.earth-ui .eu-strip .mt-scale { order: -1; margin: 0; align-items: center; gap: 8px; }
+body.earth-ui .eu-strip .mt-scale ~ .mt-scale { display: none !important; }
+body.earth-ui .eu-strip .mt-bar { height: 5px; border-color: #e8eaed; }
+body.earth-ui .eu-strip .mt-readout > div:empty { display: none; }
+body.earth-ui:not(.eu-dms) .eu-strip :is(.mt-dms, .mt-mgrs) { display: none; }
+
+/* ----- time bar, event feed, snackbar ----- */
+
+body.earth-ui #time-control {
+  left: 50%; right: auto; bottom: 40px; width: min(780px, calc(100vw - 260px)); transform: translateX(-50%);
+  height: 44px; border: 0; border-radius: 22px; background: var(--eu-bg); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  padding: 0 14px;
+}
+body.earth-ui #time-control :is(.time-btn, .time-speed) { border: 0; border-radius: 14px; background: var(--eu-raise); font-size: 12px !important; }
+body.earth-ui #time-control .time-btn { height: 28px; min-width: 30px; }
+body.earth-ui #time-control .time-btn.time-day[aria-pressed="true"] { background: rgba(255, 214, 90, 0.9); box-shadow: none; }
+body.earth-ui #time-slider { background: rgba(255, 255, 255, 0.2); }
+body.earth-ui #timeline-strip { left: 50%; right: auto; width: min(780px, calc(100vw - 260px)); transform: translateX(-50%); bottom: 34px; border: 0; background: var(--eu-bg); border-radius: 12px; }
+body.earth-ui.eu-time #timeline-strip { bottom: 92px; }
+body.earth-ui #intel-feed { right: 72px; bottom: 48px; }
+body.earth-ui .feed-item { background: var(--eu-bg); border: 0; border-radius: 8px; font-size: 12px; }
+body.earth-ui .eu-snack {
+  display: block; position: fixed; z-index: 60; left: 50%; bottom: 48px; transform: translate(-50%, 20px); opacity: 0;
+  max-width: min(560px, 80vw); padding: 11px 18px; border-radius: 8px; background: rgb(50, 53, 58); color: #f1f3f4;
+  font-size: 13.5px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+}
+body.earth-ui .eu-snack.eu-on { opacity: 1; transform: translate(-50%, 0); }
+body.earth-ui.eu-time .eu-snack { bottom: 96px; }
+
+/* ----- other floating pieces that were placed beside the old sidebar ----- */
+
+body.earth-ui #risk-matrix { left: calc(var(--eu-rail) + 12px); bottom: 40px; }
+body.earth-ui #keyboard-help { background: var(--eu-bg); border: 0; border-radius: 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); z-index: 120; }
+body.earth-ui #keyboard-help h2, body.earth-ui #keyboard-help h4 { text-transform: none; color: var(--eu-text); }
+
+/* ----- loading screen ----- */
+
+body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
+
+/* ----- phone: the rail lies along the bottom and the drawer is a sheet above it ----- */
+
+@media (max-width: 700px) {
+  body.earth-ui { --eu-drawer: calc(100vw - 16px); }
+  body.earth-ui .eu-rail {
+    top: auto; right: 0; width: auto; height: 52px; flex-direction: row; padding: 0 6px; gap: 0; overflow-x: auto;
+    justify-content: space-between; border-right: 0; border-top: 1px solid rgba(255, 255, 255, 0.06); scrollbar-width: none;
+  }
+  .eu-rail-btn.eu-mark { margin: 0; }
+  .eu-rail-btn.eu-last { margin-top: 0; }
+  body.earth-ui #search-box { left: 8px; top: 8px; }
+  body.earth-ui #controls, body.earth-ui.sda-narrow #controls, body.earth-ui.sda-narrow.sda-sheet-open #controls {
+    left: 0; right: 0; top: auto; bottom: 52px; width: auto; max-height: 56vh; transform: none; padding: 0;
+    border-radius: 16px 16px 0 0; border: 0;
+  }
+  body.earth-ui .eu-strip { left: 0; bottom: 52px; height: 20px; gap: 10px; padding: 0 8px; }
+  body.earth-ui .eu-strip .eu-credit { display: none; }
+  body.earth-ui .eu-strip .mt-lat, body.earth-ui .eu-strip .mt-dms, body.earth-ui .eu-strip .mt-mgrs { display: none; }
+  body.earth-ui .mt-nav { bottom: 84px; right: 10px; }
+  body.earth-ui #time-control, body.earth-ui #timeline-strip { width: calc(100vw - 72px); left: 8px; transform: none; bottom: 80px; overflow-x: auto; }
+  body.earth-ui .eu-snack { bottom: 88px; }
+  body.earth-ui #info-panel, body.earth-ui.sda-narrow #info-panel { top: 60px; left: 8px; right: 8px; width: auto; max-height: 40vh; }
+  body.earth-ui.eu-open .mt-nav { display: none; }
+}

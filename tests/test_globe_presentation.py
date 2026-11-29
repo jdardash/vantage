@@ -123,6 +123,7 @@ return {
 };
 """,
     "idle": r"""
+STORE['sda.present.v1'] = JSON.stringify({ idleHide: true, idleS: 10 });
 var p = start();
 var out = { ok: p.ok, start: SDAPresent.state().idle };
 at(9000); SDAPresent._check(); out.at9 = SDAPresent.state().idle;
@@ -179,7 +180,7 @@ var out = { title: byTag(root, 'H3')[0].textContent, collapsed: root.has('collap
   options: byTag(sel, 'OPTION').map(function (o) { return o.textContent; }),
   share: !!buttonNamed(root, 'SHARE VIEW (PNG)') };
 sel.value = '20'; sel.fire('change');
-cb.checked = false; cb.fire('change');
+cb.checked = true; cb.fire('change');
 out.saved = JSON.parse(STORE['sda.present.v1']);
 out.status = byClass(root, 'sdapresent-status')[0].textContent;
 out.bad = SDAPresent.setIdleDelay(7);
@@ -336,12 +337,12 @@ def test_bottom_sheet(ran):
 def test_panel_and_settings(ran):
     r = value(ran, "panel")
     assert r["title"] == "Presentation" and r["collapsed"] is True
-    assert r["checked"] is True and r["delay"] == "10"
+    assert r["checked"] is False and r["delay"] == "10"  # panels stay up until asked
     assert r["options"] == ["5 s", "10 s", "20 s", "60 s"] and r["share"] is True
-    assert r["saved"] == {"idleHide": False, "idleS": 20}
-    assert r["status"] == "Panels stay up."
+    assert r["saved"] == {"idleHide": True, "idleS": 20}
+    assert r["status"].startswith("Panels fade after 20 s without input")
     assert r["bad"] is False
-    assert r["reloaded"] == [False, "20"]
+    assert r["reloaded"] == [True, "20"]
 
 
 @needs_node

@@ -8,7 +8,7 @@
 <meta property="og:title" content="Vantage: space-domain awareness globe">
 <meta property="og:description" content="The full satellite catalog, collision probability checked against NASA CARA, live OSINT layers, aurora, sky view and summit conditions, free and open source.">
 <meta property="og:image" content="https://raw.githubusercontent.com/jdardash/vantage/main/docs/showcase-worldview.png">
-<meta name="theme-color" content="#ffb000">
+<meta name="theme-color" content="#14161a">
 <!-- Inline so the page never requests a favicon that is not there. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2300d4ff' stroke-width='2'/%3E%3Cellipse cx='16' cy='16' rx='15' ry='6' fill='none' stroke='%2300d4ff' stroke-width='1.5' transform='rotate(-30 16 16)'/%3E%3Ccircle cx='28' cy='10' r='2.5' fill='%23ff9500'/%3E%3C/svg%3E">
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
@@ -553,6 +553,7 @@
     #risk-matrix { left: 10px; }
   }
 </style>
+<link href="static/css/earthui.css" rel="stylesheet">
 </head>
 <body class="mode-normal">
 
@@ -594,7 +595,7 @@
 <!-- Left Control Panel -->
 <aside id="controls" class="hud hud-interactive">
   <!-- View Modes -->
-  <div class="panel">
+  <div class="panel" data-eu="view-mode">
     <h3>View Mode [1-6, -]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
@@ -615,7 +616,7 @@
   </div>
 
   <!-- Basemap -->
-  <div class="panel">
+  <div class="panel" data-eu="basemap">
     <h3>Basemap [I]</h3>
     <div class="panel-body">
       <div class="mode-buttons" style="grid-template-columns: 1fr 1fr;">
@@ -676,7 +677,7 @@
   <div id="ext-observing"></div>
 
   <!-- Camera -->
-  <div class="panel">
+  <div class="panel" data-eu="camera">
     <h3>Camera [7-0]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
@@ -696,8 +697,8 @@
   </div>
 
   <!-- Data Layers -->
-  <div class="panel">
-    <h3>Data Layers</h3>
+  <div class="panel" data-eu="data-layers">
+    <h3>Live layers</h3>
     <div class="panel-body">
       <label class="layer-toggle">
         <input type="checkbox" id="layer-satellites">
@@ -820,7 +821,7 @@
   <div id="ext-feeds"></div>
 
   <!-- Catalog Source -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="catalog">
     <h3>Catalog</h3>
     <div class="panel-body">
       <select id="cat-group" title="TLE catalog group"
@@ -841,7 +842,7 @@
   </div>
 
   <!-- Detection Mode -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="detection">
     <h3>Detection [D]</h3>
     <div class="panel-body">
       <div class="mode-buttons" style="grid-template-columns: 1fr 1fr;">
@@ -852,7 +853,7 @@
   </div>
 
   <!-- Post-Processing -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="post-processing">
     <h3>Post-Processing [B]</h3>
     <div class="panel-body">
       <div class="slider-row">
@@ -883,7 +884,7 @@
   </div>
 
   <!-- Locations -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="locations">
     <h3>Locations [/]</h3>
     <div class="panel-body">
       <div class="preset-grid" id="preset-grid">
@@ -976,7 +977,7 @@
   <div id="ext-peakfinder"></div>
 
   <!-- Conjunction Analysis -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="conjunctions">
     <h3>Conjunction Analysis</h3>
     <div class="panel-body">
       <div style="display:flex;gap:6px;margin-bottom:6px;">
@@ -1040,6 +1041,12 @@
   <div id="ext-digest"></div>
   <!-- View mode: floating 3D / 2D / Columbus switch, remembered (viewmode.js) -->
   <div id="ext-viewmode"></div>
+  <div class="panel" data-eu="projection">
+    <h3>Globe or flat map</h3>
+    <div class="panel-body" id="eu-viewmode"></div>
+  </div>
+  <!-- The shell: rail, drawer, search pill, strip; Screen and Status panels (static/js/earthui.js) -->
+  <div id="ext-earthui"></div>
   <!-- Camera favourites and the camera wall (camwall.js) -->
   <div id="ext-camwall"></div>
   <!-- Universal search: places, satellites, aircraft, cameras, peaks, coordinates (omnisearch.js) -->
@@ -1070,7 +1077,7 @@
   <div id="ext-cadastre"></div>
 
   <!-- Links -->
-  <div class="panel" style="text-align:center;">
+  <div class="panel" data-eu="links" style="text-align:center;">
     <a href="/" style="color:var(--hud-dim);font-size:9px;letter-spacing:2px;text-decoration:none;">
       OPEN SDA DASHBOARD
     </a>
@@ -1179,7 +1186,7 @@
 
 <!-- Search Box -->
 <div id="search-box">
-  <input type="text" id="search-input" placeholder="Search location... (ESC to close)">
+  <input type="text" id="search-input" placeholder="Search Vantage" aria-label="Search the globe">
   <div id="search-results"></div>
 </div>
 
@@ -1349,6 +1356,7 @@
 <script src="static/js/watch.js"></script>
 <script src="static/js/digest.js"></script>
 <script src="static/js/viewmode.js"></script>
+<script src="static/js/earthui.js"></script>
 <script src="static/js/camwall.js"></script>
 <script src="static/js/omnisearch.js"></script>
 <script src="static/js/whatshere.js"></script>
@@ -1759,6 +1767,7 @@ var EXTENSIONS = [
   { global: 'SDAWatch', mount: 'ext-watch' },
   { global: 'SDADigest', mount: 'ext-digest' },
   { global: 'SDAViewMode', mount: 'ext-viewmode' },
+  { global: 'SDAEarthUI', mount: 'ext-earthui' },
   { global: 'SDACamWall', mount: 'ext-camwall' },
   { global: 'SDAOmniSearch', mount: 'ext-omnisearch' },
   { global: 'SDAWhatsHere', mount: 'ext-whatshere' },
@@ -4127,6 +4136,9 @@ function refreshSensorCoverage(force) {
     });
 }
 
+// Bring a mount's rail panel up (static/js/earthui.js) so its input can take focus.
+function revealPanel(id) { if (window.SDAEarthUI) SDAEarthUI.reveal(id); }
+
 // ===== LOCATION SEARCH =====
 var searchTimeout = null;
 
@@ -4322,6 +4334,13 @@ function updateClock() {
   $('utc-clock').textContent = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 }
 
+// Eye altitude for people: metres, then kilometres with thousands separators.
+function eyeAltText(km) {
+  if (km < 1) return 'Camera: ' + Math.round(km * 1000) + ' m';
+  if (km < 10) return 'Camera: ' + km.toFixed(1) + ' km';
+  return 'Camera: ' + String(Math.round(km)).replace(/\B(?=(\d{3})+$)/g, ',') + ' km';
+}
+
 function updateStatusBar() {
   if (!viewer) return;
   var carto = viewer.camera.positionCartographic;
@@ -4330,7 +4349,7 @@ function updateStatusBar() {
     var lon = Cesium.Math.toDegrees(carto.longitude);
     var alt = carto.height / 1000;
     $('coords').textContent = 'LAT: ' + lat.toFixed(4) + ' LON: ' + lon.toFixed(4);
-    $('cam-alt').textContent = 'ALT: ' + (alt > 1000 ? (alt/1000).toFixed(1) + ' Mm' : alt.toFixed(0) + ' km');
+    $('cam-alt').textContent = eyeAltText(alt);
   }
 }
 
@@ -4802,10 +4821,10 @@ function setupEventListeners() {
       case 'i': case 'I': cycleBasemap(); break;
       // preventDefault keeps the letter itself out of the box that takes focus.
       case 'u': case 'U':
-        if (window.SDASatSearch) { e.preventDefault(); window.SDASatSearch.focus(); }
+        if (window.SDASatSearch) { e.preventDefault(); revealPanel('ext-satsearch'); window.SDASatSearch.focus(); }
         break;
       case 'y': case 'Y':
-        if (window.SDAAgentPanel) { e.preventDefault(); window.SDAAgentPanel.focus(); }
+        if (window.SDAAgentPanel) { e.preventDefault(); revealPanel('ext-agent'); window.SDAAgentPanel.focus(); }
         break;
       case '/': e.preventDefault(); openSearch(); break;
       case '?': $('keyboard-help').classList.toggle('visible'); break;
@@ -5677,6 +5696,7 @@ async function startSatLayer() {
 
 async function init() {
   try {
+    if (window.SDAEarthUI) SDAEarthUI.layout();
     initCesium();
     setupEventListeners();
     initTimeSlider();
@@ -5699,6 +5719,7 @@ async function init() {
     if (!IS_STATIC) connectServerTrack();
     applyShareState();
     initExtensions();
+    if (window.SDAEarthUI) SDAEarthUI.ready();
     if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
     registerServiceWorker();
 

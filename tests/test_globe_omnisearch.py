@@ -136,7 +136,7 @@ def test_adopts_the_page_box_and_gives_it_back(ran):
     r = ran["adopts_page_box"]
     assert r["ok"] is True and r["swapped"] is True
     assert r["during"]["pageCalls"] == []  # the page's per-keystroke geocoder is gone
-    assert r["during"]["placeholder"].startswith("Places, satellites, aircraft")
+    assert r["during"]["placeholder"].startswith("Search Vantage")
     assert r["during"]["panel"] == 1
     assert r["restored"] is True and r["panelGone"] == 0 and r["statusGone"] == 0
 

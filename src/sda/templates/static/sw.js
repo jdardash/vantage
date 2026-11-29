@@ -52,7 +52,7 @@
 // worker's registration) focuses an open globe tab and posts the alert's data
 // to it, or opens the globe at the URL the alert carries.
 
-var CACHE_VERSION = 'worldview-v33';
+var CACHE_VERSION = 'worldview-v34';
 
 // The globe page, relative to the scope. The live route rewrites this line to
 // './worldview'; in the demo the globe is the scope root itself.
@@ -119,6 +119,8 @@ var SHELL = [
   './static/js/infra.js',
   './static/js/orbitviz.js',
   './static/js/viewmode.js',
+  './static/js/earthui.js',
+  './static/css/earthui.css',
   './static/js/camwall.js',
   './static/js/omnisearch.js',
   './static/js/whatshere.js',

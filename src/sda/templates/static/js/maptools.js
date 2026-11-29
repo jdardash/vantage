@@ -2261,6 +2261,7 @@
     '  font-family:"JetBrains Mono",monospace}',
     '#info-panel:not(.hidden) ~ .mt-nav{right:302px}',
     '.mt-nav .mt-btn{width:36px;padding:3px 0}',
+    '.eu-ico{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}',
     '.mt-compass{width:36px;height:36px;border-radius:50%;border:1px solid var(--hud-color,#ffb000);',
     '  background:rgba(0,0,0,.6);position:relative;cursor:pointer;padding:0}',
     '.mt-needle{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}',
@@ -2562,6 +2563,22 @@
 
     // -------- floating readout and navigation
 
+    function locateIcon(d) {
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = typeof d.createElementNS === 'function' ? d.createElementNS(NS, 'svg') : d.createElement('svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '20');
+      svg.setAttribute('height', '20');
+      svg.setAttribute('class', 'eu-ico');
+      svg.setAttribute('aria-hidden', 'true');
+      ['M12 17.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z', 'M12 3v3.5', 'M12 17.5V21', 'M3 12h3.5', 'M17.5 12H21',
+        'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z'].forEach(function (path) {
+        var p = typeof d.createElementNS === 'function' ? d.createElementNS(NS, 'path') : d.createElement('path');
+        p.setAttribute('d', path);
+        svg.appendChild(p);
+      });
+      return svg;
+    }
     function scaleRow() {
       var r = el('div', 'mt-scale');
       var bar = el('div', 'mt-bar');
@@ -2571,10 +2588,10 @@
       return { row: r, bar: bar, label: lab };
     }
     ui.readout = el('div', 'mt-readout');
-    ui.rLat = el('div', null, 'Cursor: move over the globe');
-    ui.rDms = el('div', null, '');
-    ui.rMgrs = el('div', null, '');
-    ui.rElev = el('div', null, '');
+    ui.rLat = el('div', 'mt-lat', '');
+    ui.rDms = el('div', 'mt-dms', '');
+    ui.rMgrs = el('div', 'mt-mgrs', '');
+    ui.rElev = el('div', 'mt-elev', '');
     ui.scaleM = scaleRow();
     ui.scaleI = scaleRow();
     [ui.rLat, ui.rDms, ui.rMgrs, ui.rElev, ui.scaleM.row, ui.scaleI.row].forEach(function (n) { ui.readout.appendChild(n); });
@@ -2584,11 +2601,15 @@
     ui.needle.appendChild(el('b', null, 'N'));
     ui.needle.appendChild(el('i', null, ''));
     ui.compass.appendChild(ui.needle);
+    ui.locate = button('', 'Show where I am', function () { locate(); }, 'mt-btn mt-locate');
+    ui.locate.appendChild(locateIcon(doc));
+    ui.tilt = button('3D', 'Tilt the view', function () { toggleTilt(); }, 'mt-btn mt-tilt');
+    ui.nav.appendChild(ui.locate);
     ui.nav.appendChild(ui.compass);
-    ui.nav.appendChild(button('+', 'Zoom in', function () { zoomIn(); }));
-    ui.nav.appendChild(button('-', 'Zoom out', function () { zoomOut(); }));
-    ui.nav.appendChild(button('TOP', 'Look straight down', function () { topDown(); }));
-    ui.nav.appendChild(button('HOME', 'Home view', function () { home(); }));
+    ui.nav.appendChild(ui.tilt);
+    ui.nav.appendChild(button('+', 'Zoom in', function () { zoomIn(); }, 'mt-btn mt-zoom mt-zoom-in'));
+    ui.nav.appendChild(button('\u2212', 'Zoom out', function () { zoomOut(); }, 'mt-btn mt-zoom mt-zoom-out'));
+    ui.nav.appendChild(button('HOME', 'Home view', function () { home(); }, 'mt-btn mt-home'));
     if (doc.body) {
       doc.body.appendChild(ui.readout);
       doc.body.appendChild(ui.nav);
@@ -2701,7 +2722,7 @@
     function updateReadout(p) {
       if (!prefs.readout) return;
       if (!p) {
-        ui.rLat.textContent = 'Cursor: off the globe';
+        ui.rLat.textContent = '';
         ui.rDms.textContent = '';
         ui.rMgrs.textContent = '';
         ui.rElev.textContent = '';
@@ -2712,7 +2733,7 @@
       ui.rMgrs.textContent = toMGRS(p.lat, p.lon, 5) || 'MGRS: polar cap (UPS)';
       ui.rElev.textContent = terrainLive()
         ? 'Elev ' + fixed(p.height / exaggeration(), 0) + ' m / ' + fixed(p.height / exaggeration() / FT, 0) + ' ft'
-        : 'Elev: terrain off';
+        : '';
     }
 
     function updateScale() {
@@ -2742,6 +2763,9 @@
     function updateCompass() {
       var hd = isNum(camera.heading) ? camera.heading * R2D : 0;
       ui.needle.style.transform = 'rotate(' + (-hd).toFixed(1) + 'deg)';
+      var tilted = isTilted();
+      ui.tilt.textContent = tilted ? '2D' : '3D';
+      ui.tilt.title = tilted ? 'Look straight down' : 'Tilt the view';
     }
 
     // -------- drawings on the globe
@@ -3892,6 +3916,18 @@
       }
     }
     function resetNorth() { orbitTo(0, isNum(camera.pitch) ? camera.pitch : -Math.PI / 2); }
+    // Tilted means clearly off straight down; the button offers the other one.
+    function isTilted() { return isNum(camera.pitch) && camera.pitch > -Math.PI / 2 + 0.25; }
+    function toggleTilt() {
+      if (isTilted()) topDown();
+      else orbitTo(isNum(camera.heading) ? camera.heading : 0, -Math.PI / 4);
+    }
+    function locate() {
+      var me = global.SDAMyLocation;
+      var on = !!(me && typeof me.start === 'function' && me.start());
+      if (!on) status('This browser gave no position.');
+      return on;
+    }
     function topDown() { orbitTo(isNum(camera.heading) ? camera.heading : 0, -Math.PI / 2); }
     function home() { if (typeof camera.flyHome === 'function') camera.flyHome(1.5); }
 

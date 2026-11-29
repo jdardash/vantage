@@ -22,7 +22,7 @@
   var STYLE_ID = 'sda-present-style';
   var STORE_KEY = 'sda.present.v1';
   var NARROW_QUERY = '(max-width: 700px)';
-  var DEFAULTS = { idleHide: true, idleS: 10 };
+  var DEFAULTS = { idleHide: false, idleS: 10 };
   var IDLE_CHOICES = [5, 10, 20, 60];
   var ACTIVITY = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
   // Elements whose hover or focus keeps the panels up.

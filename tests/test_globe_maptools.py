@@ -1213,7 +1213,7 @@ def test_init_mounts_panels_toolbar_and_floating_widgets(ran):
     assert r["untitled"] == []
     assert r["buttonCount"] > 30
     assert r["readout"] == 1 and r["readout2"] == 1
-    assert r["navButtons"] == ["N", "+", "-", "TOP", "HOME"]
+    assert r["navButtons"] == ["Show where I am", "N", "3D", "+", "\u2212", "HOME"]
     assert r["styles"] == [1, 1]
     assert r["dataSources"] == []  # the second init destroyed the first and its sources
     assert r["again"] is True and r["noMount"] is True and r["noCesium"] is False

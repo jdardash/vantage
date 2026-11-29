@@ -579,7 +579,8 @@
     var results = doc.getElementById('search-results');
     if (oldInput && box && results && oldInput.parentNode && typeof oldInput.cloneNode === 'function') {
       var fresh = oldInput.cloneNode(false);
-      fresh.setAttribute('placeholder', 'Places, satellites, aircraft, cameras, peaks, coordinates (Esc closes)');
+      fresh.setAttribute('placeholder', 'Search Vantage');
+      fresh.setAttribute('title', 'Places, satellites, aircraft, cameras, peaks or coordinates (press /)');
       fresh.setAttribute('autocomplete', 'off');
       fresh.setAttribute('spellcheck', 'false');
       fresh.setAttribute('aria-label', 'Search the globe');
