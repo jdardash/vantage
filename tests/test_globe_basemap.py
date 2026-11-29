@@ -128,7 +128,7 @@ function makeWorld() {
       destroyed: log.destroyed.slice(),
     };
   }
-  return { box: box, snapshot: snapshot };
+  return { box: box, snapshot: snapshot, layers: layers };
 }
 
 const out = {};
@@ -152,6 +152,18 @@ names.forEach(function (name) {
   w.box.setBasemap('earth', true);
   out.swap = { before: before, after: w.snapshot() };
 })();
+
+out.wide = [20000000, 900000, 575000, 250000, 4000].map(function (h) {
+  const w = makeWorld();
+  w.box.viewer.camera = { positionCartographic: { height: 20000000 } };
+  w.box.setBasemap('earth');
+  w.box.viewer.camera.positionCartographic.height = h;
+  if (w.box.fadeWideImagery) w.box.fadeWideImagery();
+  const far = w.layers.filter(function (l) {
+    return (l.opts || {}).maximumTerrainLevel === 6; })[0];
+  return far ? [far.show === undefined ? far.opts.show : far.show,
+    far.alpha === undefined ? null : far.alpha] : null;
+});
 
 (function () {
   const w = makeWorld();
@@ -278,7 +290,7 @@ def test_the_imagery_is_corrected_a_little_and_the_maps_are_left_alone(run):
 
 def test_each_basemap_stacks_the_layers_it_promises(run):
     each = run["each"]
-    assert [len(each[name]["layers"]) for name in run["names"]] == [2, 3, 1, 1, 3, 1, 1, 2, 1]
+    assert [len(each[name]["layers"]) for name in run["names"]] == [3, 4, 1, 1, 3, 1, 1, 2, 1]
 
     assert "BlueMarble_ShadedRelief_Bathymetry" in each["earth"]["layers"][0]["url"]
     assert each["earth"]["layers"][0]["url"].endswith(".jpeg")
@@ -287,16 +299,21 @@ def test_each_basemap_stacks_the_layers_it_promises(run):
     assert "services.arcgisonline.com" in each["hires"]["layers"][0]["url"]
 
     # Blue Marble from orbit, Esri imagery only once zoomed in to about 1 km a pixel.
-    orbit, close = each["earth"]["layers"]
+    orbit, _wide, close = each["earth"]["layers"]
     assert orbit["minLevel"] is None
     assert "World_Imagery" in close["url"] and close["minLevel"] == 7
 
     # Daylight underneath, city lights on top and switched off on the sunlit side.
-    day, _close, lights = each["daynight"]["layers"]
+    day, _wide, _close, lights = each["daynight"]["layers"]
     assert "BlueMarble_ShadedRelief_Bathymetry" in day["url"]
     assert "VIIRS_Black_Marble" in lights["url"]
     assert day["dayAlpha"] is None
     assert lights["dayAlpha"] == 0.0
+
+
+def test_near_the_ground_the_distance_is_the_same_picture(run):
+    """Blue Marble behind Esri met it along a hard dark line; from orbit nothing changes."""
+    assert run["wide"] == [[False, None], [False, None], [True, 0.5], [True, 1], [True, 1]]
 
 
 def test_only_the_day_night_basemap_lights_the_globe(run):
@@ -343,11 +360,11 @@ def test_esri_basemaps_ride_the_default_grid_with_labels_on_top(run):
 
 def test_switching_replaces_the_old_layers_and_can_be_quiet(run):
     before, after = run["swap"]["before"], run["swap"]["after"]
-    assert len(before["layers"]) == 3
-    assert len(after["layers"]) == 2
+    assert len(before["layers"]) == 4
+    assert len(after["layers"]) == 3
     assert "BlueMarble" in after["layers"][0]["url"]
-    # All three day / night layers were removed, and destroyed so their tiles are freed.
-    assert after["destroyed"] == [True, True, True]
+    # All four day / night layers were removed, and destroyed so their tiles are freed.
+    assert after["destroyed"] == [True] * 4
     assert after["lighting"] is False
     assert after["intel"] == before["intel"], "a quiet switch must not write to the feed"
 

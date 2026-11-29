@@ -104,3 +104,39 @@ def test_a_view_mode_changes_only_its_own_class(html: str) -> None:
     # Setting className dropped earth-ui, so a share link with a mode opened in the old look.
     assert "document.body.className =" not in html
     assert "bodyClass.add('mode-' + mode)" in html
+
+
+SKY = r"""
+const made = [], first = { show: true };
+const scene = { skyBox: first };
+globalThis.Cesium = { Resource: { fetchImage: function () {
+  return input.fails ? Promise.reject(new Error('x'))
+    : Promise.resolve({ width: 8, height: 8 }); } },
+  SkyBox: function (o) { this.sources = o.sources; } };
+globalThis.document = { createElement: function () {
+  const g = { drawImage: function () { made.push(this.filter); } };
+  if (input.filters) g.filter = 'none';
+  return { getContext: function () { return g; }, canvas: true }; } };
+applyStarMap(scene);
+const before = first.show;
+await new Promise(function (r) { setTimeout(r, 5); });
+return { before: before, after: scene.skyBox === first ? first.show : 'ours', made: made,
+  canvas: scene.skyBox.sources ? scene.skyBox.sources.positiveX.canvas === true : null };
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+@pytest.mark.parametrize(("given", "wanted"), [
+    ({"filters": True}, {"before": False, "after": "ours", "canvas": True,
+                         "made": ["saturate(0.35) brightness(0.8)"] * 6}),
+    ({"filters": False}, {"before": False, "after": "ours", "canvas": False, "made": []}),
+    ({"fails": True}, {"before": False, "after": True, "canvas": None, "made": []}),
+])
+def test_no_brown_sky_before_or_after_the_star_map(html: str, given, wanted) -> None:
+    found = re.search(r"^function quietSky\(.*?^}", html, re.MULTILINE | re.DOTALL)
+    code = page_function(html, "applyStarMap") + (found.group(0) if found else "")
+    script = (f"const input = {json.dumps(given)};\n{code}\n(async function () {{{SKY}}})()"
+              ".then(function (r) { console.log(JSON.stringify(r)); });")
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True,
+                         timeout=30)
+    assert json.loads(out.stdout) == wanted

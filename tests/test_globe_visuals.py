@@ -229,6 +229,29 @@ return { pure: pure, moving: moving, before: before, still: still, kept: kept, a
   lost: lost, fog: fog, off: [g.maximumScreenSpaceError, v.scene.fog.density] };
 """)
 
+scenario("rest_on_a_phone", r"""
+window.devicePixelRatio = 3;
+v.canvas = { clientWidth: 390, clientHeight: 844 };
+var rs = SDAVisuals.restScale || function () { return null; };
+var p = { scale: 1, native: false };
+var pure = [rs(p, 3, 390 * 844), rs(p, 1, 1920 * 1080), rs(p, 2, 1920 * 1080),
+  rs({ scale: 0.75, native: false }, 1, 1e6), rs({ scale: 1, native: true }, 3, 390 * 844)];
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+v.camera.moveStart.raiseEvent();
+var moving = v.resolutionScale;
+v.camera.moveEnd.raiseEvent();
+await new Promise(function (r) { setTimeout(r, 420); });
+var still = v.resolutionScale;
+frames(45, 20);
+var kept = v.resolutionScale;
+frames(14, 5);   // five frames a second, standing still
+var slow = v.resolutionScale;
+v.camera.moveStart.raiseEvent(); v.camera.moveEnd.raiseEvent();
+await new Promise(function (r) { setTimeout(r, 420); });
+return { pure: pure, seen: [moving, still, kept, slow, v.resolutionScale] };
+""")
+
 scenario("hidden_tab_does_not_adapt", r"""
 SDAVisuals.init(ctx);
 document.hidden = true;
@@ -560,6 +583,13 @@ def test_a_view_that_stands_still_is_drawn_in_full(ran):
 
 
 @needs_node
+def test_at_rest_a_phone_is_drawn_at_its_own_pixels(ran):
+    r = value(ran, "rest_on_a_phone")
+    assert r["pure"] == [2, 1, 1.3, 1, 1]
+    # And not again on a machine that could not keep it up.
+    assert r["seen"] == [1, 2, 2, 1, 1]
+
+
 def test_auto_scale(ran):
     r = value(ran, "auto_adapts_to_fps")
     assert r["down"] == pytest.approx(0.85) and r["down2"] == pytest.approx(0.7)

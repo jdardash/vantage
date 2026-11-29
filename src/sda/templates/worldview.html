@@ -1628,6 +1628,27 @@ function esriTiles(service, maxLevel, credit) {
   });
 }
 var CLOSE_UP_LEVEL = 7;
+// Near the ground the far distance is drawn from the same picture as the foreground: Blue
+// Marble behind Esri met it along a hard dark line across the view. It comes in as the
+// camera goes down, before the first close-up tile, and is neither drawn nor asked for above.
+var WIDE_FADE_M = { out: 900000, full: 250000 };
+function esriWide() {
+  return { provider: esriImagery(), maxLevel: CLOSE_UP_LEVEL - 1, tone: 'esri', wide: true };
+}
+function wideAlpha(heightM) {
+  var k = (WIDE_FADE_M.out - heightM) / (WIDE_FADE_M.out - WIDE_FADE_M.full);
+  return k > 0 ? Math.min(1, Math.round(k * 50) / 50) : 0;
+}
+function fadeWideImagery() {
+  var at = viewer.camera && viewer.camera.positionCartographic;
+  var a = at ? wideAlpha(at.height) : 0;
+  basemapLayers.forEach(function(layer) {
+    if (!layer.sdaWide || layer.sdaWide.alpha === a) return;
+    layer.sdaWide.alpha = a;
+    layer.alpha = a;
+    layer.show = a > 0;
+  });
+}
 // Esri's picture leans green and dark in the shade, and Blue Marble's sea is a brighter blue
 // than any sea. Small corrections only: the picture stays the provider's. [brightness,
 // saturation, contrast, gamma, hue in radians]
@@ -1646,7 +1667,7 @@ var BASEMAPS = {
     imagery: true,
     layers: function() {
       return [{ provider: blueMarble(), tone: 'marble' },
-        { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' }];
+        esriWide(), { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' }];
     }
   },
   // Daylight on the sunlit side, city lights past the terminator. The sun
@@ -1659,6 +1680,7 @@ var BASEMAPS = {
     layers: function() {
       return [
         { provider: blueMarble(), tone: 'marble' },
+        esriWide(),
         { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' },
         { provider: blackMarble(), dayAlpha: 0.0, brightness: 2.0 }
       ];
@@ -1762,13 +1784,17 @@ function setBasemap(name, quiet, event) {
   basemapLayers = entry.layers().map(function(spec, i) {
     var layer = spec.minLevel !== undefined
       ? new Cesium.ImageryLayer(spec.provider, { minimumTerrainLevel: spec.minLevel })
-      : new Cesium.ImageryLayer(spec.provider);
+      : spec.maxLevel !== undefined
+        ? new Cesium.ImageryLayer(spec.provider, { maximumTerrainLevel: spec.maxLevel, show: false })
+        : new Cesium.ImageryLayer(spec.provider);
+    if (spec.wide) layer.sdaWide = { alpha: 0 };
     viewer.imageryLayers.add(layer, i);
     if (spec.dayAlpha !== undefined) layer.dayAlpha = spec.dayAlpha;
     toneLayer(layer, spec.tone);
     if (spec.brightness !== undefined) layer.brightness = spec.brightness;
     return layer;
   });
+  fadeWideImagery();
   // Web Mercator stops at 85 degrees: NASA's picture of the ends goes over the base.
   if ((entry.imagery || entry.poles) && typeof SDAPolarCaps !== 'undefined') {
     var caps = SDAPolarCaps.images(Cesium, entry.poles);
@@ -1922,14 +1948,28 @@ function initExtensions() {
 // resolution sky stays when a face does not load.
 function applyStarMap(scene) {
   var base = 'static/data/starmap/';
+  var first = scene.skyBox;
+  if (first) first.show = false; // black, not another sky, until this one is here
   Promise.all(['px', 'mx', 'py', 'my', 'pz', 'mz'].map(function(face) {
     return Cesium.Resource.fetchImage({ url: base + face + '.jpg' });
   })).then(function(f) {
+    f = f.map(quietSky);
     scene.skyBox = new Cesium.SkyBox({ sources: {
       positiveX: f[0], negativeX: f[1], positiveY: f[2],
       negativeY: f[3], positiveZ: f[4], negativeZ: f[5]
     } });
-  }).catch(function() { /* the default sky box stays */ });
+  }).catch(function() { if (first) first.show = true; });
+}
+// The dust of the Milky Way read as a brown haze over the stars: less colour, a little darker.
+function quietSky(img) {
+  var canvas = document.createElement('canvas');
+  var g = canvas.getContext && canvas.getContext('2d');
+  if (!g || !('filter' in g)) return img;
+  canvas.width = img.width;
+  canvas.height = img.height;
+  g.filter = 'saturate(0.35) brightness(0.8)';
+  g.drawImage(img, 0, 0);
+  return canvas;
 }
 
 // ===== CESIUM INIT =====
@@ -1978,6 +2018,7 @@ function initCesium() {
   // Globe styling
   var scene = viewer.scene;
   var globe = scene.globe;
+  scene.preRender.addEventListener(fadeWideImagery);
   scene.backgroundColor = Cesium.Color.BLACK;
   // What the globe shows wherever an imagery tile has not arrived yet. Near
   // black read as a hole in the sky for the first half minute on a slow renderer.

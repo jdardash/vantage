@@ -56,6 +56,19 @@
       perFragment: true, models: 'high' }
   };
 
+  // A view that stands still is drawn at the screen's own pixels, up to this many of them
+  // and to a pixel for each half point: a phone at CSS pixels is a third of its screen.
+  var REST_RATIO = 2;
+  var REST_PIXELS = 3.5e6;
+  var REST_SLOW_FPS = 8;
+
+  function restScale(p, dpr, cssPixels) {
+    if (p.native) return p.scale;
+    var ratio = Math.min(REST_RATIO, dpr > 0 ? dpr : 1);
+    if (cssPixels > 0) ratio = Math.min(ratio, Math.sqrt(REST_PIXELS / cssPixels));
+    return Math.max(p.scale, Math.round(ratio * 100) / 100);
+  }
+
   var STILL_MS = 350;
   var LOW_FOG = 0.6;
   var DETAIL_BELOW_M = 60000;
@@ -531,12 +544,17 @@
 
     // ---- render scale, fxaa, fog, preset ----------------------------------
 
+    function rest(p) {
+      var box = viewer.canvas || scene.canvas;
+      return restScale(p, global.devicePixelRatio, box ? box.clientWidth * box.clientHeight : 0);
+    }
+
     function applyScale() {
       var p = presetFor(m.preset);
       viewer.useBrowserRecommendedResolution = (m.enabled && p.native) ? false
         : (original.browserRes === undefined ? true : original.browserRes);
       // The adapted scale is for moving; a view that stands still is drawn in full.
-      var want = m.enabled ? (m.still ? p.scale : m.scale) : original.resolutionScale;
+      var want = m.enabled ? (m.still ? (m.restOff ? p.scale : rest(p)) : m.scale) : original.resolutionScale;
       if (viewer.resolutionScale !== want) viewer.resolutionScale = want;
     }
 
@@ -665,6 +683,9 @@
         m.low = s.low;
         m.high = s.high;
         if (s.changed) applyScale();
+      } else if (m.enabled && m.still && !m.restOff && m.fps < REST_SLOW_FPS && rest(presetFor(m.preset)) > presetFor(m.preset).scale) {
+        m.restOff = true; // too much for this machine even standing still
+        applyScale();
       }
       setStatus();
     }
@@ -837,7 +858,7 @@
     FADES: FADES,
     SHADERS: { bright: BRIGHT_SHADER, blur: BLUR_SHADER, combine: COMBINE_SHADER },
     adaptScale: adaptScale,
-    detailSse: detailSse,
+    detailSse: detailSse, restScale: restScale,
     statusText: statusText
   };
 })(typeof window !== 'undefined' ? window : this);
