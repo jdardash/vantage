@@ -1,11 +1,11 @@
-"""Regenerate the README API reference table from the live FastAPI route table.
+"""Regenerate the API reference table (docs/api.md) from the live FastAPI route table.
 
 Usage:
     python scripts/gen_api_table.py            # print the markdown table and counts
-    python scripts/gen_api_table.py --write    # splice it into README.md between markers
+    python scripts/gen_api_table.py --write    # splice it into docs/api.md between markers
 
-The README table must never be edited by hand; this script is the single source.
-Markers in README.md: ``<!-- api-table:start -->`` and ``<!-- api-table:end -->``.
+The table must never be edited by hand; this script is the single source.
+Markers in docs/api.md: ``<!-- api-table:start -->`` and ``<!-- api-table:end -->``.
 """
 
 from __future__ import annotations
@@ -85,8 +85,8 @@ def render(rows: list[tuple[str, str, str]], rest: int, ws: int) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--write", action="store_true", help="splice into README.md")
-    parser.add_argument("--readme", default="README.md")
+    parser.add_argument("--write", action="store_true", help="splice into docs/api.md")
+    parser.add_argument("--readme", default="docs/api.md")
     args = parser.parse_args(argv)
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
