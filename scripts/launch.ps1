@@ -94,7 +94,7 @@ $Keys = @(
     @{ Name = 'ADSBLOL_API_KEY';       Cost = 'free'; Secret = $true;  Unlocks = 'adsb.lol beyond 500 keyless requests a day (aviation intel)'; From = 'adsb.lol (optional; the overlay works without it)' }
     @{ Name = 'ACLED_EMAIL';           Cost = 'free'; Secret = $false; Unlocks = 'ACLED political violence events on the conflict layer'; From = 'acleddata.com account (optional; the layer works without it)' }
     @{ Name = 'ACLED_PASSWORD';        Cost = 'free'; Secret = $true;  Unlocks = 'pairs with ACLED_EMAIL';                        From = 'same account' }
-    @{ Name = 'OPENSKY_CLIENT_ID';     Cost = 'free'; Secret = $false; Unlocks = 'authenticated OpenSky flights (higher limits)'; From = 'opensky-network.org account, API client' }
+    @{ Name = 'OPENSKY_CLIENT_ID';     Cost = 'free'; Secret = $false; Unlocks = 'OpenSky flights, only with SDA_OPENSKY=1 (their terms: non-profit research)'; From = 'opensky-network.org account, API client' }
     @{ Name = 'OPENSKY_CLIENT_SECRET'; Cost = 'free'; Secret = $true;  Unlocks = 'pairs with OPENSKY_CLIENT_ID';                  From = 'same page as the client id' }
     @{ Name = 'SDA_SPACETRACK_USER';   Cost = 'free'; Secret = $false; Unlocks = 'Space-Track GP, TIP and CDM pulls';             From = 'space-track.org account' }
     @{ Name = 'SDA_SPACETRACK_PASS';   Cost = 'free'; Secret = $true;  Unlocks = 'pairs with SDA_SPACETRACK_USER';                From = 'space-track.org account' }
@@ -186,7 +186,8 @@ function Test-Key([string]$Name, [string]$Value) {
     # check: every endpoint that accepts it is a billable request.
     $request = $null
     switch ($Name) {
-        'CESIUM_ION_TOKEN'    { $request = @{ Uri = "https://api.cesium.com/v1/assets/1/endpoint?access_token=$Value" } }
+        # A token restricted to the page's URL answers only a request that names that page.
+        'CESIUM_ION_TOKEN'    { $request = @{ Uri = "https://api.cesium.com/v1/assets/1/endpoint?access_token=$Value"; Headers = @{ 'Referer' = "http://127.0.0.1:$(if ($Port) { $Port } else { 8010 })/" } } }
         'ANTHROPIC_API_KEY'   { $request = @{ Uri = 'https://api.anthropic.com/v1/models'; Headers = @{ 'x-api-key' = $Value; 'anthropic-version' = '2023-06-01' } } }
     }
     if (-not $request) { return 'unchecked' }
