@@ -1023,7 +1023,10 @@
     m.randomBtn.addEventListener('click', function () {
       if (!m.enabled) setEnabled(true, true);
       var groups = activeGroups();
+      var FL = global.SDAFlight;
+      var turn = FL && FL.turn ? FL.turn() : 0;
       getJson('/api/cameras/random' + query([['groups', groups]])).then(function (cam) {
+        if (turn && !FL.holds(turn)) return; // gone elsewhere while the server chose one
         flyTo(cam, 3000);
         openCamera(cam.rid);
       }).catch(function () { setStatus('No live camera matches the filters.'); });

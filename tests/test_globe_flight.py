@@ -61,6 +61,14 @@ SCENARIOS = {
   tick(200); tick(9000);
   return { n: n, after: v.looks.length, cancelled: cancelled, flying: window.SDAFlight.flying() };
 """,
+    "another_module_takes_the_camera": r"""
+  var v = globe(), cancelled = 0;
+  window.SDAFlight.go(v, PARIS, { cancel: function () { cancelled++; } });
+  tick(0); tick(100); var n = v.looks.length;
+  v.camera._currentFlight = {};
+  tick(200); tick(9000);
+  return { n: n, after: v.looks.length, cancelled: cancelled, left: FRAMES.length, flying: window.SDAFlight.flying() };
+""",
     "reduced_motion": r"""
   window.matchMedia = function () { return { matches: true }; };
   var v = globe(); var s = window.SDAFlight.go(v, PARIS);
@@ -131,6 +139,12 @@ def test_it_arrives_a_press_stops_it_and_reduced_motion_jumps(ran: dict) -> None
     m = value(ran, "reduced_motion")
     assert m["s"] == 0 and m["looks"] == 1 and m["r"] == 12000 and m["frames"] == 0
     assert value(ran, "flat_map") is None
+
+
+def test_a_flight_the_camera_is_on_already_ends_ours(ran: dict) -> None:
+    r = value(ran, "another_module_takes_the_camera")
+    assert r["n"] == r["after"] and r["cancelled"] == 1
+    assert r["left"] == 0 and r["flying"] is False
 
 
 def test_a_search_flies_to_the_side_nothing_hides(ran: dict) -> None:

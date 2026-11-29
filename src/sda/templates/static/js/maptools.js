@@ -3707,7 +3707,21 @@
       });
       if (kind === 'place' && global.SDAPhotoRule) global.SDAPhotoRule.mark(m.gotoEntity);
       var target = kind === 'place' ? 30000 : 15000;
-      camera.flyTo({ destination: deg(lon, lat, Math.max(500, Math.min(cameraHeight(), target))), duration: 1.6 });
+      var FL = global.SDAFlight;
+      var trip = FL && FL.begin ? FL.begin() : 0;
+      var there = m.gotoEntity;
+      var fly = function () {
+        camera.flyTo({ destination: deg(lon, lat, Math.max(500, Math.min(cameraHeight(), target))), duration: 1.6,
+          complete: function () { if (trip) FL.done(trip); } });
+      };
+      if (trip) {
+        FL.pin('maptools', { lat: lat, lon: lon }, function () {
+          if (m.gotoEntity !== there) return;
+          try { ds.entities.remove(there); } catch (err) { /* gone */ }
+          m.gotoEntity = null;
+        });
+        FL.run(fly);
+      } else fly();
       status('Go to ' + label + '  ' + (toMGRS(lat, lon, 5) || ''));
       intel('Go to: ' + label);
     }
@@ -3721,11 +3735,14 @@
         return Promise.resolve(c);
       }
       status('Searching for ' + q + '...');
+      var FL = global.SDAFlight;
+      var trip = FL && FL.begin ? FL.begin() : 0;
       var req = isStatic ? politeFetch(nominatimSearchUrl(q, 1)) : fetchJson(api + '/api/geocode?q=' + encodeURIComponent(q));
       return req.then(function (json) {
         var hit = firstPlace(json);
         if (!hit) { status('No coordinate or place matched ' + q + '.'); return null; }
         hit.kind = 'place';
+        if (trip && !FL.holds(trip)) { status('Found ' + (hit.name || q) + ', and stayed here: the view was moved meanwhile.'); return hit; }
         flyToPoint(hit.lat, hit.lon, hit.name || q, 'place');
         return hit;
       }, function (err) {

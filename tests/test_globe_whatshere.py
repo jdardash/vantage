@@ -486,3 +486,49 @@ def test_on_a_phone_the_card_leaves_the_pin_in_sight():
     js = (h.JS_DIR / "whatshere.js").read_text(encoding="utf-8")
     phone = js[js.index("@media (max-width: 760px) { .wh-card"):]
     assert "max-height: calc(48vh - 76px" in phone[:400]
+
+
+#: Each answer comes only after the card has been closed, or swapped for another place's.
+LATE = r"""
+  var held = {};
+  window.fetch = function (u) { return new Promise(function (ok, no) {
+    var key = ['wiki/summary', 'geocode/reverse', 'open-meteo', 'cameras/nearest', 'peaks/nearest'].filter(function (k) {
+      return String(u).indexOf(k) >= 0; })[0];
+    (held[key] = held[key] || []).push({ ok: function (body) { ok({ ok: true, status: 200, json: function () { return Promise.resolve(body); } }); }, no: no });
+  }); };
+  var k = makeCtx({});
+  window.SDAWhatsHere.init(k.ctx);
+  window.SDAWhatsHere.open({ lat: 39.74, lon: -104.99 }, OPTS);
+  await settle();
+  var old = card(), before = old.textContent, kids = old.children.length;
+  if (AFTER === 'close') window.SDAWhatsHere.close();
+  if (AFTER === 'other') window.SDAWhatsHere.open({ lat: 10, lon: 20 }, { name: 'Elsewhere', detail: 'x' });
+  await settle();
+  var first = held[KEY][0];
+  if (FAIL) first.no(new Error('late')); else first.ok(BODY);
+  await settle();
+  return { asked: !!first, same: old.textContent === before && old.children.length === kids,
+    shown: card() ? byClass(card(), 'wh-photo').length : 0 };
+"""
+LATE_CASES = {
+    "about": ("wiki/summary", "{ name: 'Denver', detail: 'Colorado' }",
+              "{ title: 'Denver', extract: 'A city.', lat: 39.74, lon: -104.99, thumb_url: 'https://upload.wikimedia.org/x.jpg', page_url: 'https://en.wikipedia.org/wiki/Denver' }"),
+    "place": ("geocode/reverse", "{}", "{ display_name: 'Denver, Colorado' }"),
+    "weather": ("open-meteo", "{ name: 'Denver', detail: 'Colorado' }", "WX"),
+}
+for what, (key, opts, body) in LATE_CASES.items():
+    for after in ("stay", "close", "other"):
+        for fail in ("false", "true"):
+            scenario(f"late_{what}_{after}_{fail}", f"var KEY = '{key}', OPTS = {opts}, BODY = {body}, AFTER = '{after}', FAIL = {fail};" + LATE)
+
+
+@pytest.mark.parametrize("fail", ["false", "true"])
+@pytest.mark.parametrize("after", ["close", "other"])
+@pytest.mark.parametrize("what", list(LATE_CASES))
+def test_an_answer_for_a_card_that_is_gone_writes_nothing(ran, what, after, fail):
+    assert ran[f"late_{what}_{after}_{fail}"] == {"asked": True, "same": True, "shown": 0}
+
+
+@pytest.mark.parametrize("what", list(LATE_CASES))
+def test_the_same_answer_for_the_card_that_is_up_is_written(ran, what):
+    assert ran[f"late_{what}_stay_false"]["same"] is False

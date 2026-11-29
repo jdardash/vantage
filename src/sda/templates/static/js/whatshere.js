@@ -406,6 +406,7 @@
 
     function close() {
       m.seq++;
+      if (global.SDAFlight && global.SDAFlight.unpin) global.SDAFlight.unpin('whatshere');
       if (m.card && m.card.parentNode) m.card.parentNode.removeChild(m.card);
       m.card = null;
       m.point = null;
@@ -645,6 +646,11 @@
         'Weather and elevation: Open-Meteo (CC BY 4.0). Place: OpenStreetMap Nominatim (ODbL).'));
       doc.body.appendChild(card);
       m.card = card;
+      // Place names, and what is near, come from OpenStreetMap.
+      var rule = global.SDAPhotoRule;
+      if (rule) rule.card(card);
+      if (rule && rule.on()) note("What's here is hidden while Google's 3D tiles are on.");
+      if (global.SDAFlight && global.SDAFlight.pin) global.SDAFlight.pin('whatshere', { lat: lat, lon: lon }, close);
       if (!(opts && opts.quiet)) note("What's here: " + lat.toFixed(3) + ', ' + lon.toFixed(3));
 
       function guessTime() {

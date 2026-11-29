@@ -317,7 +317,7 @@
       ensureEntities();
       refreshProps();
       paintFix();
-      if (!m.flown) { flyTo(f, false); m.flown = true; } else if (m.follow && (!prev || haversineM(prev, f) > 3)) flyTo(f, true);
+      if (!m.flown) { if (stillHere()) flyTo(f, false); m.flown = true; } else if (m.follow && (!prev || haversineM(prev, f) > 3)) flyTo(f, true);
       render();
       return m.fix;
     }
@@ -331,6 +331,12 @@
         time: new Date(isNum(pos.timestamp) ? pos.timestamp : Date.now()).toISOString().slice(0, 19) + 'Z' }, 'browser');
     }
 
+    // A position that comes after the person has gone somewhere else is drawn, not flown to.
+    function stillHere() {
+      var FL = global.SDAFlight;
+      return !m.turn || !FL || !FL.holds || FL.holds(m.turn);
+    }
+
     function startBrowser() {
       if (m.watchId !== null) return true;
       if (global.isSecureContext === false) {
@@ -342,6 +348,7 @@
         return false;
       }
       setStatus('Asking the browser for your position...');
+      m.turn = global.SDAFlight && global.SDAFlight.turn ? global.SDAFlight.turn() : 0;
       m.watchId = nav.geolocation.watchPosition(function (pos) {
         fromBrowser(pos);
         setStatus('Live position from this browser.');
@@ -450,6 +457,7 @@
       m.source = null;
       m.trail = [];
       m.flown = false;
+      m.turn = 0;
       [m.dot, m.circle, m.trailEnt].forEach(function (e) { try { if (e) m.ds.entities.remove(e); } catch (err) { /* gone */ } });
       m.dot = m.circle = m.trailEnt = null;
       paintFix();

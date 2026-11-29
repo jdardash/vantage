@@ -545,7 +545,9 @@
           route.geometry, info.color, false, rows);
       }
       points.forEach(function (p, i) { stopEntity(i, points.length, p, info.color); });
-      flyToRoute(route.geometry);
+      // Asked for, and then gone elsewhere while the router worked: the line waits there.
+      var FL = global.SDAFlight;
+      if (!m.turn || !FL || !FL.holds || FL.holds(m.turn)) flyToRoute(route.geometry);
       if (viewer && viewer.scene && viewer.scene.requestRender) viewer.scene.requestRender();
     }
 
@@ -832,6 +834,7 @@
     function go() {
       if (m.isStatic) { setStatus(STATIC_LINE, true); return Promise.resolve(null); }
       var seq = ++m.seq;
+      m.turn = global.SDAFlight && global.SDAFlight.turn ? global.SDAFlight.turn() : 0;
       var filled = m.stops.filter(function (s) { return String(s.input.value || '').trim(); });
       if (filled.length < 2) {
         setStatus('Give a start and an end.', true);

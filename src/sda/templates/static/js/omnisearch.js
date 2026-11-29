@@ -277,6 +277,31 @@
 
   var flightSeq = 0;
 
+  // The newest pick, search or drag wins (flight.js): a trip looks its ticket up after
+  // every wait, and one that is not the newest any more goes nowhere.
+  function begin(viewer) {
+    var FL = global.SDAFlight;
+    var t = { seq: ++flightSeq, of: 0 };
+    if (FL && typeof FL.begin === 'function') {
+      FL.watch(global.Cesium, viewer);
+      t.of = FL.begin();
+    }
+    return t;
+  }
+
+  function newest(t) {
+    return t.seq === flightSeq && (!t.of || global.SDAFlight.holds(t.of));
+  }
+
+  function arrived(t) {
+    if (t.of && global.SDAFlight) global.SDAFlight.done(t.of);
+  }
+
+  // A camera call made for a ticket, which is not somebody else taking the camera.
+  function mine(t, fn) {
+    return t.of && global.SDAFlight ? global.SDAFlight.run(fn) : fn();
+  }
+
   // Height of the ground in metres at a point: what the globe has drawn, else
   // one terrain sample given 0.8 s, else the ellipsoid.
   function groundHeight(C, viewer, lon, lat) {
@@ -293,18 +318,20 @@
   }
 
   // Cesium's own flight: on a flat map, and where the two modules above are not on the page.
-  function cesiumFlight(C, viewer, lon, lat, view, groundM, seq) {
+  function cesiumFlight(C, viewer, lon, lat, view, groundM, t) {
     var cam = viewer.camera;
     function start(h) {
-      if (seq !== flightSeq) return;
+      if (!newest(t)) return;
       try {
-        if (typeof cam.cancelFlight === 'function') cam.cancelFlight();
+        mine(t, function () { if (typeof cam.cancelFlight === 'function') cam.cancelFlight(); });
         var p = cam.positionCartographic;
         var km = p ? distanceKm({ lat: p.latitude * 180 / Math.PI, lon: p.longitude * 180 / Math.PI },
           { lat: lat, lon: lon }) : 8000;
-        cam.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon, lat, h || 0), 0), {
-          offset: new C.HeadingPitchRange(0, C.Math.toRadians(view.pitch), view.range),
-          duration: flightSeconds(km)
+        mine(t, function () {
+          cam.flyToBoundingSphere(new C.BoundingSphere(C.Cartesian3.fromDegrees(lon, lat, h || 0), 0), {
+            offset: new C.HeadingPitchRange(0, C.Math.toRadians(view.pitch), view.range),
+            duration: flightSeconds(km), complete: function () { arrived(t); }
+          });
         });
       } catch (e) { /* the page is going away */ }
     }
@@ -318,10 +345,10 @@
 
   // Fly so the target sits in the middle of the screen. Returns false when the
   // page cannot fly there; the flight may start up to 0.8 s later.
-  function flyToTarget(viewer, lon, lat, view, groundM) {
+  function flyToTarget(viewer, lon, lat, view, groundM, ticket) {
     var C = global.Cesium;
     if (!C || !viewer || !isNum(lon) || !isNum(lat)) return false;
-    var seq = ++flightSeq;
+    var t = ticket || begin(viewer);
     var GV = global.SDAGroundView;
     var FL = global.SDAFlight;
     if (view.at) { lon = view.at[0]; lat = view.at[1]; }
@@ -329,17 +356,17 @@
     if (FL && GV && typeof GV.clearView === 'function') {
       var gave = false;
       var leave = function (v) {
-        if (gave || seq !== flightSeq) return;
+        if (gave || !newest(t)) return;
         gave = true;
         var to = { lon: lon, lat: lat, ground: isNum(groundM) && groundM > 0 ? groundM : (v && v.ground) || 0,
           range: (v && v.range) || view.range, heading: (v && v.heading) || 0, pitch: (v && v.pitch) || view.pitch };
-        if (FL.go(viewer, to) === null) cesiumFlight(C, viewer, lon, lat, view, groundM, seq);
+        if (FL.go(viewer, to, { complete: function () { arrived(t); } }) === null) cesiumFlight(C, viewer, lon, lat, view, groundM, t);
       };
       global.setTimeout(function () { leave(null); }, 1500);
       GV.clearView(C, viewer, lon, lat, view).then(leave, function () { leave(null); });
       return true;
     }
-    return cesiumFlight(C, viewer, lon, lat, view, groundM, seq);
+    return cesiumFlight(C, viewer, lon, lat, view, groundM, t);
   }
 
   // Cesium entity properties are PropertyBags in the page and plain values in
@@ -594,6 +621,7 @@
       if (!r) return false;
       var flew = false;
       var extra = r.extra || {};
+      var trip = r.kind === 'layer' ? null : begin(viewer);
       // The last place's card and pin are not about this one.
       if (r.kind !== 'layer' && global.SDAWhatsHere && typeof global.SDAWhatsHere.close === 'function') global.SDAWhatsHere.close();
       if (r.kind === 'satellite') {
@@ -634,7 +662,8 @@
         return true;
       }
       if (r.kind === 'peak') {
-        flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)), isNum(extra.elev_m) ? extra.elev_m : 0);
+        flew = flyToTarget(viewer, r.lon, r.lat, placeView(r, aspectOf(viewer)), isNum(extra.elev_m) ? extra.elev_m : 0, trip);
+        if (!flew) arrived(trip);
         var summit = global.SDASummit;
         var card = global.SDAWhatsHere;
         var peak = { id: extra.peak_id != null ? extra.peak_id : r.id, name: r.name, lat: r.lat,
@@ -652,7 +681,8 @@
         return true;
       }
       var view = placeView(r, aspectOf(viewer));
-      flew = flyToTarget(viewer, r.lon, r.lat, view);
+      flew = flyToTarget(viewer, r.lon, r.lat, view, undefined, trip);
+      if (!flew) arrived(trip);
       var wh = global.SDAWhatsHere;
       if (wh && typeof wh.open === 'function') {
         wh.open({ lat: r.lat, lon: r.lon }, { quiet: true, name: r.kind === 'coordinate' ? '' : r.name,
@@ -750,8 +780,11 @@
       // Enter on a word that has only been half looked up: look it up in
       // full, then go to the first thing found.
       function widenAndGo() {
+        // A pick elsewhere, a drag, a key or Escape while this is out: the answer is listed
+        // and nothing is flown to.
+        var trip = begin(viewer);
         return run(true).then(function (res) {
-          if (res && res.results.length) choose(0);
+          if (res && res.results.length && newest(trip)) choose(0);
         });
       }
 

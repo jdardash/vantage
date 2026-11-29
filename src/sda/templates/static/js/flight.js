@@ -107,6 +107,140 @@
 
   var flying = null;
 
+  // ---------------------------------------------------------------------
+  // One flight at a time, and the newest wins. Whoever sends the camera somewhere takes a
+  // ticket with begin(), and looks it up again (holds) after every wait: a place search, a
+  // clear view or a terrain height may answer long after the person has gone elsewhere.
+  // The camera's own flights are watched, so a module that only calls camera.flyTo counts
+  // as newer too, and so does a press, a wheel, a touch or a key on the globe.
+  // ---------------------------------------------------------------------
+
+  var ticket = 1;
+  var under = 0;        // the ticket whose trip is not over, 0 when none is
+  var ours = 0;         // inside a camera call made for that ticket
+  var pins = {};        // card and pin by owner: { lat, lon, drop, ticket }
+  var watched = null;   // { cam, cancelFlight }
+  var FAR_KM = 50;
+
+  function drop(which) {
+    Object.keys(pins).forEach(function (key) {
+      var p = pins[key];
+      if (!p || (which && !which(p))) return;
+      delete pins[key];
+      try { p.drop(); } catch (e) { /* its card is gone */ }
+    });
+  }
+
+  function stopAll() {
+    ticket++;
+    under = 0;
+    cancel();
+  }
+
+  function begin() {
+    stopAll();
+    drop();
+    if (watched && watched.cam._currentFlight) run(watched.cancelFlight);
+    under = ticket;
+    return ticket;
+  }
+
+  function holds(t) { return t === ticket; }
+  function done(t) { if (t === under) under = 0; }
+
+  function run(fn) {
+    ours++;
+    try { return fn(); } finally { ours--; }
+  }
+
+  // The person took the camera: nothing on its way arrives, and what was opened for it goes.
+  function interrupt() {
+    var t = under;
+    var waiting = !!t || !!flying;
+    stopAll();
+    if (t) drop(function (p) { return p.ticket === t; });
+    var cam = watched && watched.cam;
+    if (cam && cam._currentFlight) { run(watched.cancelFlight); waiting = true; }
+    return waiting;
+  }
+
+  // Another module took the camera. A card about a place far from there goes as well.
+  function taken(to) {
+    if (ours) return;
+    var t = under;
+    stopAll();
+    drop(function (p) { return (t && p.ticket === t) || (to && apart(p, to) > FAR_KM + to.heightKm * 2); });
+  }
+
+  function apart(a, b) {
+    var h = Math.pow(Math.sin((b.lat - a.lat) * D2R / 2), 2) +
+      Math.cos(a.lat * D2R) * Math.cos(b.lat * D2R) * Math.pow(Math.sin((b.lon - a.lon) * D2R / 2), 2);
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function target(C, cartesian) {
+    try {
+      if (cartesian && isNum(cartesian.west)) {
+        return { lat: (cartesian.south + cartesian.north) / 2 / D2R, lon: (cartesian.west + cartesian.east) / 2 / D2R,
+          heightKm: 6371 * Math.abs(cartesian.north - cartesian.south) };
+      }
+      var c = C.Cartographic.fromCartesian(cartesian);
+      return c && isNum(c.latitude) ? { lat: c.latitude / D2R, lon: c.longitude / D2R, heightKm: Math.max(0, c.height || 0) / 1000 } : null;
+    } catch (e) { return null; }
+  }
+
+  function pin(owner, at, dropIt) {
+    pins[owner] = { lat: at.lat, lon: at.lon, drop: dropIt, ticket: under };
+  }
+
+  function unpin(owner) { delete pins[owner]; }
+
+  function typing(node) {
+    return !!node && (/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName || '') || node.isContentEditable === true);
+  }
+
+  function onKey(e) {
+    var k = e && e.key;
+    if (!k || e.repeat || e.isComposing) return;
+    if (k === 'Escape') { interrupt(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|F\d+)$/.test(k)) return;
+    if (typing(e.target)) return;
+    // Enter and Space on a button are that button's, and it says what it does itself.
+    if ((k === 'Enter' || k === ' ') && e.target && /^(BUTTON|A|SUMMARY)$/.test(e.target.tagName || '')) return;
+    interrupt();
+  }
+
+  function watch(C, viewer) {
+    var cam = viewer && viewer.camera;
+    if (!cam || (watched && watched.cam === cam)) return false;
+    var was = {};
+    ['flyTo', 'flyToBoundingSphere', 'flyHome', 'cancelFlight'].forEach(function (name) {
+      was[name] = cam[name];
+      if (typeof was[name] !== 'function') return;
+      cam[name] = function (a) {
+        var self = this, args = arguments;
+        if (name === 'flyTo') taken(target(C, a && a.destination));
+        else if (name === 'flyToBoundingSphere') taken(target(C, a && a.center));
+        else taken(null);
+        // Cesium's flights call each other; the inner call is the same trip.
+        return run(function () { return was[name].apply(self, args); });
+      };
+    });
+    watched = { cam: cam, cancelFlight: function () { if (was.cancelFlight) was.cancelFlight.call(cam); } };
+    var canvas = viewer.scene && viewer.scene.canvas;
+    if (canvas && typeof canvas.addEventListener === 'function') {
+      ['pointerdown', 'wheel', 'touchstart'].forEach(function (t) {
+        canvas.addEventListener(t, interrupt, { passive: true, capture: true });
+      });
+    }
+    var doc = global.document;
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('keydown', onKey, true);
+      doc.addEventListener('sda:satellite-selected', function () { if (!ours) { stopAll(); drop(); } });
+    }
+    return true;
+  }
+
   function cancel() {
     var f = flying;
     if (!f) return false;
@@ -171,7 +305,7 @@
     var scene = viewer.scene;
     if (!scene || !cam || typeof cam.lookAt !== 'function' || typeof global.requestAnimationFrame !== 'function') return null;
     if (C.SceneMode && scene.mode !== undefined && scene.mode !== C.SceneMode.SCENE3D) return null;
-    if (typeof cam.cancelFlight === 'function') cam.cancelFlight();
+    run(function () { if (typeof cam.cancelFlight === 'function') cam.cancelFlight(); });
     viewer.trackedEntity = undefined;
     var end = { lat: to.lat, lon: to.lon, ground: hint(to.ground, 0), range: to.range,
       heading: hint(to.heading, 0), pitch: hint(to.pitch, -45) };
@@ -226,6 +360,7 @@
     return trip.seconds;
   }
 
-  global.SDAFlight = { go: go, cancel: cancel, plan: plan, path: path, between: between,
+  global.SDAFlight = { go: go, cancel: cancel, begin: begin, holds: holds, turn: function () { return ticket; }, done: done, run: run, interrupt: interrupt,
+    watch: watch, pin: pin, unpin: unpin, waiting: function () { return !!under; }, plan: plan, path: path, between: between,
     flying: function () { return !!flying; }, MAX_S: MAX_S };
 })(typeof window !== 'undefined' ? window : this);

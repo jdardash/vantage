@@ -1970,6 +1970,7 @@ function initCesium() {
   viewer.imageryLayers.removeAll();
   if (window.SDACredits) SDACredits.start(Cesium, viewer);
   if (window.SDAPhotoRule) SDAPhotoRule.start(Cesium, viewer);
+  if (window.SDAFlight) SDAFlight.watch(Cesium, viewer);
   // Also sets globe.enableLighting, which the day/night basemap needs on.
   setBasemap(currentBasemap, true);
 
