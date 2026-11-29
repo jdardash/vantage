@@ -153,7 +153,7 @@ The globe and every core feature run with no key at all. The launcher reads opti
 
 The Cesium ion and Google keys are the exception to the user environment: they are sealed with DPAPI under `%LOCALAPPDATA%\sda\keys` and used only with `-UseMapKeys`. Even then nothing of Cesium's or Google's is drawn until you press its button in the tab the launcher opened; a reload, a share link or the assistant cannot. `SECURITY.md` says what this does not protect against.
 
-Nothing that can bill reaches the server unless you ask for it. A paid key (Anthropic, OpenAI, Google Maps) is saved under a private `SDA_STORED_` name so other tools on the machine do not pick it up, and it is handed to the server only on a run started with `-AllowPaid`. Without that switch the agent answers from the local model alone, and the launcher's own environment changes are undone when it exits.
+Nothing that can bill reaches the server unless you ask for it. A paid key (Anthropic, OpenAI) is saved under a private `SDA_STORED_` name so other tools on the machine do not pick it up, and it is handed to the server only on a run started with `-AllowPaid`; the Google key needs `-UseMapKeys` as well. Without that switch the agent answers from the local model alone, and the launcher's own environment changes are undone when it exits.
 
 ### Docker
 
