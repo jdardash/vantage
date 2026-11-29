@@ -1379,7 +1379,7 @@ def test_catalog_history_slider(ran):
                                *starlink_rest]
     assert r["clamp"] == 1957 and r["last"] == 2026
     assert r["after"] == [None, [5], 1, 0]
-    assert r["playing"] == ["PAUSE", 1957] and r["paused"] == "PLAY"
+    assert r["playing"] == ["Pause", 1957] and r["paused"] == "Play"
     assert r["disabled"] == 0 and r["reenabled"] == 17
     assert r["allYears"] == [None, 0]
     assert r["hover"] == history_text(HISTORY, 1957)

@@ -357,7 +357,7 @@
 
     function drawAreas() {
       clearMap();
-      showBtn.textContent = s.show ? 'HIDE AREAS ON MAP' : 'SHOW AREAS ON MAP';
+      showBtn.textContent = s.show ? 'Hide areas on map' : 'Show areas on map';
       if (!s.show || !viewer || !viewer.entities || !C) return;
       var colour = C.Color.fromCssColorString(COLOR);
       var counts = {};
@@ -606,7 +606,7 @@
       if (s.loaded && !(doc && doc.hidden) && !panel.classList.contains('collapsed')) refresh();
     }, REFRESH_MS);
 
-    showBtn.textContent = s.show ? 'HIDE AREAS ON MAP' : 'SHOW AREAS ON MAP';
+    showBtn.textContent = s.show ? 'Hide areas on map' : 'Show areas on map';
     loadAreas();
 
     return {

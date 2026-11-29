@@ -226,7 +226,7 @@ await settle();
 var on = v.scene.groundPrimitives.list.length;
 var start = SDAForecast.state().step;
 var playing = SDAForecast.play(true);
-var label = buttonNamed(mount, 'PAUSE') ? 'PAUSE' : 'none';
+var label = buttonNamed(mount, 'Pause') ? 'Pause' : 'none';
 await new Promise(function (r) { setTimeout(r, 500); });
 var stepped = SDAForecast.state().step;
 await SDAForecast.setEnabled(false);
@@ -460,7 +460,7 @@ def test_static_build_asks_nothing(ran):
 
 def test_play_steps_and_off_removes_everything(ran):
     r = value(ran, "off_removes_and_play")
-    assert r["on"] == 1 and r["playing"] is True and r["label"] == "PAUSE"
+    assert r["on"] == 1 and r["playing"] is True and r["label"] == "Pause"
     assert r["stepped"] == (r["start"] + 1) % 64             # one step per 450 ms
     assert r["off"] == 0 and r["labels"] == 0
     assert r["stillPlaying"] is False and r["status"] == ""
@@ -469,7 +469,7 @@ def test_play_steps_and_off_removes_everything(ran):
 def test_panel(ran):
     r = value(ran, "panel")
     assert r["ok"] is True and r["collapsed"] is True and r["title"] == "16-day forecast"
-    assert r["buttons"] == ["SHOW FORECAST", "TEMPERATURE", "RAIN", "PLAY", "PARTICLES",
+    assert r["buttons"] == ["SHOW FORECAST", "TEMPERATURE", "RAIN", "Play", "PARTICLES",
                             "MODELS, ENSEMBLE, SKEW-T"]
     assert r["credit"] is True
     assert r["ticks"] == ["-30", "-15", "0", "15", "30", "45 " + DEG + "C"]

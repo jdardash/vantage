@@ -44,7 +44,7 @@ def test_a_line_that_names_a_key_gets_a_link_and_the_panel_lists_them(tmp_path):
   N.init({ mount: mount, api: '' });
   await N.load(); var again = await N.load();
   return { once: once, twice: twice, href: line.children[0].getAttribute('href'), text: line.children[0].textContent,
-    plain: N.mark(plain), btn: N.mark(btn), states: byClass(mount, 'nk-state').map(function (e) { return e.textContent; }),
+    env: N.mark(byClass(mount, 'nk-env')[0]), plain: N.mark(plain), btn: N.mark(btn), states: byClass(mount, 'nk-state').map(function (e) { return e.textContent; }),
     links: byClass(mount, 'nk-link').map(function (e) { return e.getAttribute('href'); }),
     say: byClass(mount, 'nk-say')[0].textContent, again: again };
 """
@@ -52,6 +52,7 @@ def test_a_line_that_names_a_key_gets_a_link_and_the_panel_lists_them(tmp_path):
     assert r["once"] is True and r["twice"] is False
     assert r["href"] == "https://developer.tomtom.com" and "developer.tomtom.com" in r["text"]
     assert r["plain"] is False and r["btn"] is False
+    assert r["env"] is False  # the row has its own link
     assert r["states"] == ["Needs a key", "Set", "Needs a key"]
     assert r["links"] == ["https://developer.tomtom.com"]
     assert r["say"].startswith("1 of 3 optional keys") and r["again"] is False

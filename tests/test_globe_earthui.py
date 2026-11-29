@@ -220,8 +220,9 @@ var sn = byClass(document.body, 'eu-snack')[0];
 var now = Date.now();
 var late = UI.onFeedLine('background news', now + 60000);
 fireDoc('pointerdown', {});
+var carded = [UI.onFeedLine("What's here: 39.787, -104.982", Date.now()), UI.onFeedLine('Search: flying to Paris', Date.now())];
 var soon = UI.onFeedLine('Link copied', Date.now());
-var out = { late: late, soon: soon, text: sn.textContent, on: sn.has('eu-on') };
+var out = { carded: carded, late: late, soon: soon, text: sn.textContent, on: sn.has('eu-on') };
 UI.setOption('feed', true);
 fireDoc('keydown', {});
 out.feedOpen = UI.onFeedLine('twice', Date.now());
@@ -298,7 +299,7 @@ def test_screen_switches_are_kept_and_the_time_bar_shows_itself(ran: dict) -> No
 def test_the_answer_to_a_click_shows_while_the_feed_is_hidden(ran: dict) -> None:
     r = value(ran, "snack")
     assert r == {"late": False, "soon": True, "text": "Link copied", "on": True,
-                 "feedOpen": False}
+                 "feedOpen": False, "carded": [False, False]}
 
 
 def test_the_credit_line_opens_the_full_list_of_sources(ran: dict) -> None:

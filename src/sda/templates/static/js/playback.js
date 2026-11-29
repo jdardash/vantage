@@ -282,7 +282,7 @@
     m.slider.setAttribute('title', 'Scrub through the archived span');
     row2.appendChild(m.slider);
     var row3 = el('div', 'pb-row');
-    m.playBtn = button('PLAY', 'Play or pause');
+    m.playBtn = button('Play', 'Play or pause');
     m.speedBtn = button('1x', 'Playback speed: 1x, 10x, 60x, 600x');
     m.liveBtn = button('LIVE', 'Leave playback and show the live layers again');
     row3.appendChild(m.playBtn);
@@ -584,7 +584,7 @@
         if (m.span && m.simT >= m.span[1]) {
           m.simT = m.span[1];
           m.playing = false;
-          m.playBtn.textContent = 'PLAY';
+          m.playBtn.textContent = 'Play';
           m.countEl.textContent = 'End of the archive.';
         }
       }
@@ -637,7 +637,7 @@
       m.objs = Object.create(null);
       clearGps();
       restoreLive();
-      m.playBtn.textContent = 'PLAY';
+      m.playBtn.textContent = 'Play';
       m.clockEl.textContent = 'Live.';
       m.countEl.textContent = '';
     }
@@ -652,7 +652,7 @@
       if (!m.on && !start(Number(m.slider.value))) return;
       m.playing = !m.playing;
       m.lastTick = 0;
-      m.playBtn.textContent = m.playing ? 'PAUSE' : 'PLAY';
+      m.playBtn.textContent = m.playing ? 'Pause' : 'Play';
       showClock();
     });
     m.speedBtn.addEventListener('click', function () {

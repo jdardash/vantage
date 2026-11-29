@@ -231,11 +231,11 @@ scenario("actions", r"""
     })[0];
   var saved = byClass(k.ctx.mount, 'dg-status')[0].textContent;
   byText(k.ctx.mount, 'OPEN PAGE')[0].fire('click');
-  byText(k.ctx.mount, 'SHOW AREAS ON MAP')[0].fire('click');
+  byText(k.ctx.mount, 'Show areas on map')[0].fire('click');
   return { addCall: addCall, formNote: formNote, flagCall: flagCall, writeCall: writeCall,
     saved: saved, opened: OPENED, drawn: added.map(function (e) {
       return [e.name, e.properties.type, e.properties.detail_rows[0]]; }),
-    hideLabel: byText(k.ctx.mount, 'HIDE AREAS ON MAP').length };
+    hideLabel: byText(k.ctx.mount, 'Hide areas on map').length };
 """)
 
 

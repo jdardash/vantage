@@ -585,6 +585,8 @@
   // With the feed hidden, the answer to something the user just did still shows.
   function onFeedLine(text, now) {
     if (opts.feed || now - lastAction > ACTION_MS) return false;
+    // The place card that just opened says it already.
+    if (/^(What's here: |Search: flying to )/.test(text)) return false;
     return snack(text);
   }
 

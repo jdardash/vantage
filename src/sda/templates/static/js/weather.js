@@ -723,7 +723,7 @@
       playRow.style.alignItems = 'center';
       playRow.style.gap = '6px';
       playRow.style.margin = '4px 0';
-      ui.play = el('button', 'preset-btn weather-play', 'PLAY');
+      ui.play = el('button', 'preset-btn weather-play', 'Play');
       ui.play.type = 'button';
       ui.play.addEventListener('click', function () { playRadar(!m.radar.playing); });
       ui.frame = el('span', 'weather-frame', '--:-- UTC');
@@ -905,7 +905,7 @@
       cancel(r.timer);
       r.timer = null;
       r.playing = on;
-      if (m.ui.play) m.ui.play.textContent = on ? 'PAUSE' : 'PLAY';
+      if (m.ui.play) m.ui.play.textContent = on ? 'Pause' : 'Play';
       showFrame(r.index);
       if (on) {
         r.shownAt = nowMs();
@@ -1022,7 +1022,7 @@
       Object.keys(r.layers).forEach(dropRadarLayer);
       r.frames = [];
       r.index = 0;
-      if (m.ui.play) m.ui.play.textContent = 'PLAY';
+      if (m.ui.play) m.ui.play.textContent = 'Play';
       if (m.ui.frame) m.ui.frame.textContent = '--:-- UTC';
       setStatus('radar', '');
       setCount('radar', 0);

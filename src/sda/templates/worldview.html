@@ -603,17 +603,17 @@
     <h3>View Mode [1-6, -]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
-        <button class="mode-btn active" data-mode="normal" title="True colour">1 NORMAL</button>
-        <button class="mode-btn" data-mode="crt" title="Old monitor look, with scan lines">2 CRT</button>
-        <button class="mode-btn" data-mode="nvg" title="Night vision goggles, green">3 NVG</button>
-        <button class="mode-btn" data-mode="flir" title="Thermal camera look">4 FLIR</button>
-        <button class="mode-btn" data-mode="noir" title="Black and white film">5 NOIR</button>
-        <button class="mode-btn" data-mode="snow" title="Analogue TV static">6 SNOW</button>
-        <button class="mode-btn" data-mode="cel" title="Cel-shaded cartoon look: five colour bands, ink outlines on buildings and the Earth's edge">- CEL</button>
+        <button class="mode-btn active" data-mode="normal" title="True colour">Normal</button>
+        <button class="mode-btn" data-mode="crt" title="Old monitor look, with scan lines">Old monitor</button>
+        <button class="mode-btn" data-mode="nvg" title="Night vision goggles, green">Night vision</button>
+        <button class="mode-btn" data-mode="flir" title="Thermal camera look">Thermal</button>
+        <button class="mode-btn" data-mode="noir" title="Black and white film">Black and white</button>
+        <button class="mode-btn" data-mode="snow" title="Analogue TV static">TV static</button>
+        <button class="mode-btn" data-mode="cel" title="Cel-shaded cartoon look: five colour bands, ink outlines on buildings and the Earth's edge">Cartoon</button>
       </div>
       <label class="layer-toggle" style="padding:3px 0;">
         <input type="checkbox" id="fx-hotpolarity">
-        <span>FLIR Black-Hot [H]</span>
+        <span>Thermal: hot is black [H]</span>
       </label>
       <div id="style-engine" style="font-size:9px; color: var(--hud-dim,#7a5500); letter-spacing:1px;">FX: CSS</div>
     </div>
@@ -1619,7 +1619,7 @@ var CLOSE_UP_LEVEL = 7;
 // Esri's picture leans green and dark in the shade, and Blue Marble's sea is a brighter blue
 // than any sea. Small corrections only: the picture stays the provider's. [brightness,
 // saturation, contrast, gamma, hue in radians]
-var IMAGERY_TONE = { esri: [1.04, 0.94, 1.04, 1.06, -0.03], marble: [0.96, 0.86, 1.06, 1, 0] };
+var IMAGERY_TONE = { esri: [1, 0.92, 1.03, 1.05, -0.03], marble: [0.96, 0.86, 1.06, 1, 0] };
 function toneLayer(layer, kind) {
   var t = IMAGERY_TONE[kind];
   if (!t) return;
@@ -1628,7 +1628,7 @@ function toneLayer(layer, kind) {
 
 var BASEMAPS = {
   earth: {
-    label: 'EARTH (NASA BLUE MARBLE, ESRI CLOSE UP)',
+    label: 'Satellite (NASA Blue Marble, Esri close up)',
     credit: 'NASA Blue Marble via GIBS; Esri, Maxar, Earthstar Geographics close up',
     lighting: false,
     imagery: true,
@@ -1640,7 +1640,7 @@ var BASEMAPS = {
   // Daylight on the sunlit side, city lights past the terminator. The sun
   // follows the simulation clock, so scrubbing time sweeps the terminator.
   daynight: {
-    label: 'DAY / NIGHT (NASA)',
+    label: 'Day / night (NASA)',
     credit: 'NASA Blue Marble and Black Marble via GIBS; Esri close up',
     lighting: true,
     imagery: true,
@@ -1653,13 +1653,13 @@ var BASEMAPS = {
     }
   },
   night: {
-    label: 'NIGHT (NASA BLACK MARBLE)',
+    label: 'Night lights (NASA Black Marble)',
     credit: 'NASA Black Marble via GIBS',
     lighting: false,
     layers: function() { return [{ provider: blackMarble(), brightness: 1.5 }]; }
   },
   hires: {
-    label: 'HI-RES (ESRI WORLD IMAGERY)',
+    label: 'Hi-res (Esri World Imagery)',
     credit: 'Esri, Maxar, Earthstar Geographics',
     lighting: false,
     imagery: true,
@@ -1669,7 +1669,7 @@ var BASEMAPS = {
   },
   // Imagery with borders, place names and roads on top: the hybrid view.
   hybrid: {
-    label: 'HYBRID (IMAGERY, LABELS, ROADS)',
+    label: 'Hybrid (imagery, names, roads)',
     credit: 'Esri, Maxar, Earthstar Geographics; Esri boundaries, places and transportation',
     lighting: false,
     imagery: true,
@@ -1682,7 +1682,7 @@ var BASEMAPS = {
     }
   },
   streets: {
-    label: 'STREETS (ESRI WORLD STREET MAP)',
+    label: 'Streets (Esri World Street Map)',
     credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
     lighting: false,
     poles: ['#99d9f2', '#ffffff'],
@@ -1692,7 +1692,7 @@ var BASEMAPS = {
   },
   // Contours and shaded relief: the one to read a mountain with.
   topo: {
-    label: 'TOPO (ESRI WORLD TOPOGRAPHIC)',
+    label: 'Terrain (Esri World Topographic)',
     credit: 'Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors',
     lighting: false,
     poles: ['#b8e6fe', '#fdfdfd'],
@@ -1702,7 +1702,7 @@ var BASEMAPS = {
   },
   // A quiet grey canvas that lets the data layers carry the picture.
   dark: {
-    label: 'DARK (ESRI DARK GRAY CANVAS)',
+    label: 'Dark (Esri Dark Gray Canvas)',
     credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
     lighting: false,
     poles: ['#222327', '#3f3f41'],
@@ -1717,7 +1717,7 @@ var BASEMAPS = {
   // the server has a Google or Cesium ion account set, which hide the globe
   // surface; else OpenStreetMap buildings standing on this Esri imagery.
   photoreal: {
-    label: 'PHOTOREALISTIC 3D (GOOGLE TILES WHEN SET UP, ELSE OPENSTREETMAP BUILDINGS)',
+    label: '3D cities (Google tiles when set up, else OpenStreetMap buildings)',
     credit: 'Esri, Maxar, Earthstar Geographics; OpenStreetMap contributors (buildings)',
     lighting: false,
     imagery: true,

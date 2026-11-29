@@ -1051,7 +1051,7 @@
         }, PLAY_MS);
       }
       if (ui.play) {
-        ui.play.textContent = m.playing ? 'PAUSE' : 'PLAY';
+        ui.play.textContent = m.playing ? 'Pause' : 'Play';
         setPressed(ui.play, m.playing);
       }
       return m.playing;
@@ -1212,7 +1212,7 @@
       var body = el('div', 'panel-body');
       body.appendChild(el('div', 'fcst-note', 'Temperature, rain and fourteen more layers for ' +
         'the next 16 days in 1, 3 or 6-hour steps, on a grid over the view, from the model you ' +
-        'pick. Drag the slider or press PLAY; click a cell for its whole forecast.'));
+        'pick. Drag the slider or press Play; click a cell for its whole forecast.'));
 
       var row = el('div', 'fcst-row');
       ui.onBtn = button('SHOW FORECAST', 'Draw the forecast grid over the view',
@@ -1261,7 +1261,7 @@
       body.appendChild(srow);
 
       var prow = el('div', 'fcst-row');
-      ui.play = button('PLAY', 'Step through the 16 days', function () { play(!m.playing); });
+      ui.play = button('Play', 'Step through the 16 days', function () { play(!m.playing); });
       ui.play.style.flex = '0 0 54px';
       ui.time = el('span', 'fcst-time', '--');
       prow.appendChild(ui.play);

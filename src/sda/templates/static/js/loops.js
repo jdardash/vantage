@@ -813,7 +813,7 @@
       cancel(m.timer);
       m.timer = null;
       m.playing = on;
-      if (m.ui.play) m.ui.play.textContent = on ? 'PAUSE' : 'PLAY';
+      if (m.ui.play) m.ui.play.textContent = on ? 'Pause' : 'Play';
       showFrame(m.index);
       if (on) {
         m.shownAt = now();
@@ -855,7 +855,7 @@
       Object.keys(m.layers).forEach(dropLayer);
       m.frames = [];
       m.index = 0;
-      if (m.ui.play) m.ui.play.textContent = 'PLAY';
+      if (m.ui.play) m.ui.play.textContent = 'Play';
       if (m.ui.frame) m.ui.frame.textContent = '--';
       if (m.ui.sliderVal) m.ui.sliderVal.textContent = '';
     }
@@ -1111,7 +1111,7 @@
       nc.result = null;
       nc.busy = false;
       if (m.ui.ncRun) m.ui.ncRun.textContent = 'NOWCAST 60 MIN';
-      if (m.ui.ncPlay) m.ui.ncPlay.textContent = 'PLAY';
+      if (m.ui.ncPlay) m.ui.ncPlay.textContent = 'Play';
       if (m.ui.ncLeadVal) m.ui.ncLeadVal.textContent = '';
       setNowcastStatus('');
     }
@@ -1321,7 +1321,7 @@
       cancel(nc.timer);
       nc.timer = null;
       nc.playing = !!on && !!nc.result;
-      if (m.ui.ncPlay) m.ui.ncPlay.textContent = nc.playing ? 'PAUSE' : 'PLAY';
+      if (m.ui.ncPlay) m.ui.ncPlay.textContent = nc.playing ? 'Pause' : 'Play';
       if (nc.playing) nc.timer = later(nowcastTick, timing.frameMs * 2);
     }
 
@@ -1408,7 +1408,7 @@
       body.appendChild(r4);
 
       var r5 = el('div', 'sdaloops-row');
-      ui.play = button('PLAY', 'sdaloops-play', function () { play(!m.playing); });
+      ui.play = button('Play', 'sdaloops-play', function () { play(!m.playing); });
       r5.appendChild(ui.play);
       ui.frame = el('span', 'sdaloops-frame', '--');
       r5.appendChild(ui.frame);
@@ -1439,7 +1439,7 @@
         if (m.nc.result || m.nc.busy) clearNowcast(); else runNowcast();
       });
       r8.appendChild(ui.ncRun);
-      ui.ncPlay = button('PLAY', 'sdaloops-nowcast-play', function () {
+      ui.ncPlay = button('Play', 'sdaloops-nowcast-play', function () {
         playNowcast(!m.nc.playing);
       });
       r8.appendChild(ui.ncPlay);

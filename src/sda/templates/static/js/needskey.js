@@ -55,6 +55,7 @@
   function mark(node) {
     if (!node || !node.appendChild || /^(BUTTON|OPTION|SELECT|INPUT|TEXTAREA|SUMMARY|LABEL|A|H3|SCRIPT|STYLE)$/.test(node.tagName || '')) return false;
     if (node.children && node.children.length) return false;
+    if (node.className === 'nk-env') return false; // its row carries the link
     var hit = pageFor(node.textContent);
     if (!hit) return false;
     node.appendChild(link(hit.url, 'Get a key at ' + host(hit.url)));

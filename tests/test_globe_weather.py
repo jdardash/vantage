@@ -927,7 +927,7 @@ def test_radar_loop_preloads_the_next_frame(ran):
     r = ran["radar_play"]
     assert r["on"] == {"radar": True, "wind": False, "cyclones": False}
     p = r["playing"]
-    assert p["btn"] == "PAUSE" and p["st"]["playing"] is True and p["st"]["index"] == 12
+    assert p["btn"] == "Pause" and p["st"]["playing"] is True and p["st"]["index"] == 12
     # the shown frame at the chosen opacity, the next one loading invisibly
     assert p["layers"] == [[True, 0.7], [True, 0]]
     assert p["timers"] == [700]
@@ -945,13 +945,13 @@ def test_radar_loop_steps_holds_and_waits_for_tiles(ran):
 
 def test_radar_pause_slider_and_opacity(ran):
     r = ran["radar_play"]
-    assert r["paused"] == {"btn": "PLAY", "timers": 0, "shown": 1}
+    assert r["paused"] == {"btn": "Play", "timers": 0, "shown": 1}
     s = r["slid"]
     assert s["index"] == 3 and s["max"] == "12" and s["val"] == "4/13"
     assert s["label"].startswith(hhmm(RV_BASE + 3 * 600))
     assert s["url"].startswith("https://tilecache.rainviewer.com/v2/radar/f3ab/")
     assert r["op"] == [0.25, "25%", 0.7, 1, "100"]
-    assert r["clicked"] == [False, "PLAY"]
+    assert r["clicked"] == [False, "Play"]
 
 
 scenario("radar_budget", r"""

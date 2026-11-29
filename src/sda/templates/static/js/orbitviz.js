@@ -1775,7 +1775,7 @@
     m.histSlider.setAttribute('type', 'range');
     m.histReadout = el('div', 'ov-status');
     var histRow = el('div', 'ov-row');
-    m.playBtn = button('mode-btn', 'PLAY', 'Step through the years');
+    m.playBtn = button('mode-btn', 'Play', 'Step through the years');
     var allYearsBtn = button('mode-btn', 'ALL YEARS', 'Show every object again');
     histRow.appendChild(m.playBtn);
     histRow.appendChild(allYearsBtn);
@@ -1946,7 +1946,7 @@
 
     function stopPlay() {
       if (m.histTimer) { global.clearInterval(m.histTimer); m.histTimer = null; }
-      m.playBtn.textContent = 'PLAY';
+      m.playBtn.textContent = 'Play';
     }
 
     m.histSlider.addEventListener('input', function () { stopPlay(); setYear(m.histSlider.value); });
@@ -1955,7 +1955,7 @@
       var hist = m.history;
       if (!hist) return;
       setYear(m.histYear === null ? hist.first_year : m.histYear);
-      m.playBtn.textContent = 'PAUSE';
+      m.playBtn.textContent = 'Pause';
       m.histTimer = global.setInterval(function () {
         var next = (m.histYear === null ? hist.last_year : m.histYear) + 1;
         setYear(next);
