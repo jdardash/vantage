@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the directions panel (static/js/directions.js).
 
 Runs under Node's `vm` with the DOM stub and fake Cesium from tests/globe_vm.py. The
@@ -473,3 +474,22 @@ def test_weather_along_the_route_button_needs_the_point_forecast(ran):
     assert r["withModule"] == ""
     assert r["calls"][0] == "clear" and len(r["calls"]) == 2
     assert r["calls"][1][0] > 5000 and r["calls"][1][1:] == ["function", None]
+
+
+@needs_node
+def test_the_route_is_framed_clear_of_the_drawer(tmp_path):
+    js = r"""
+  var D = window.SDADirections;
+  var b = { w: -105.3, e: -104.7, s: 39.6, n: 39.9 };
+  function px(r, lon, lat, W, H) { return [(lon - r.w) / (r.e - r.w) * W, (r.n - lat) / (r.n - r.s) * H]; }
+  var d = D.frameRect(b, 1440, 900, { left: 440, right: 70 });
+  var p = D.frameRect(b, 390, 844, { top: 60, bottom: 520 });
+  return { desk: [px(d, b.w, b.n, 1440, 900), px(d, b.e, b.s, 1440, 900)],
+    phone: [px(p, b.w, b.n, 390, 844), px(p, b.e, b.s, 390, 844)] };
+"""
+    r = value(run_scenarios(tmp_path, ["directions.js"], {"frame": js}), "frame")
+    (x0, y0), (x1, y1) = r["desk"]
+    assert 440 < x0 < x1 < 1370 and 0 < y0 < y1 < 900
+    assert x1 - x0 > 600  # it fills the open part, not a corner of it
+    (x0, y0), (x1, y1) = r["phone"]
+    assert 0 < x0 < x1 < 390 and 60 < y0 < y1 < 844 - 520

@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (embedded JavaScript)
 """Tests for the traffic, transit and air-quality overlays (static/js/mapsoverlays.js).
 
 Runs under Node's `vm` with the DOM stub and fake Cesium from tests/globe_vm.py, plus a
@@ -371,6 +372,7 @@ v.camera.computeViewRectangle = function () {
   var r = Math.PI / 180;
   return { south: 30 * r, west: -120 * r, north: 36 * r, east: -114 * r };
 };
+v.camera.positionCartographic = { longitude: -2, latitude: 0.6, height: 900000 };
 v.camera.moveEnd.raiseEvent();
 await settle();
 var wide = { status: status(4), req: REQUESTS.length,
@@ -395,6 +397,24 @@ var offline = status(4);
 SDAMapsOverlays.setLayer('counts', false);
 return { first: first, same: same, wide: wide, none: none, bad: bad, offline: offline,
   after: status(4), state: SDAMapsOverlays.state() };
+""")
+
+scenario("counts_tilted", r"""
+var said = null;
+window.SDAEarthUI = { snack: function (t) { said = t; } };
+route('/api/traffic-counts', { counts: [],
+  notes: ['Free official counts are published for: California, Texas.'],
+  sources: [], count: 0, error: 'No free official traffic counts here' });
+var v = ctx.viewer;
+v.camera.computeViewRectangle = function () {
+  var r = Math.PI / 180;
+  return { south: 33 * r, west: -119 * r, north: 36 * r, east: -116 * r };
+};
+v.camera.positionCartographic = { longitude: -118.2 * Math.PI / 180, latitude: 34.05 * Math.PI / 180, height: 9000 };
+SDAMapsOverlays.init(ctx);
+SDAMapsOverlays.setLayer('counts', true);
+await settle();
+return { asked: REQUESTS[REQUESTS.length - 1], said: said };
 """)
 
 scenario("counts_static_build", r"""

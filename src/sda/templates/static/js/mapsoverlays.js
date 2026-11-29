@@ -176,6 +176,26 @@
       west: wrapLon(lon - half * 1.5), east: wrapLon(lon + half * 1.5) };
   }
 
+  var NEAR_HEIGHT_M = 60000;
+  var NEAR_HALF_DEG = 0.3;
+  function nearBox(viewer) {
+    var C = global.Cesium;
+    var cam = viewer.camera;
+    var c = cam.positionCartographic;
+    if (!c || !(c.height < NEAR_HEIGHT_M)) return null;
+    try {
+      var canvas = viewer.scene.canvas;
+      var hit = cam.pickEllipsoid(new C.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2),
+        viewer.scene.globe.ellipsoid);
+      var at = hit && C.Cartographic.fromCartesian(hit);
+      if (at && isFinite(at.latitude)) c = at;
+    } catch (e) { /* the ground under the camera, then */ }
+    var lat = C.Math.toDegrees(c.latitude), lon = C.Math.toDegrees(c.longitude);
+    var half = NEAR_HALF_DEG, halfLon = Math.min(0.45, half / Math.max(0.2, Math.cos(c.latitude)));
+    return { south: Math.max(-89.9, lat - half), north: Math.min(89.9, lat + half),
+      west: wrapLon(lon - halfLon), east: wrapLon(lon + halfLon) };
+  }
+
   function boxQuery(b) {
     function r(x) { return (Math.round(x * 1000) / 1000).toFixed(3); }
     var s = Math.max(-90, Math.min(90, b.south)), n = Math.max(-90, Math.min(90, b.north));
@@ -190,13 +210,13 @@
   var CSS = [
     '.sdamo-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
     '.sdamo-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }',
-    '.sdamo-status { font-size: 9px; color: var(--hud-dim, #7a5500); margin: 0 0 6px 18px; }',
+    '.sdamo-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin: 0 0 6px 18px; }',
     '.sdamo-legend { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 6px 18px; }',
     '.sdamo-chip { font-size: 8px; padding: 1px 4px; color: #000; border-radius: 2px; }',
     '.sdamo-cchip { font-size: 8px; padding: 1px 4px; color: #000; border-radius: 2px; }',
-    '.sdamo-credit { font-size: 8px; color: var(--hud-dim, #7a5500); margin-top: 4px; }',
+    '.sdamo-credit { font-size: 8px; color: var(--hud-dim, #a5abb3); margin-top: 4px; }',
     '.sdamo-group { font-size: 10px; font-weight: bold; letter-spacing: 1px; margin: 10px 0 2px; ' +
-      'border-top: 1px solid var(--hud-dim, #7a5500); padding-top: 6px; }'
+      'border-top: 1px solid var(--hud-dim, #a5abb3); padding-top: 6px; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {
@@ -647,6 +667,14 @@
         '. Vehicles a day, yearly averages, not live. ' + who + '.' + (notes ? ' ' + notes : '');
     }
 
+    var countsTold = '';
+    function tellCounts(text) {
+      var shell = global.SDAEarthUI;
+      if (text === countsTold || !shell || typeof shell.snack !== 'function') return;
+      countsTold = text;
+      shell.snack(text, 9000);
+    }
+
     function loadCounts(force) {
       if (!m.on.counts) return Promise.resolve();
       if (ctx.isStatic) {
@@ -658,12 +686,19 @@
       if (!box) return Promise.resolve();
       var wide = box.north - box.south > COUNT_SPAN_DEG ||
         ((box.east - box.west + 360) % 360) > COUNT_SPAN_DEG;
+      // A tilted view reaches the horizon, so its box is wide from any height: close to
+      // the ground the counts are those around the middle of the picture.
+      if (wide) {
+        var near = nearBox(viewer);
+        if (near) { box = near; wide = false; }
+      }
       if (wide) {
         m.countsSeq++;
         clearCounts();
         m.countsKey = null;
         m.countsNote = 'Zoom in to see traffic counts (the view is wider than 1 degree).';
         countsStatus();
+        if (force) { countsTold = ''; tellCounts(m.countsNote); }
         return Promise.resolve();
       }
       var q = boxQuery(box);
@@ -687,6 +722,8 @@
           m.countsKey = q;
           drawCounts(data);
           m.countsNote = countsSummary(data);
+          // Said over the globe too: an empty map looks like a broken switch.
+          if (!data.counts.length) tellCounts(m.countsNote);
         }
         countsStatus();
       }).catch(function (err) {

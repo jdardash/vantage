@@ -69,36 +69,36 @@
     '.sdadir-row { display: flex; gap: 4px; align-items: center; margin: 3px 0; }',
     '.sdadir-row .mode-btn { flex: 1; font-size: 9px; padding: 4px 2px; }',
     '.sdadir-tag { width: 14px; font-size: 10px; font-weight: 700; text-align: center; }',
-    '.sdadir-input { flex: 1; min-width: 0; background: rgba(255,176,0,0.05);',
-    '  border: 1px solid rgba(255,176,0,0.2); color: var(--hud-color, #ffb000);',
+    '.sdadir-input { flex: 1; min-width: 0; background: rgba(138,180,248,0.05);',
+    '  border: 1px solid rgba(138,180,248,0.2); color: var(--hud-color, #8ab4f8);',
     '  padding: 4px; font-family: inherit; font-size: 10px; border-radius: 2px; }',
     '.sdadir-small { font-size: 8px; padding: 3px 5px; background: transparent; cursor: pointer;',
-    '  border: 1px solid rgba(255,176,0,0.25); color: var(--hud-color, #ffb000);',
+    '  border: 1px solid rgba(138,180,248,0.25); color: var(--hud-color, #8ab4f8);',
     '  font-family: inherit; border-radius: 2px; }',
-    '.sdadir-small:hover { background: rgba(255,176,0,0.12); }',
-    '.sdadir-status { font-size: 9px; line-height: 1.45; margin: 5px 0; color: var(--hud-dim, #7a5500); }',
+    '.sdadir-small:hover { background: rgba(138,180,248,0.12); }',
+    '.sdadir-status { font-size: 9px; line-height: 1.45; margin: 5px 0; color: var(--hud-dim, #a5abb3); }',
     '.sdadir-status.bad { color: #ff6b6b; }',
     '.sdadir-total { font-size: 12px; font-weight: 700; margin: 6px 0 2px; }',
-    '.sdadir-sub { font-size: 9px; color: var(--hud-dim, #7a5500); margin-bottom: 4px; }',
+    '.sdadir-sub { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-bottom: 4px; }',
     '.sdadir-legs { margin: 4px 0; }',
     '.sdadir-leg { display: flex; gap: 6px; align-items: flex-start; font-size: 9px; margin: 3px 0; }',
     '.sdadir-chip { min-width: 34px; text-align: center; font-weight: 700; padding: 2px 4px;',
     '  border-radius: 3px; color: #000; font-size: 9px; }',
     '.sdadir-steps { list-style: none; margin: 4px 0; padding: 0; max-height: 260px; overflow-y: auto; }',
     '.sdadir-step { display: flex; gap: 6px; justify-content: space-between; font-size: 10px;',
-    '  padding: 4px 3px; border-bottom: 1px solid rgba(255,176,0,0.1); cursor: pointer; }',
-    '.sdadir-step:hover, .sdadir-step.on { background: rgba(255,176,0,0.12); }',
-    '.sdadir-step .n { color: var(--hud-dim, #7a5500); min-width: 16px; }',
+    '  padding: 4px 3px; border-bottom: 1px solid rgba(138,180,248,0.1); cursor: pointer; }',
+    '.sdadir-step:hover, .sdadir-step.on { background: rgba(138,180,248,0.12); }',
+    '.sdadir-step .n { color: var(--hud-dim, #a5abb3); min-width: 16px; }',
     '.sdadir-step .t { flex: 1; }',
-    '.sdadir-step .d { color: var(--hud-dim, #7a5500); white-space: nowrap; }',
-    '.sdadir-credit { font-size: 8px; line-height: 1.4; color: var(--hud-dim, #7a5500); margin-top: 6px; }',
-    '.sdadir-select { flex: 1; min-width: 0; background: #0a0a0a; color: var(--hud-color, #ffb000);',
-    '  border: 1px solid rgba(255,176,0,0.2); font-family: inherit; font-size: 9px; padding: 3px; }',
+    '.sdadir-step .d { color: var(--hud-dim, #a5abb3); white-space: nowrap; }',
+    '.sdadir-credit { font-size: 8px; line-height: 1.4; color: var(--hud-dim, #a5abb3); margin-top: 6px; }',
+    '.sdadir-select { flex: 1; min-width: 0; background: #0a0a0a; color: var(--hud-color, #8ab4f8);',
+    '  border: 1px solid rgba(138,180,248,0.2); font-family: inherit; font-size: 9px; padding: 3px; }',
     '.sdadir-hike { margin: 4px 0; }',
     '.sdadir-chart { display: block; width: 100%; height: 90px; cursor: crosshair;',
     '  background: rgba(123,209,72,0.04); border: 1px solid rgba(123,209,72,0.25); margin: 4px 0 2px; }',
     '.sdadir-elev { font-size: 9px; line-height: 1.45; white-space: pre-line; }',
-    '.sdadir-rule { font-size: 8px; line-height: 1.4; color: var(--hud-dim, #7a5500); margin: 3px 0; }'
+    '.sdadir-rule { font-size: 8px; line-height: 1.4; color: var(--hud-dim, #a5abb3); margin: 3px 0; }'
   ].join('\n');
 
   // ---------------------------------------------------------------------
@@ -282,6 +282,36 @@
       b.s = Math.min(b.s, p[1]); b.n = Math.max(b.n, p[1]);
     });
     return b;
+  }
+
+  // The rectangle to look at so that a box of the ground fills the part of the window
+  // nothing covers: left, top, right and bottom are the covered pixels of a W by H window.
+  function frameRect(b, W, H, cover) {
+    var c = cover || {};
+    var left = c.left || 0, right = c.right || 0, top = c.top || 0, bottom = c.bottom || 0;
+    var fw = Math.max(0.2, (W - left - right) / W);
+    var fh = Math.max(0.2, (H - top - bottom) / H);
+    var k = Math.max(0.05, Math.cos((b.s + b.n) / 2 * Math.PI / 180));
+    var dx = Math.max((b.e - b.w) * k, 0.004) * 1.24;
+    var dy = Math.max(b.n - b.s, 0.004) * 1.24;
+    var A = W / H;
+    var high = Math.max(dy / fh, dx / (A * fw));
+    var wide = high * A;
+    var lon = (b.w + b.e) / 2 - (left - right) / 2 / W * wide / k;
+    var lat = (b.s + b.n) / 2 - (bottom - top) / 2 / H * high;
+    return { w: lon - wide / k / 2, e: lon + wide / k / 2, s: Math.max(-89, lat - high / 2), n: Math.min(89, lat + high / 2) };
+  }
+
+  // What lies over the globe now: the drawer at the left, or the sheet on a phone.
+  function covered(W, H) {
+    var doc = global.document;
+    var out = { left: 0, right: 0, top: 0, bottom: 0 };
+    var d = doc && doc.getElementById ? doc.getElementById('controls') : null;
+    if (!d || typeof d.getBoundingClientRect !== 'function') return out;
+    var r = d.getBoundingClientRect();
+    if (!r || !(r.width > 0) || !(r.height > 0)) return out;
+    if (r.width > W * 0.7) { out.bottom = Math.max(0, H - r.top); out.top = 60; } else { out.left = Math.max(0, r.right); out.right = 70; }
+    return out;
   }
 
   function letter(i) { return String.fromCharCode(65 + i); }
@@ -528,11 +558,13 @@
     function flyToRoute(line) {
       var b = bounds(line);
       if (!b || !viewer || !viewer.camera || !C) return;
-      var pad = Math.max(0.004, Math.max(b.e - b.w, b.n - b.s) * 0.15);
+      var canvas = viewer.scene && viewer.scene.canvas;
+      var W = (canvas && canvas.clientWidth) || 1440;
+      var H = (canvas && canvas.clientHeight) || 900;
+      var r = frameRect(b, W, H, covered(W, H));
       try {
         if (C.Rectangle && C.Rectangle.fromDegrees) {
-          viewer.camera.flyTo({ destination: C.Rectangle.fromDegrees(b.w - pad, b.s - pad * 1.6,
-            b.e + pad, b.n + pad), duration: 1.5 });
+          viewer.camera.flyTo({ destination: C.Rectangle.fromDegrees(r.w, r.s, r.e, r.n), duration: 1.5 });
         } else {
           viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees((b.w + b.e) / 2,
             (b.s + b.n) / 2, 5000), duration: 1.5 });
@@ -635,7 +667,7 @@
           g.stroke();
         }
       }
-      g.fillStyle = '#ffb000';
+      g.fillStyle = '#8ab4f8';
       g.font = '9px monospace';
       g.fillText(formatHeight(geo.max), 4, 10);
       g.fillText(formatHeight(geo.min), 4, CHART_H - 3);
@@ -1094,6 +1126,7 @@
     parsePoint: parsePoint,
     shortName: shortName,
     bounds: bounds,
+    frameRect: frameRect,
     formatHeight: formatHeight,
     elevationSamples: elevationSamples,
     chartPoints: chartPoints,
