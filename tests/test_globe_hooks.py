@@ -34,6 +34,8 @@ LIFTED = (
     "releaseServerTracked",
     "satEngineFrame",
     "postCatalogToWorker",
+    "initSatWorker",
+    "satWorkerGone",
 )
 
 PANEL_SECTION = ("// ===== CONJUNCTION DETAIL PANEL =====", "// ===== TIMELINE STRIP =====")
@@ -69,6 +71,7 @@ function makeWorld() {
     satrecFor: function (s) { return s.satrec || null; },
     satEngine: {
       sats: [], byNoradId: {}, workerPending: true, workerBuffer: null, lastLabelRebuild: 99,
+      workerReady: true,
     },
     layerState: { satellites: true },
     serverTrack: { tracked: {}, lastCount: 0, lastMessage: 0, state: 'live' },
@@ -243,6 +246,42 @@ const out = {};
   w = world(false);
   w.frame(1016);
   out.startup.no_worker = w.state();
+
+  // The group is switched while the worker still owes positions for the old catalog.
+  w = world(true);
+  w.box.satEngine.workerReady = true;
+  w.frame(1016);
+  w.box.postCatalogToWorker();
+  const old = floats([0.1, 0.2, 400, 7.6, 0.3, 0.4, 800, 7.4, 0.5, 0.6, 900, 7.3]);
+  w.box.applyWorkerPositions({ buffer: old, count: 3 });
+  w.frame(1100);
+  out.startup.stale = Object.assign(w.state(), {
+    alts: w.sats.map(function (s) { return s.lastAlt; }),
+    pending: w.box.satEngine.workerPending,
+    kept: w.box.satEngine.workerBuffer === old,
+  });
+  w.box.satEngine.workerReady = true;
+  w.box.applyWorkerPositions({ buffer: floats([0.1, 0.2, 550, 7.6]), count: 1 });
+  out.startup.fresh = { shows: shows(w.sats), alt: w.sats[0].lastAlt };
+
+  // The worker script loaded but its SGP4 library did not: it says so in every reply.
+  (function () {
+    const box = makeWorld();
+    const said = [];
+    let made = null;
+    box.WORKER_URL = '/static/js/sgp4-worker.js';
+    box.Worker = function () { made = this; this.postMessage = function () {}; };
+    box.setPropSource = function (t) { said.push(t); };
+    box.addIntelItem = function (t) { said.push(t); };
+    Object.assign(box.satEngine, { worker: null, workerFailed: false, workerReady: false });
+    box.initSatWorker();
+    made.onmessage({ data: { type: 'error', message: 'unknown norad id 5' } });
+    const afterOne = box.satEngine.workerFailed;
+    made.onmessage({ data: { type: 'error', fatal: true, message: 'no library' } });
+    made.onmessage({ data: { type: 'error', fatal: true, message: 'no library' } });
+    out.startup.no_library = { afterOne: afterOne, failed: box.satEngine.workerFailed,
+      said: said };
+  })();
 })();
 
 // The conjunction detail panel, the whole section of the page.
@@ -561,6 +600,27 @@ def test_a_worker_that_does_not_answer_is_not_waited_for_past_the_limit(run):
     assert start["gave_up"] == {**here, "posted": ["catalog"]}
     assert start["failed"] == {**here, "posted": ["catalog"]}
     assert start["no_worker"] == {**here, "posted": []}
+
+
+def test_positions_worked_out_for_the_previous_catalog_are_not_drawn(run):
+    """A request still out when the group is switched is answered for the old list, where
+    slot i is another object. Nothing overwrites it while the dots wait for the worker."""
+    stale = run["startup"]["stale"]
+    assert stale["shows"] == [False] * 3 and stale["alts"] == [0] * 3
+    assert stale["built"] == 0 and stale["pending"] is False
+    assert stale["kept"] is True, "the buffer goes back with the next request"
+    assert run["startup"]["fresh"] == {"shows": [True, False, False], "alt": 550}
+
+
+def test_a_worker_without_its_library_is_given_up_on_at_once(run):
+    """It answered every catalog with an error and was waited for the whole limit."""
+    gone = run["startup"]["no_library"]
+    assert gone["afterOne"] is False, "one request's error is not the worker's end"
+    assert gone["failed"] is True
+    assert gone["said"] == [
+        "MAIN THREAD",
+        "SGP4 worker unavailable; propagating on the main thread",
+    ]
 
 
 def test_refresh_shows_a_dot_only_the_server_feed_has_placed(run):

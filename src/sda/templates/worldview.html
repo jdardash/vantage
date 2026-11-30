@@ -2284,13 +2284,7 @@ function initSatWorker() {
     satEngine.worker = null;
     return;
   }
-  satEngine.worker.onerror = function () {
-    satEngine.workerFailed = true;
-    satEngine.workerReady = false;
-    satEngine.workerPending = false;
-    setPropSource('MAIN THREAD');
-    addIntelItem('SGP4 worker unavailable; propagating on the main thread');
-  };
+  satEngine.worker.onerror = satWorkerGone;
   satEngine.worker.onmessage = function (event) {
     var msg = event.data || {};
     if (msg.type === 'ready') {
@@ -2302,9 +2296,21 @@ function initSatWorker() {
     } else if (msg.type === 'track') {
       applyWorkerTrack(msg);
     } else if (msg.type === 'error') {
-      satEngine.workerPending = false;
+      // A worker without its SGP4 library says so in every reply and can do nothing;
+      // any other error is one request's.
+      if (msg.fatal) satWorkerGone();
+      else satEngine.workerPending = false;
     }
   };
+}
+
+function satWorkerGone() {
+  if (satEngine.workerFailed) return;
+  satEngine.workerFailed = true;
+  satEngine.workerReady = false;
+  satEngine.workerPending = false;
+  setPropSource('MAIN THREAD');
+  addIntelItem('SGP4 worker unavailable; propagating on the main thread');
 }
 
 function postCatalogToWorker() {
@@ -2327,6 +2333,9 @@ function applyWorkerPositions(msg) {
   satEngine.workerPending = false;
   var buffer = msg.buffer;
   if (!buffer) return;
+  // The worker answers in order, so positions that arrive while it is still reading a
+  // new catalog were worked out for the one before: slot i there is another object.
+  if (!satEngine.workerReady) { satEngine.workerBuffer = buffer; return; }
   var n = Math.min(msg.count || 0, satEngine.sats.length);
   var view = new Float32Array(buffer, 0, n * 4);
   for (var i = 0; i < n; i++) {
