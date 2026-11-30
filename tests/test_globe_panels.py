@@ -78,6 +78,27 @@ SCENARIOS = {
   root.fire('click', { target: box });
   return p.has('collapsed');
 """,
+    # A panel added after the drawer was wired is dressed, and only it is walked: the lists
+    # in the drawer rewrite their rows every second.
+    "added_later": r"""
+  var seen; window.MutationObserver = function (fn) { seen = fn; this.observe = function () {}; };
+  var p = root.appendChild(panel()); window.SDAPanels.wire(root);
+  var walks = 0; var own = El.prototype.querySelectorAll;
+  root.querySelectorAll = function (s) { walks++; return own.call(this, s); };
+  var q = root.appendChild(panel('panel'));
+  seen([{ type: 'childList', addedNodes: [q, { nodeType: 3 }] }]);
+  var late = new El('h3'); var r = root.appendChild(new El('div'));
+  r.className = 'panel'; r.appendChild(late);
+  seen([{ type: 'childList', addedNodes: [late] }]);
+  var row = p.children[1].appendChild(new El('div'));
+  seen([{ type: 'childList', addedNodes: [row] }]);
+  p.className = 'panel'; seen([{ type: 'attributes', target: p }]);
+  var h = q.children[0];
+  return { added: [h.attrs.tabindex, h.attrs.role, h.attrs['aria-expanded']],
+    inner: q.children[1].children[0].attrs.role || null,
+    late: [late.attrs.role, late.attrs['aria-expanded']],
+    drawerWalks: walks, reopened: p.children[0].attrs['aria-expanded'] };
+""",
 }
 
 
@@ -105,3 +126,13 @@ def test_enter_and_space_work_and_say_so(ran: dict) -> None:
 @needs_node
 def test_a_checkbox_in_a_heading_is_its_own_control(ran: dict) -> None:
     assert value(ran, "control_in_heading") is True
+
+
+@needs_node
+def test_what_is_added_later_is_dressed_without_walking_the_drawer(ran: dict) -> None:
+    r = value(ran, "added_later")
+    assert r["added"] == ["0", "button", "true"]
+    assert r["inner"] is None                       # a heading inside a body is not a panel's own
+    assert r["late"] == ["button", "true"]
+    assert r["drawerWalks"] == 0
+    assert r["reopened"] == "true"

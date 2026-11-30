@@ -21,14 +21,21 @@
     if (h && h.parentNode === panel) h.setAttribute('aria-expanded', has(panel, 'collapsed') ? 'false' : 'true');
   }
 
-  // A heading works from the keyboard and says whether it is open.
-  function dress(root) {
-    Array.prototype.forEach.call(root.querySelectorAll('h3'), function (h) {
-      if (!has(h.parentNode, 'panel')) return;
+  // A heading works from the keyboard and says whether it is open. Given the drawer, every
+  // heading in it; given something just added to the drawer, that node and what is in it,
+  // so a list that rewrites its rows every second does not walk the whole drawer each time.
+  function dressOne(h) {
+    if (!has(h.parentNode, 'panel')) return;
+    if (h.getAttribute('role') !== 'button') {
       h.setAttribute('tabindex', '0');
       h.setAttribute('role', 'button');
-      mark(h.parentNode);
-    });
+    }
+    mark(h.parentNode);
+  }
+  function dress(node) {
+    if (!node || !node.querySelectorAll) return;       // a text node
+    if (node.tagName === 'H3') dressOne(node);
+    Array.prototype.forEach.call(node.querySelectorAll('h3'), dressOne);
   }
 
   function toggle(panel) {
@@ -58,12 +65,10 @@
     dress(root);
     if (typeof global.MutationObserver === 'function') {
       new global.MutationObserver(function (list) {
-        var added = false;
         list.forEach(function (rec) {
-          if (rec.type === 'childList') added = added || rec.addedNodes.length > 0;
+          if (rec.type === 'childList') Array.prototype.forEach.call(rec.addedNodes, dress);
           else if (has(rec.target, 'panel')) mark(rec.target);
         });
-        if (added) dress(root);
       }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     }
     return true;
