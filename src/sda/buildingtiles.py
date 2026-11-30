@@ -4,20 +4,26 @@ The public Overpass servers answer 429 or 504 for hours at a time, and the city
 view then stood empty. OpenFreeMap serves the whole planet as Mapbox vector tiles
 (OpenMapTiles schema) from a CDN with no key and no request limit, and its
 ``building`` layer at zoom 14 carries every footprint with a ``render_height``.
-A box of the city view is two tiles a side at most there.
+A box of the city view is two tiles a side there near the equator and three
+north to south from about 39 degrees; ``fetch`` refuses past sixteen.
 
 What the tiles do not carry: names, the kind of building, the count of levels
-and the OpenStreetMap id. A footprint cut by a tile's edge arrives once from
-each tile, as two pieces that meet. So this is the second source, not the
-first: ``sda.buildings`` asks it when Overpass gave nothing and keeps its
-answer for minutes, not a day.
+and the OpenStreetMap id; holes (courtyards) are not read. Each tile also
+draws the footprints of a strip around itself (64 units of 4,096 on
+2026-11-30), so a building on a shared edge is in both tiles. It is kept from
+the one tile its middle is in, where it is whole unless it runs further than
+that strip into both; such a building arrives as two pieces that overlap. So
+this is the second source, not the first: ``sda.buildings`` asks it when
+Overpass gave nothing and keeps its answer for minutes, not a day.
 
 Only tile numbers are sent (which two-kilometre square the map is over), with
 the caller's ``vantage/`` User-Agent; the page's own place names already come
 from the same host. The address of the tiles is read from OpenFreeMap's TileJSON
-and must stay on its host. A tile is foreign bytes: every length is checked
-before it is followed, and a tile that does not read gives no buildings from
-that tile, never an exception.
+and must stay on its host. A tile is foreign bytes: it is taken as sent and
+never more than ``MAX_TILE_BYTES`` of it is held, packed or unpacked; every
+length is checked before it is followed; and one tile that does not read
+means no answer for the whole box (``fetch`` gives None), never an exception
+and never half a city.
 
 The reader is this project's own (the vector tile format is short), written
 after the one in ``static/js/placelabels.js``.
@@ -28,7 +34,9 @@ from __future__ import annotations
 import asyncio
 import gzip
 import io
+import json
 import math
+import re
 import struct
 import time
 import zlib
@@ -49,7 +57,9 @@ TIMEOUT_S = 8.0
 CONNECT_S = 4.0
 TEMPLATE_TTL_S = 3600.0
 MAX_TILE_BYTES = 6_000_000
+MAX_JSON_BYTES = 200_000
 MAX_TILES = 16
+MAX_ROWS = 60_000  # held for one box before the caller's limit; the densest tile seen had 6,690
 MAX_LAT = 85.0511
 DEFAULT_HEIGHT_M = 5.0  # what OpenMapTiles itself draws an untagged building at
 
@@ -58,6 +68,7 @@ ATTRIBUTION = (
 )
 
 _POLYGON = 3
+_ADDRESS = re.compile(r"https://tiles\.openfreemap\.org/[A-Za-z0-9_\-./{}]+")
 _template: tuple[float, str] | None = None
 
 
@@ -226,11 +237,39 @@ def _height(props: dict[str, Any]) -> tuple[float, str]:
     return DEFAULT_HEIGHT_M, "default"
 
 
+def _touches(ring: list[list[float]], box: tuple[float, float, float, float]) -> bool:
+    south, west, north, east = box
+    lons = [p[0] for p in ring]
+    lats = [p[1] for p in ring]
+    return max(lons) >= west and min(lons) <= east and max(lats) >= south and min(lats) <= north
+
+
 # ---------------------------------------------------------------- one tile
 
 
-def parse_tile(data: bytes, z: int, tx: int, ty: int) -> list[dict[str, Any]]:
+def _unpack(data: bytes, cap: int) -> bytes:
+    """``data`` out of its gzip wrapping if it has one; ValueError past ``cap`` bytes."""
+    if data[:2] == b"\x1f\x8b":
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
+                data = packed.read(cap + 1)
+        except (OSError, EOFError, zlib.error) as err:
+            raise ValueError("answer does not unpack") from err
+    if len(data) > cap:
+        raise ValueError("answer too large")
+    return data
+
+
+Box = tuple[float, float, float, float]
+
+
+def parse_tile(
+    data: bytes, z: int, tx: int, ty: int, box: Box | None = None, room: int = MAX_ROWS
+) -> list[dict[str, Any]]:
     """The ``building`` layer of one tile as rows in the shape ``sda.buildings`` gives.
+
+    Only footprints whose middle is in this tile (see the module's notes), and
+    with ``box`` only those touching it; reading stops at ``room`` rows.
 
     ``height_from`` is "tiles" where the tile gave a height (OpenMapTiles sets
     it from the height tag, else from the levels, else 5 m, and does not say
@@ -238,23 +277,16 @@ def parse_tile(data: bytes, z: int, tx: int, ty: int) -> list[dict[str, Any]]:
     (a building drawn by its parts) are left out, as their own style does.
     Raises ValueError for bytes that are not a vector tile.
     """
-    if data[:2] == b"\x1f\x8b":
-        try:
-            with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
-                data = packed.read(MAX_TILE_BYTES + 1)
-        except (OSError, EOFError, zlib.error) as err:
-            raise ValueError("tile does not unpack") from err
-    if len(data) > MAX_TILE_BYTES:
-        raise ValueError("tile too large")
+    data = _unpack(data, MAX_TILE_BYTES)
     rows: list[dict[str, Any]] = []
     for field, wire, a, b in _Reader(data, 0, len(data)).fields():
-        if field == 3 and wire == 2:
-            rows.extend(_layer_rows(data, a, b, z, tx, ty))
+        if field == 3 and wire == 2 and len(rows) < room:
+            rows.extend(_layer_rows(data, a, b, z, tx, ty, box, room - len(rows)))
     return rows
 
 
 def _layer_rows(
-    data: bytes, start: int, end: int, z: int, tx: int, ty: int
+    data: bytes, start: int, end: int, z: int, tx: int, ty: int, box: Box | None, room: int
 ) -> list[dict[str, Any]]:
     name = ""
     extent = 4096
@@ -278,6 +310,8 @@ def _layer_rows(
     table = [_value(data, a, b) for a, b in values]
     rows: list[dict[str, Any]] = []
     for index, (a, b) in enumerate(features):
+        if len(rows) >= room:
+            break
         kind = 0
         tags: list[int] = []
         geometry: list[int] = []
@@ -301,6 +335,13 @@ def _layer_rows(
         for part, ring in enumerate(_outer_rings(_rings(geometry))):
             if any(abs(px) > reach or abs(py) > reach for px, py in ring):
                 continue
+            mid_x = (min(px for px, _ in ring) + max(px for px, _ in ring)) / 2
+            mid_y = (min(py for _, py in ring) + max(py for _, py in ring)) / 2
+            if not (0 <= mid_x < extent and 0 <= mid_y < extent):
+                continue  # its middle is in the next tile, which has it whole
+            placed = [lon_lat(z, tx, ty, extent, px, py) for px, py in ring]
+            if box is not None and not _touches(placed, box):
+                continue
             rows.append({
                 "id": f"tile/{z}/{tx}/{ty}/{index}.{part}",
                 "name": "",
@@ -308,8 +349,10 @@ def _layer_rows(
                 "height_m": round(height, 2),
                 "height_from": source,
                 "levels": None,
-                "ring": [lon_lat(z, tx, ty, extent, px, py) for px, py in ring],
+                "ring": placed,
             })
+            if len(rows) >= room:
+                break
     return rows
 
 
@@ -333,20 +376,13 @@ def tiles_for(box: tuple[float, float, float, float], z: int = ZOOM) -> list[tup
     return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
 
 
-def _touches(ring: list[list[float]], box: tuple[float, float, float, float]) -> bool:
-    south, west, north, east = box
-    lons = [p[0] for p in ring]
-    lats = [p[1] for p in ring]
-    return max(lons) >= west and min(lons) <= east and max(lats) >= south and min(lats) <= north
-
-
 # ---------------------------------------------------------------- fetching
 
 
 def _usable_template(raw: Any) -> str | None:
     """A tiles address from the TileJSON, only if it is https on OpenFreeMap's own host."""
-    if not isinstance(raw, str) or len(raw) > 300:
-        return None
+    if not isinstance(raw, str) or len(raw) > 300 or not _ADDRESS.fullmatch(raw):
+        return None  # also any space, tab or other character an address has no use for
     parts = urlsplit(raw)
     if parts.scheme != "https" or parts.netloc != HOST or parts.query or parts.fragment:
         return None
@@ -355,17 +391,41 @@ def _usable_template(raw: Any) -> str | None:
     return raw
 
 
+async def _get(client: httpx.AsyncClient, url: str, cap: int) -> tuple[int, bytes]:
+    """(status, the body as it was sent), with never more than ``cap`` bytes held.
+
+    The body is not unpacked here: httpx would inflate a gzip answer in full
+    before anyone could count it, and 58 kB on the wire can be 60 MB. Status 0
+    stands for no answer, an address httpx will not ask for, or a body past the cap.
+    """
+    try:
+        async with client.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                return resp.status_code, b""
+            body = bytearray()
+            async for chunk in resp.aiter_raw():
+                body += chunk
+                if len(body) > cap:
+                    return 0, b""
+            return 200, bytes(body)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return 0, b""
+
+
 async def _tiles_address(client: httpx.AsyncClient) -> str | None:
     global _template
     now = time.monotonic()
     if _template is not None and now - _template[0] < TEMPLATE_TTL_S:
         return _template[1]
     await hostthrottle.wait_turn(HOST, GAP_S)
-    try:
-        resp = await client.get(TILEJSON_URL)
-        listed = resp.json().get("tiles") if resp.status_code == 200 else None
-    except (httpx.HTTPError, ValueError, AttributeError):
+    status, body = await _get(client, TILEJSON_URL, MAX_JSON_BYTES)
+    if status != 200:
         return None
+    try:
+        described = json.loads(_unpack(body, MAX_JSON_BYTES))
+    except (ValueError, RecursionError):
+        return None
+    listed = described.get("tiles") if isinstance(described, dict) else None
     found = _usable_template(listed[0]) if isinstance(listed, list) and listed else None
     if found is not None:
         _template = (now, found)
@@ -376,16 +436,10 @@ async def _tile(client: httpx.AsyncClient, address: str, z: int, x: int, y: int)
     """The tile's bytes (empty where OpenFreeMap has nothing), or the status that refused it."""
     await hostthrottle.wait_turn(HOST, GAP_S)
     url = address.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
-    try:
-        resp = await client.get(url)
-    except httpx.HTTPError:
-        return 0
-    if resp.status_code == 204:
+    status, body = await _get(client, url, MAX_TILE_BYTES)
+    if status == 204:
         return b""
-    if resp.status_code != 200:
-        return resp.status_code
-    body = resp.content
-    return body if len(body) <= MAX_TILE_BYTES else 0
+    return body if status == 200 else status
 
 
 async def fetch(
@@ -402,7 +456,7 @@ async def fetch(
         return None
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(TIMEOUT_S, connect=CONNECT_S),
-        headers={"User-Agent": user_agent},
+        headers={"User-Agent": user_agent, "Accept-Encoding": "gzip"},
     ) as client:
         for attempt in (0, 1):
             address = await _tiles_address(client)
@@ -418,19 +472,19 @@ async def fetch(
                     break
                 try:
                     # A dense tile takes a tenth of a second to read: off the event loop.
-                    if got:
-                        rows.extend(await asyncio.to_thread(parse_tile, got, ZOOM, x, y))
+                    if got and len(rows) < MAX_ROWS:
+                        rows.extend(await asyncio.to_thread(
+                            parse_tile, got, ZOOM, x, y, box, MAX_ROWS - len(rows)))
                 except (ValueError, struct.error, IndexError, OverflowError, MemoryError):
                     return None
             else:
-                inside = [row for row in rows if _touches(row["ring"], box)]
-                if len(inside) <= limit:
-                    return inside, False
+                if len(rows) <= limit:
+                    return rows, len(rows) >= MAX_ROWS
                 mid_lat, mid_lon = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-                inside.sort(key=lambda row: (
+                rows.sort(key=lambda row: (
                     -row["height_m"],
                     abs(row["ring"][0][1] - mid_lat) + abs(row["ring"][0][0] - mid_lon)))
-                return inside[:limit], True
+                return rows[:limit], True
             if not (moved and attempt == 0):
                 return None
             _template = None

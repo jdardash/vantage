@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import json
 import random
 import struct
 
@@ -98,6 +99,7 @@ def layer(name: str, features: list[tuple[int, dict, list[int]]], extent: int = 
 SQUARE = [(0, 0), (1024, 0), (1024, 1024), (0, 1024)]            # wound as an outline is
 HOLE = [(256, 256), (256, 512), (512, 512), (512, 256)]          # the other way round
 SECOND = [(2048, 2048), (3072, 2048), (3072, 3072), (2048, 3072)]
+SQUARE_SMALL = [(0, 0), (10, 0), (10, 10), (0, 10)]
 
 
 def tile(*features: tuple[int, dict, list[int]], extent: int = 4096) -> bytes:
@@ -218,37 +220,57 @@ ADDRESS = "https://tiles.openfreemap.org/planet/20261122_124456_pt/{z}/{x}/{y}.p
 BOX = (40.74, -74.01, 40.75, -73.99)
 
 
+class Wire(httpx.AsyncByteStream):
+    """A body that arrives in pieces, as one does from a socket."""
+
+    def __init__(self, sent: bytes) -> None:
+        self.sent = sent
+
+    async def __aiter__(self):
+        for start in range(0, len(self.sent), 65536):
+            yield self.sent[start:start + 65536]
+
+
+class Packed:
+    """An answer sent with Content-Encoding: gzip, as OpenFreeMap sends its tiles."""
+
+    def __init__(self, plain: bytes) -> None:
+        self.sent = gzip.compress(plain)
+
+
 @pytest.fixture
 def web(monkeypatch):
     """What OpenFreeMap answers, by URL; every URL asked is kept."""
     answers: dict[str, object] = {bt.TILEJSON_URL: {"tiles": [ADDRESS]}}
     asked: list[str] = []
 
-    class FakeClient:
-        def __init__(self, **kw) -> None:
-            assert kw["headers"]["User-Agent"] == "vantage/0.2 (test)"
+    real = httpx.AsyncClient
 
-        async def __aenter__(self):
-            return self
+    def answer_for(request: httpx.Request) -> httpx.Response:
+        address = str(request.url)
+        asked.append(address)
+        assert request.headers["Accept-Encoding"] == "gzip"
+        answer = answers.get(address, 404)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, int):
+            return httpx.Response(answer, stream=Wire(b""))
+        if isinstance(answer, Packed):
+            return httpx.Response(
+                200, stream=Wire(answer.sent), headers={"Content-Encoding": "gzip"})
+        if not isinstance(answer, bytes):
+            answer = json.dumps(answer).encode()
+        return httpx.Response(200, stream=Wire(answer))
 
-        async def __aexit__(self, *exc) -> None:
-            return None
-
-        async def get(self, url):
-            asked.append(url)
-            answer = answers.get(url, 404)
-            if isinstance(answer, Exception):
-                raise answer
-            if isinstance(answer, int):
-                return httpx.Response(answer)
-            if isinstance(answer, bytes):
-                return httpx.Response(200, content=answer)
-            return httpx.Response(200, json=answer)
+    def client(**kw) -> httpx.AsyncClient:
+        """httpx's own client over a transport that never opens a socket."""
+        assert kw["headers"]["User-Agent"] == "vantage/0.2 (test)"
+        return real(transport=httpx.MockTransport(answer_for), **kw)
 
     async def no_wait(host, gap=1.0):
         assert host == "tiles.openfreemap.org"
 
-    monkeypatch.setattr(bt.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(bt.httpx, "AsyncClient", client)
     monkeypatch.setattr(hostthrottle, "wait_turn", no_wait)
     bt.reset()
     yield answers, asked
@@ -354,6 +376,11 @@ def test_a_planet_rebuilt_under_a_new_address_is_followed_once(web):
     "https://tiles.openfreemap.org/planet/v/{z}/{x}/{y}.pbf?to=elsewhere",
     "https://tiles.openfreemap.org/planet/v/{z}/{x}.pbf",
     "https://tiles.openfreemap.org/planet/v/{z}/{z}/{x}/{y}.pbf",
+    "https://tiles.openfree\tmap.org/planet/v/{z}/{x}/{y}.pbf",       # urlsplit drops the tab
+    "https://tiles.openfreemap.org/planet/v/{z}/{x}/{y}.pbf\n",
+    "https://tiles.openfreemap.org/planet/v 1/{z}/{x}/{y}.pbf",
+    "https://tiles.openfreemap.org:8443/planet/v/{z}/{x}/{y}.pbf",
+    "https://tiles.openfreemap.org/planet/v/{z}/{x}/{y}.pbf#part",
     None, 7, "x" * 400,
 ])
 def test_an_address_off_openfreemaps_own_host_is_not_followed(web, listed):
@@ -373,3 +400,102 @@ def test_no_address_is_no_answer(web, answer):
 def test_a_box_of_too_many_tiles_is_not_asked_for(web):
     _, asked = web
     assert get(box=(84.0, 10.0, 84.02, 10.02)) is None and asked == []
+
+
+def test_an_address_httpx_will_not_ask_for_is_no_answer_not_an_error(web, monkeypatch):
+    # Should the check on the address ever let one through, the request must not raise.
+    monkeypatch.setattr(bt, "_usable_template", lambda raw: raw)
+    answers, _ = web
+    answers[bt.TILEJSON_URL] = {"tiles": ["https://tiles.openfree\tmap.org/v/{z}/{x}/{y}.pbf"]}
+    assert get() is None
+
+
+def test_a_tile_sent_packed_is_read_as_sent_and_never_unpacked_past_the_cap(web, monkeypatch):
+    answers, _ = web
+    fill(answers)
+    plain = len(get()[0])
+    first = url(*bt.tiles_for(BOX)[0])
+    answers[first] = Packed(answers[first])
+    assert len(get()[0]) == plain
+    # 30 MB of nothing is 29 kB on the wire: httpx would inflate all of it before a count.
+    bomb = Packed(bytes(30_000_000))
+    assert len(bomb.sent) < 100_000
+    seen: list[int] = []
+    real_unpack = bt._unpack
+
+    def watched(data: bytes, cap: int) -> bytes:
+        seen.append(len(data))
+        return real_unpack(data, cap)
+
+    monkeypatch.setattr(bt, "_unpack", watched)
+    answers[first] = bomb
+    assert get() is None
+    assert seen == [len(bomb.sent)]                 # the reader was handed the packed bytes
+    with pytest.raises(ValueError):
+        bt._unpack(bomb.sent, bt.MAX_TILE_BYTES)
+    # A body past the cap on the wire is dropped while it arrives.
+    monkeypatch.setattr(bt, "MAX_TILE_BYTES", 2000)
+    del seen[:]
+    answers[first] = bytes(random.Random(7).randrange(256) for _ in range(5000))
+    assert get() is None and seen == []
+
+
+def test_the_tiles_address_answer_is_capped_and_may_come_packed(web):
+    answers, _ = web
+    fill(answers)
+    listed = b'{"tiles": ["' + ADDRESS.encode() + b'"]}'
+    answers[bt.TILEJSON_URL] = Packed(listed)
+    assert get() is not None
+    bt.reset()
+    padding = b" " * bt.MAX_JSON_BYTES
+    answers[bt.TILEJSON_URL] = b'{"tiles": ["' + padding + ADDRESS.encode() + b'"]}'
+    assert get() is None
+    bt.reset()
+    answers[bt.TILEJSON_URL] = b"[" * 100_000
+    assert get() is None
+
+
+def test_a_building_on_a_shared_edge_is_kept_from_the_tile_its_middle_is_in():
+    # 40 units inside this tile's east edge to 20 past it: both tiles draw it whole.
+    here = [(4056, 100), (4116, 100), (4116, 160), (4056, 160)]
+    there = [(x - 4096, y) for x, y in here]
+    west = bt.parse_tile(tile((3, {"render_height": 30}, polygon(here))), 14, 4824, 6158)
+    east = bt.parse_tile(tile((3, {"render_height": 30}, polygon(there))), 14, 4825, 6158)
+    assert len(west) == 1 and east == []
+    # The same footprint, so the same corners whichever tile it was read from.
+    both = [(x + 30, y) for x, y in here]             # now its middle is past the edge
+    west = bt.parse_tile(tile((3, {}, polygon(both))), 14, 4824, 6158)
+    east = bt.parse_tile(tile((3, {}, polygon([(x - 4096, y) for x, y in both]))), 14, 4825, 6158)
+    assert west == [] and len(east) == 1
+    ring = east[0]["ring"]
+    assert ring[0] == bt.lon_lat(14, 4824, 6158, 4096, 4086, 100)
+    # North and south edges alike, and a middle exactly on the edge belongs to one tile only.
+    on_edge = [(4066, -30), (4126, -30), (4126, 30), (4066, 30)]
+    mine = bt.parse_tile(tile((3, {}, polygon(on_edge))), 14, 4824, 6158)
+    east = [(x - 4096, y) for x, y in on_edge]
+    north = [(x, y + 4096) for x, y in on_edge]
+    corner = [(x - 4096, y + 4096) for x, y in on_edge]
+    kept = [len(mine)] + [len(bt.parse_tile(tile((3, {}, polygon(shape))), 14, 1, 1))
+                          for shape in (east, north, corner)]
+    assert sum(kept) == 1
+
+
+def test_reading_stops_at_the_rows_there_is_room_for(web, monkeypatch):
+    many = tile(*[
+        (3, {"render_height": 10 + n}, polygon([(x + 12 * n, y) for x, y in SQUARE_SMALL]))
+        for n in range(50)])
+    assert len(bt.parse_tile(many, 14, 1, 1)) == 50
+    assert len(bt.parse_tile(many, 14, 1, 1, None, 7)) == 7
+    assert bt.parse_tile(many, 14, 1, 1, None, 0) == []
+    # With a box, footprints outside it take no room.
+    corner = bt.lon_lat(14, 1, 1, 4096, 12 * 40, 0)
+    far = bt.lon_lat(14, 1, 1, 4096, 4096, 4096)
+    inside = bt.parse_tile(many, 14, 1, 1, (far[1], corner[0], corner[1], far[0]), 5)
+    assert len(inside) == 5 and inside[0]["id"] == "tile/14/1/1/40.0"
+    answers, _ = web
+    wide = (40.7306, -74.0259, 40.7639, -73.9820)
+    for x, y in bt.tiles_for(wide):
+        answers[url(x, y)] = many
+    monkeypatch.setattr(bt, "MAX_ROWS", 60)
+    rows, cut = get(box=wide)
+    assert len(rows) == 60 and cut is True

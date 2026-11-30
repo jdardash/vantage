@@ -219,10 +219,14 @@
     // name with its logo box, which both contracts want on screen, while its tiles are.
     // Who the drawn boxes came from: Overpass, the vector tiles, or some of each.
     function creditText() {
-      var tiled = 0;
-      m.boxes.forEach(function (box) { if (box.tiled) tiled++; });
-      if (!tiled) return OSM_CREDIT;
-      return tiled === m.boxes.length ? TILE_CREDIT : OSM_CREDIT + '; ' + TILE_CREDIT;
+      // A box is 'tiles', 'overpass' or 'both' (its two halves across the date line).
+      var tiles = 0, overpass = 0;
+      m.boxes.forEach(function (box) {
+        if (box.from !== 'overpass') tiles++;
+        if (box.from !== 'tiles') overpass++;
+      });
+      if (!tiles) return OSM_CREDIT;
+      return overpass ? OSM_CREDIT + '; ' + TILE_CREDIT : TILE_CREDIT;
     }
 
     function creditBuildings() {
@@ -507,7 +511,7 @@
       });
     }
 
-    function addBox(key, list, tiled) {
+    function addBox(key, list, from) {
       var ids = [];
       (list || []).forEach(function (b) {
         if (!b || b.id == null) return;
@@ -519,7 +523,7 @@
         m.refs[id] += 1;
         ids.push(id);
       });
-      m.boxes.push({ key: key, ids: ids, tiled: !!tiled });
+      m.boxes.push({ key: key, ids: ids, from: from || 'overpass' });
       while (m.boxes.length > KEEP_BOXES) dropBox(m.boxes.shift());
     }
 
@@ -580,13 +584,20 @@
         }
         m.retryKey = null;
         clearRetry();
-        var tiled = !!data && String(data.source || '').indexOf('openfreemap') !== -1;
-        addBox(box.key, list, tiled);
+        var source = String((data && data.source) || '');
+        var tiled = source.indexOf('openfreemap') !== -1;
+        var from = !tiled ? 'overpass' : (source.indexOf('overpass') !== -1 ? 'both' : 'tiles');
+        // Buildings sent with an error are the last this server had for the box: both
+        // sources failed just now. They are drawn, and the status says how old they are.
+        var old = !!(data && data.error);
+        addBox(box.key, list, from);
         creditBuildings();
         var n = buildingCount();
         setStatus(n + ' OpenStreetMap buildings in view' +
           (data && data.truncated ? (tiled ? ' (the tallest 3,000 of a dense area)' : ' (the first 3,000 of a dense area)') : '') +
-          (tiled ? ', from the map tiles while the Overpass servers are busy' : '') +
+          (old ? ', as last received (the map servers are not answering just now)'
+            : from === 'tiles' ? ', from the map tiles while the Overpass servers are busy'
+              : from === 'both' ? ', some from the map tiles while the Overpass servers are busy' : '') +
           '. Click one for its height.');
         if (scene.requestRender) scene.requestRender();
         return n;
