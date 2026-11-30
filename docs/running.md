@@ -38,7 +38,7 @@ Nothing that can bill reaches the server unless you ask for it. A paid key (Anth
 The server does not fetch these by itself. Each command downloads its source once and stores it, and until then the panel says so and stays empty.
 
 ```bash
-python -m sda.cameras import     # public cameras, about 100 MB, no key
+python -m sda.cameras import     # public cameras, about 100 MB, no key (launch.ps1 runs this once itself unless -NoCameraImport)
 python -m sda.peaks import       # summits and their names, about 1 GB
 python -m sda.infra import       # infrastructure and submarine cables
 python -m sda.conflict import    # conflict history
