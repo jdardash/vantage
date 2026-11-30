@@ -97,6 +97,97 @@ def test_route_shapes_rows_like_the_search(upstream):
     assert call["headers"]["User-Agent"].startswith("vantage/")
 
 
+def _feature(name, key, value, **props):
+    return {"geometry": {"coordinates": [1.0, 2.0 + len(props)]},
+            "properties": {"name": name, "osm_key": key, "osm_value": value, **props}}
+
+
+def _suggested(upstream, q, features):
+    upstream.answer = {"features": features}
+    rows = TestClient(app).get("/api/suggest", params={"q": q}).json()["results"]
+    return [(r["name"], r["tier"]) for r in rows]
+
+
+def test_a_business_named_like_the_query_is_not_the_exact_answer(upstream):
+    # A cleaning firm in Denmark is called ISS; so is a space station, in another catalog.
+    assert _suggested(upstream, "ISS", [
+        _feature("ISS", "craft", "cleaning", city="Gladsaxe"),
+        _feature("Issiglio", "place", "village", country="Italy"),
+    ]) == [("ISS", search.TIER_PREFIX), ("Issiglio", search.TIER_PREFIX)]
+    assert search.place_tier("Everest", "everest", osm_key="place") == search.TIER_EXACT
+
+
+def test_an_airport_is_found_by_its_code_and_leads(upstream):
+    rows = [
+        _feature("Lax", "place", "village", country="Switzerland"),
+        _feature("Los Angeles International Airport", "aeroway", "aerodrome", state="California"),
+        _feature("Lax", "place", "hamlet", state="Georgia", country="United States"),
+    ]
+    for typed in ("LAX", "lax"):
+        photon.reset()
+        assert _suggested(upstream, typed, rows) == [
+            ("Los Angeles International Airport (LAX)", search.TIER_EXACT),
+            ("Lax", search.TIER_PREFIX), ("Lax", search.TIER_PREFIX)]
+    # Found by its name, it keeps its name and its place in the list.
+    photon.reset()
+    assert _suggested(upstream, "los", rows[1:2] + rows[:1]) == [
+        ("Los Angeles International Airport", search.TIER_PREFIX), ("Lax", search.TIER_OTHER)]
+    assert search.airport_code("Lax Airport", "lax", "aerodrome") == ""
+    assert search.airport_code("Heathrow", "London", "aerodrome") == ""
+
+
+def test_the_first_answer_under_another_name_leads(upstream):
+    # Three hamlets are spelled München; the geocoder still puts the city first.
+    assert _suggested(upstream, "münchen", [
+        _feature("Munich", "place", "city", country="Germany"),
+        _feature("München", "place", "hamlet", state="Brandenburg"),
+        _feature("Garching", "place", "town", country="Germany"),
+    ]) == [("Munich", search.TIER_EXACT), ("München", search.TIER_PREFIX),
+           ("Garching", search.TIER_OTHER)]
+    assert _suggested(upstream, "東京", [
+        _feature("Tokyo", "place", "city", country="Japan"),
+    ]) == [("Tokyo", search.TIER_EXACT)]
+    # A shop is not what another language calls a city.
+    assert _suggested(upstream, "zzyzx", [
+        _feature("Corner Store", "shop", "convenience"),
+    ]) == [("Corner Store", search.TIER_OTHER)]
+
+
+def test_a_village_named_like_the_query_ranks_below_what_is_exact(upstream):
+    # Everest is a village in Kansas and Hubble a hamlet in Kentucky. Exact by name, they
+    # still give way to the mountain and the telescope; a city of that name does not.
+    assert _suggested(upstream, "everest", [
+        _feature("Everest", "place", "village", state="Kansas"),
+        _feature("Everest Creek", "waterway", "stream"),
+    ]) == [("Everest", search.TIER_PREFIX), ("Everest Creek", search.TIER_PREFIX)]
+    assert _suggested(upstream, "rainier", [
+        _feature("Rainier", "place", "town", state="Washington"),
+    ]) == [("Rainier", search.TIER_PREFIX)]
+    assert _suggested(upstream, "fuji", [
+        _feature("Fuji", "place", "city", country="Japan"),
+    ]) == [("Fuji", search.TIER_EXACT)]
+
+
+def test_the_full_search_knows_codes_and_other_names_too(monkeypatch):
+    async def nominatim(q):
+        return {"results": [
+            {"name": "Los Angeles International Airport, Los Angeles, California", "lat": 33.94,
+             "lon": -118.41, "type": "aerodrome", "importance": 0.6},
+            {"name": "Lax, Goms, Valais, Switzerland", "lat": 46.39, "lon": 8.12,
+             "type": "village", "importance": 0.4},
+        ]}
+
+    monkeypatch.setattr(wv, "proxy_geocode", nominatim)
+    monkeypatch.setattr(search, "PLACE_GAP_S", 0.0)
+    search.clear_place_cache()
+    rows, status = asyncio.run(search.search_places("LAX", 5))
+    search.clear_place_cache()
+    assert status == "ok"
+    assert [(r["name"], r["tier"]) for r in rows] == [
+        ("Los Angeles International Airport (LAX)", search.TIER_EXACT),
+        ("Lax", search.TIER_PREFIX)]  # the village is exact by name and minor by importance
+
+
 def test_answers_are_cached_and_failures_are_not(upstream):
     client = TestClient(app)
     client.get("/api/suggest?q=Yosemite")

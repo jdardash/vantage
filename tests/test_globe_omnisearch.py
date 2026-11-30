@@ -93,6 +93,7 @@ scenario("helpers", r"""
       var s = O.queryShape(q);
       return Object.keys(s).filter(function (k) { return s[k]; }); }),
     orders: ['25544', 'UAL123', 'Denver'].map(function (q) { return O.kindOrder(q)[1]; }),
+    meant: ['ISS', 'Hubble', 'Mount Rainier', 'Rainier'].map(function (q) { return O.kindOrder(q)[1]; }),
     aircraft: ['A1B2C3', 'ual123', 'ual1', 'L12', 'n12345', 'n1', 'zz'].map(function (q) {
       return O.aircraftTier(ac, q); }),
     merged: O.mergeResults(many, 'denver', 4).map(function (r) { return r.kind; }),
@@ -108,6 +109,7 @@ def test_helpers_mirror_the_server(ran):
     assert r["tiers"] == [0, 1, 2, 3, -1]
     assert r["shapes"] == [["digits"], ["alpha5"], ["callsign"], ["registration"], ["hex"], []]
     assert r["orders"] == ["satellite", "aircraft", "place"]
+    assert r["meant"] == ["satellite", "satellite", "peak", "place"]
     assert r["aircraft"] == [0, 0, 1, 3, 0, 1, -1]
     # Ten exact places cannot push the one satellite out: each kind keeps a share.
     assert r["merged"] == ["place", "place", "place", "satellite"]
@@ -159,9 +161,9 @@ scenario("typing", r"""
 def test_typing_asks_without_places_and_prefers_live_satellites(ran):
     r = ran["typing"]
     assert r["requests"] == ["/api/search?q=iss&limit=12&places=0&live=0"]
-    # Camera and satellite tie on tier (prefix); a plain word puts cameras first.
-    # The server's ISS is dropped: the globe's own record has the live position.
-    assert r["rows"] == ["Issaquah Hwy 900 [CAMERA]", "ISS (ZARYA) [SAT]",
+    # "iss" is what people call ISS (ZARYA): exact, ahead of a camera whose name starts
+    # with it. The server's ISS is dropped: the globe's own record has the live position.
+    assert r["rows"] == ["ISS (ZARYA) [SAT]", "Issaquah Hwy 900 [CAMERA]",
       'Search places for "iss"']
     assert r["active"] == 1
     assert r["status"] == "2 results"
@@ -312,6 +314,7 @@ scenario("arrows_open_camera", r"""
   window.SDAOmniSearch.init(k.ctx);
   var input = boxInput();
   await type(input, 'iss');
+  await press(input, 'ArrowDown');
   await press(input, 'ArrowDown');
   await press(input, 'ArrowUp');
   var active = byClass(p.res, 'os-active').map(function (c) { return byClass(c,
@@ -557,9 +560,12 @@ scenario("google_on", r"""
   await press(boxInput(), 'Enter');
   var flown = !!k.ctx.viewer.camera.flown, places = asked.filter(function (u) { return /suggest|places=1/.test(u); }).length;
   await type(boxInput(), 'hst'); var sat = names(p.res);
+  await type(boxInput(), 'hubble'); var nick = names(p.res);
+  await type(boxInput(), 'Tiangong'); var nick2 = names(p.res);
   on = false;
   await type(boxInput(), 'paris f'); await wait(270); await settle();
-  return { rows: rows, said: said, flown: flown, places: places, sat: sat, back: names(p.res).join(' ') };
+  return { rows: rows, said: said, flown: flown, places: places, sat: sat, nick: nick, nick2: nick2,
+    back: names(p.res).join(' ') };
 """)
 
 
@@ -568,4 +574,7 @@ def test_places_and_summits_are_not_listed_beside_google(ran):
     assert r["rows"] == [] and r["flown"] is False and r["places"] == 0
     assert "places are off while Google's 3D tiles are on" in r["said"]
     assert r["sat"] and "HST" in r["sat"][0]
+    # The catalog's names are HST and CSS (TIANHE); what people type still finds them.
+    assert r["nick"] and r["nick"][0] == "HST [SAT]"
+    assert r["nick2"] and r["nick2"][0] == "CSS (TIANHE) [SAT]"
     assert "Paris" in r["back"]  # and they come back with the map

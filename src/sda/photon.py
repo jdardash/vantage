@@ -55,7 +55,7 @@ def bbox_of(extent: object) -> list[float] | None:
 
 
 def parse(data: object, limit: int = MAX_RESULTS) -> list[dict[str, Any]]:
-    """Photon's GeoJSON as rows of name, detail, type, lat, lon and bbox."""
+    """Photon's GeoJSON as rows of name, detail, type, key, lat, lon and bbox."""
     features = data.get("features") if isinstance(data, dict) else None
     out: list[dict[str, Any]] = []
     for feature in features if isinstance(features, list) else []:
@@ -81,7 +81,8 @@ def parse(data: object, limit: int = MAX_RESULTS) -> list[dict[str, Any]]:
             if text and text != name and text not in parts:
                 parts.append(text)
         row = {
-            "name": name, "detail": ", ".join(parts), "type": kind, "lat": lat, "lon": lon,
+            "name": name, "detail": ", ".join(parts), "type": kind,
+            "key": str(props.get("osm_key") or ""), "lat": lat, "lon": lon,
             "bbox": bbox_of(props.get("extent")),
         }
         if any(r["name"] == name and r["detail"] == row["detail"] for r in out):

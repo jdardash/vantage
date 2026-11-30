@@ -46,6 +46,12 @@
   };
   var TIER = { EXACT: 0, PREFIX: 1, WORD: 2, SUBSTRING: 3, OTHER: 4 };
   var BY_ID = ['satellite', 'aircraft', 'coordinate'];
+  var SUMMIT_WORDS = {};
+  ['mount', 'mt', 'mont', 'monte', 'peak', 'pic', 'pico', 'piz', 'cerro', 'nevado', 'volcan', 'gunung', 'gora',
+    'jebel', 'djebel', 'jabal'].forEach(function (w) { SUMMIT_WORDS[w] = true; });
+  // What people type for the best-known objects, as SATELLITE_ALIASES in routes/search.py.
+  var SAT_ALIASES = { 'iss': 25544, 'international space station': 25544, 'hubble': 20580, 'hst': 20580,
+    'hubble space telescope': 20580, 'tiangong': 48274, 'css': 48274, 'chinese space station': 48274 };
   var ALPHA5 = /^[A-HJ-NP-Z]\d{4}$/;
   var HEX = /^[0-9a-f]{6}$/;
   var CALLSIGN = /^[A-Z]{2,3}\d[0-9A-Z]{0,4}$/;
@@ -91,7 +97,14 @@
     };
   }
 
+  // "iss" and "hubble" are satellites before they are anything else here, and a query
+  // that says mount, pico or cerro is asking for a summit: kind_order in routes/search.py.
   function kindOrder(raw) {
+    var words = fold(String(raw == null ? '' : raw)).split(' ');
+    if (SAT_ALIASES[words.join(' ')]) return ['coordinate', 'satellite', 'place', 'peak', 'camera', 'aircraft'];
+    if (words.length > 1 && (SUMMIT_WORDS[words[0]] || SUMMIT_WORDS[words[words.length - 1]])) {
+      return ['coordinate', 'peak', 'place', 'camera', 'satellite', 'aircraft'];
+    }
     var s = queryShape(raw);
     if (s.digits || s.alpha5) return ['coordinate', 'satellite', 'aircraft', 'camera', 'peak', 'place'];
     if (s.callsign || s.registration || s.hex) {
@@ -388,10 +401,21 @@
     var found = ss.rank(raw, sats, limit);
     var q = fold(raw);
     var digits = /^\d+$/.test(String(raw).trim());
-    return found.results.map(function (s) {
+    var list = found.results.slice();
+    // The catalog calls Hubble "HST" and Tiangong "CSS (TIANHE)": a nickname finds
+    // the object by its number, which no match on the name would.
+    if (SAT_ALIASES[q]) {
+      var want = String(SAT_ALIASES[q]);
+      var has = list.some(function (s) { return String(s.noradId) === want; });
+      for (var k = 0; !has && k < sats.length; k++) {
+        if (String(sats[k].noradId) === want) { list.unshift(sats[k]); has = true; }
+      }
+    }
+    return list.map(function (s) {
       var id = s.noradId != null ? String(s.noradId) : '';
       var tier = nameTier(fold(String(s.name || '')), q);
-      if (digits && id === String(raw).trim().replace(/^0+(?=\d)/, '')) tier = TIER.EXACT;
+      if (SAT_ALIASES[q] && id === String(SAT_ALIASES[q])) tier = TIER.EXACT;
+      else if (digits && id === String(raw).trim().replace(/^0+(?=\d)/, '')) tier = TIER.EXACT;
       else if (digits && tier < 0 && id.indexOf(String(raw).trim()) === 0) tier = TIER.PREFIX;
       // rank() matched a full alpha-5 id ("A0001") when the name did not match.
       else if (tier < 0 && queryShape(raw).alpha5) tier = TIER.EXACT;
@@ -775,7 +799,8 @@
       }
 
       function queueSuggest(q, seq) {
-        if (q.length < 3 || m.serverGone || /^\d+$/.test(q) || coordinateRow(q)) return;
+        // Two characters are a whole name in Chinese or Japanese.
+        if (q.length < (/[^\x00-\x7f]/.test(q) ? 2 : 3) || m.serverGone || /^\d+$/.test(q) || coordinateRow(q)) return;
         v.timer = global.setTimeout(function () {
           v.timer = null;
           suggest(q).then(function (places) {

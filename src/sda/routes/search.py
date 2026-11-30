@@ -140,6 +140,53 @@ def summit_tier(name: str, query: str) -> int:
     return tier
 
 
+#: OpenStreetMap keys for businesses, streets and buildings. A row of one of these
+#: whose name is exactly what was typed ranks a tier lower than a place on the map.
+MINOR_PLACE_KEYS = frozenset({"shop", "office", "craft", "highway", "building"})
+#: Settlements below a city. One whose name is exactly what was typed still ranks a
+#: tier lower, so "everest" and "rainier" reach the mountain and "hubble" the telescope
+#: before a village in Kansas, Oregon or Kentucky; with nothing better it still leads.
+SMALL_PLACE_TYPES = frozenset({
+    "town", "village", "hamlet", "isolated_dwelling", "locality", "neighbourhood", "suburb",
+    "quarter", "farm",
+})
+#: Prominence (m) from which "Mount X" is the exact answer to "x". Below it the summit
+#: ranks a tier lower: every surname has a hill in Antarctica.
+PEAK_LEAD_PROMINENCE_M = 1500.0
+_AIRPORT_CODE = re.compile(r"^[A-Za-z]{3,4}$")
+
+
+def place_tier(
+    name: str, raw: str, *, osm_key: str = "", osm_type: str = "", rank: int = 0
+) -> int:
+    """Tier of a geocoder's row for what was typed.
+
+    The name's own tier first. A geocoder also matches what the name it returns
+    does not show: an airport by its code (LAX), and its first answer by a name in
+    another language or script (Munich for München, Tokyo for its kanji). Both are
+    as good as the name: the geocoder's first answer leads the hamlets that happen
+    to be spelled the way it was typed.
+    """
+    tier = summit_tier(fold(name), fold(raw))
+    if tier == TIER_EXACT and (osm_key in MINOR_PLACE_KEYS or osm_type in SMALL_PLACE_TYPES):
+        return TIER_PREFIX
+    if tier >= 0:
+        return tier
+    if osm_type == "aerodrome" and _AIRPORT_CODE.match(raw.strip()):
+        return TIER_EXACT
+    if rank == 0 and osm_key not in MINOR_PLACE_KEYS:
+        return TIER_EXACT
+    return TIER_OTHER
+
+
+def airport_code(name: str, raw: str, osm_type: str) -> str:
+    """The code an airport was found by, upper case, or "" when it was found by name."""
+    text = raw.strip()
+    if osm_type != "aerodrome" or not _AIRPORT_CODE.match(text):
+        return ""
+    return "" if name_tier(fold(name), fold(text)) >= 0 else text.upper()
+
+
 def canonical_id(text: str) -> str:
     """Upper-case letters and digits only: "G-EUPT", "geupt" and "GEUPT" meet."""
     return re.sub(r"[^A-Za-z0-9]", "", text or "").upper()
@@ -293,9 +340,13 @@ def search_peaks(raw: str, limit: int) -> tuple[list[dict[str, Any]], str]:
     q = fold(raw)
     out = []
     for row in cat.search(raw, limit):
-        tier = summit_tier(fold(row.get("name") or ""), q)
+        name = fold(row.get("name") or "")
+        tier = summit_tier(name, q)
         if tier < 0:
             tier = TIER_WORD  # matched one of its other names
+        elif (tier == TIER_EXACT and name != q
+              and (_num(row.get("prom_m")) or 0.0) < PEAK_LEAD_PROMINENCE_M):
+            tier = TIER_PREFIX  # "Mount X" for "x", and not a mountain anyone means by it
         parts = []
         if row.get("elev_m") is not None:
             parts.append(f"{row['elev_m']:,.0f} m")
@@ -512,9 +563,11 @@ async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str
     for i, row in enumerate(rows[:limit]):
         full = str(row.get("name") or "")
         short = full.split(",")[0].strip() or full
-        tier = summit_tier(fold(short), key)
-        if tier < 0:
-            tier = TIER_OTHER
+        kind = str(row.get("type") or "")
+        tier = place_tier(short, raw, osm_key=str(row.get("key") or ""), osm_type=kind, rank=i)
+        code = airport_code(short, raw, kind)
+        if code:
+            short = f"{short} ({code})"
         importance = _num(row.get("importance"))
         if tier == TIER_EXACT and importance is not None and importance < PLACE_MINOR_IMPORTANCE:
             tier = TIER_PREFIX
@@ -535,7 +588,16 @@ async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str
 
 
 def kind_order(raw: str) -> list[str]:
-    """Kinds in display order for this query: ids first when it looks like one."""
+    """Kinds in display order for this query: ids first when it looks like one.
+
+    "iss" and "hubble" are satellites before they are anything else here, and a
+    query that says mount, pico or cerro is asking for a summit.
+    """
+    words = fold(raw).split()
+    if " ".join(words) in SATELLITE_ALIASES:
+        return ["coordinate", "satellite", "place", "peak", "camera", "aircraft"]
+    if len(words) > 1 and (words[0] in _SUMMIT_WORDS or words[-1] in _SUMMIT_WORDS):
+        return ["coordinate", "peak", "place", "camera", "satellite", "aircraft"]
     shape = query_shape(raw)
     if shape["digits"] or shape["alpha5"]:
         return ["coordinate", "satellite", "aircraft", "camera", "peak", "place"]

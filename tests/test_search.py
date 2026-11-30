@@ -124,6 +124,12 @@ def test_query_shapes_and_lookup_paths():
     assert search.kind_order("25544")[1] == "satellite"
     assert search.kind_order("BAW12A")[1] == "aircraft"
     assert search.kind_order("Denver")[1] == "place"
+    # What a space app means by "iss", and what "mount" asks for.
+    assert search.kind_order("ISS")[1] == "satellite"
+    assert search.kind_order("hubble")[1] == "satellite"
+    assert search.kind_order("Mount Rainier")[1] == "peak"
+    assert search.kind_order("Pico de Orizaba")[1] == "peak"
+    assert search.kind_order("Rainier")[1] == "place" and search.kind_order("Mount")[1] == "place"
 
 
 def test_parse_coordinate():
@@ -303,6 +309,23 @@ def test_summit_words_count_as_exact():
     assert search.summit_tier("everest north summit", "everest") == search.TIER_PREFIX
     assert search.summit_tier("mount everest", "mount everest") == search.TIER_EXACT
     assert search.summit_tier("mount", "everest") == -1
+
+
+def test_a_minor_summit_is_not_the_exact_answer_to_a_bare_name(monkeypatch):
+    rows = [
+        {"id": 1, "name": "Mount Everest", "prom_m": 8737.8, "elev_m": 8848.0},
+        {"id": 2, "name": "Mount Everest", "prom_m": 117.4, "elev_m": 2028.0},
+        {"id": 3, "name": "Everest", "prom_m": 20.0, "elev_m": 300.0},
+        {"id": 4, "name": "Sagarmatha", "prom_m": None, "elev_m": None},
+    ]
+    fake = types.SimpleNamespace(available=True, search=lambda raw, limit: rows)
+    monkeypatch.setattr(search.peak_catalog, "get_catalog", lambda: fake)
+    found, status = search.search_peaks("everest", 10)
+    assert status == "ok"
+    # The one people mean, a hill in South Africa of the same name, a summit whose whole
+    # name it is, and one matched under another of its names.
+    assert [r["tier"] for r in found] == [
+        search.TIER_EXACT, search.TIER_PREFIX, search.TIER_EXACT, search.TIER_WORD]
 
 
 def test_iss_alias_puts_zarya_first(tle_store):

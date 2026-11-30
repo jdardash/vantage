@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from sda import photon
-from sda.routes.search import TIER_OTHER, fold, name_tier
+from sda.routes.search import airport_code, place_tier
 
 router = APIRouter(tags=["Search"])
 
@@ -30,14 +30,19 @@ async def suggest(
     rows, status = await photon.suggest(q, limit)
     results = []
     for i, row in enumerate(rows):
-        tier = name_tier(fold(row["name"]), fold(q))
-        extra = {"type": row["type"], "rank": i}
+        kind = row["type"]
+        tier = place_tier(row["name"], q, osm_key=row.get("key") or "", osm_type=kind, rank=i)
+        code = airport_code(row["name"], q, kind)
+        extra = {"type": kind, "rank": i}
         if row["bbox"]:
             extra["bbox"] = row["bbox"]
         results.append({
             "kind": "place", "id": f"photon-{row['lat']:.5f},{row['lon']:.5f}",
-            "name": row["name"], "detail": row["detail"],
-            "tier": TIER_OTHER if tier < 0 else tier,
+            "name": f"{row['name']} ({code})" if code else row["name"], "detail": row["detail"],
+            "tier": tier,
             "lat": row["lat"], "lon": row["lon"], "alt_m": None, "extra": extra,
         })
+    # Three or four letters that are an airport's code mean the airport, ahead of a
+    # village that happens to be spelled the same way.
+    results.sort(key=lambda r: 0 if r["name"].endswith(f"({q.strip().upper()})") else 1)
     return {"query": q, "results": results, "count": len(results), "status": status}
