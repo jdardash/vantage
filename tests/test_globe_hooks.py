@@ -227,7 +227,12 @@ function makePanel() {
   box.document = {
     createElement: el,
     // A script the page asks for after it has loaded lands here; the test plays the network.
-    head: { appendChild: function (tag) { scripts.push(tag); } },
+    head: {
+      appendChild: function (tag) {
+        tag.remove = function () { tag.removed = true; };
+        scripts.push(tag);
+      },
+    },
     // What a listener finds when it asks the page which event is open.
     dispatchEvent: function (e) {
       const open = vm.runInContext('openConjunction', box);
@@ -351,12 +356,37 @@ const later = (async function () {
   panel.scripts[0].onerror();
   await turn();
   out.lazy.failed = { plots: panel.plots.slice(), says: chartsSay(panel) };
+  out.lazy.failed_tag_removed = panel.scripts[0].removed === true;
   openOne(panel, 62, { miss_distance_km: 0.062 });
   out.lazy.asked_again = panel.scripts.length;
   panel.box.Plotly = recording(panel);
   panel.scripts[1].onload();
   await turn();
   out.lazy.recovered = { plots: panel.plots.slice(), says: chartsSay(panel) };
+
+  // One box gave up on a fetch that failed, the other asked again in the same event
+  // (the trend is drawn after its history arrives) and got it: both charts are drawn.
+  panel = makePanel();
+  openOne(panel, 81, { miss_distance_km: 0.081 });
+  panel.scripts[0].onerror();
+  await turn();
+  panel.box.drawChart('cd-pc-trend', [{ x: [1], y: [1] }], {});
+  out.lazy.split_before = chartsSay(panel);
+  panel.box.Plotly = recording(panel);
+  panel.scripts[1].onload();
+  await turn();
+  out.lazy.split = { plots: panel.plots.slice(), says: chartsSay(panel) };
+  // A box told something else since is not drawn over by a chart it was owed.
+  panel = makePanel();
+  openOne(panel, 82);
+  panel.scripts[0].onerror();
+  await turn();
+  panel.box.drawChart('cd-pc-trend', [{ x: [1], y: [1] }], {});
+  panel.box.showChartMessage('cd-bplane', 'SOMETHING NEWER');
+  panel.box.Plotly = recording(panel);
+  panel.scripts[1].onload();
+  await turn();
+  out.lazy.owed_but_stale = { plots: panel.plots.slice(), says: chartsSay(panel) };
 
   // The file arrives and is not the chart library.
   panel = makePanel();
@@ -537,12 +567,24 @@ def test_a_chart_that_waited_for_the_library_is_drawn_for_the_event_now_open(run
 def test_a_library_that_could_not_be_fetched_is_asked_for_again(run):
     lazy = run["lazy"]
     assert lazy["failed"] == {"plots": [], "says": {"bplane": UNAVAILABLE, "trend": UNAVAILABLE}}
+    assert lazy["failed_tag_removed"] is True, "a dead tag per failed try piles up in the head"
     assert lazy["asked_again"] == 2
     assert lazy["recovered"] == {
         "plots": ["cd-bplane Miss: 0.062 km", "cd-pc-trend"],
         "says": {"bplane": "", "trend": ""},
     }
     assert lazy["empty"] == {"plots": [], "says": {"bplane": UNAVAILABLE, "trend": UNAVAILABLE}}
+
+
+def test_a_box_that_gave_up_gets_its_chart_when_a_later_fetch_succeeds(run):
+    lazy = run["lazy"]
+    assert lazy["split_before"] == {"bplane": UNAVAILABLE, "trend": "LOADING CHART..."}
+    assert sorted(lazy["split"]["plots"]) == ["cd-bplane Miss: 0.081 km", "cd-pc-trend"]
+    assert lazy["split"]["says"] == {"bplane": "", "trend": ""}
+    assert lazy["owed_but_stale"] == {
+        "plots": ["cd-pc-trend"],
+        "says": {"bplane": "SOMETHING NEWER", "trend": ""},
+    }
 
 
 def test_closing_the_detail_panel_clears_and_announces(run):

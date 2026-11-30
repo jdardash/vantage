@@ -5506,6 +5506,9 @@ var chartLibraryAsked = null;
 // What each chart box was last told to show: a draw that waited for the
 // library gives way to anything the box was told since.
 var chartTurn = {};
+// Charts a box could not draw because the library was not to be had, by box.
+// When a later fetch brings it, a box still saying so gets its chart.
+var chartOwed = {};
 
 // Settles true once Plotly is here, false when it could not be fetched. A
 // failed fetch is forgotten, so the next chart asks again.
@@ -5518,8 +5521,20 @@ function chartLibrary() {
       tag.integrity = CHART_LIBRARY.integrity;
       tag.crossOrigin = 'anonymous';
       tag.charset = 'utf-8';
-      tag.onload = function () { resolve(!!window.Plotly); };
-      tag.onerror = function () { chartLibraryAsked = null; resolve(false); };
+      tag.onload = function () {
+        resolve(!!window.Plotly);
+        if (!window.Plotly) return;
+        var owed = chartOwed;
+        chartOwed = {};
+        Object.keys(owed).forEach(function (elId) {
+          if (chartTurn[elId] === owed[elId].turn) owed[elId].draw();
+        });
+      };
+      tag.onerror = function () {
+        chartLibraryAsked = null;
+        if (tag.remove) tag.remove();   // the next try makes its own tag
+        resolve(false);
+      };
       document.head.appendChild(tag);
     });
   }
@@ -5554,6 +5569,7 @@ function drawChart(elId, traces, layout) {
     }
     showChartMessage(elId, 'CHART UNAVAILABLE. The chart library did not load; ' +
       'the figures above are unaffected.');
+    if (!window.Plotly) chartOwed[elId] = { turn: chartTurn[elId], draw: plot };
   }
   if (window.Plotly) {
     chartTurn[elId] = (chartTurn[elId] || 0) + 1;

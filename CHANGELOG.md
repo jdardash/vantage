@@ -50,7 +50,7 @@ AGPL and unlicensed projects were re-implemented from their public design only.
 
 ### Changed
 
-- The globe no longer loads the chart library with the page. Plotly (1,064 kB over the wire, 3.6 MB of script) is asked for when the first conjunction detail draws a chart, pinned to the same sha384 hash as before; the chart box says "LOADING CHART..." meanwhile and a failed fetch is tried again at the next chart. Seven cold loads in headless Chromium: 8,902 kB before, 7,838 kB after, and the 72 to 210 ms the main thread spent compiling it during start-up is gone; the first chart takes about a second instead of a tenth, later ones are as before. A saved offline area still includes the library.
+- The globe no longer loads the chart library with the page. Plotly (1,064 kB over the wire, 3.6 MB of script) is asked for when the first conjunction detail draws a chart, pinned to the same sha384 hash as before; the chart box says "LOADING CHART..." meanwhile and a failed fetch is tried again at the next chart. Seven cold loads in headless Chromium: 8,902 kB before and 7,838 kB after, and the 72 to 210 ms of main-thread time spent inside it during start-up is gone. The time until the globe is up did not change on a fast link (2.7 s before and after). The first chart took about a second instead of a tenth in the one cold run measured; later ones are as before. A saved offline area still includes the library.
 
 ### Fixed
 
