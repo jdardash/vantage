@@ -2588,20 +2588,23 @@ async function refreshTLEs() {
 
 async function switchCatalogGroup(group) {
   var asked = satEngine.group = group || '';
+  // Counted, not compared by name: the same group can be chosen again while its first
+  // request is still out.
+  var mine = satEngine.switchSeq = (satEngine.switchSeq || 0) + 1;
   var status = $('cat-status');
   if (status) status.textContent = 'SOURCE: FETCHING...';
   try {
     var resp = await fetch(tleEndpoint(asked));
     if (!resp.ok) throw new Error('catalog fetch failed');
     var data = await resp.json();
-    if (satEngine.group !== asked) return; // a later choice is on its way and has the say
+    if (satEngine.switchSeq !== mine) return; // a later choice is on its way and has the say
     if (!(data.satellites || []).length) throw new Error('empty catalog');
     buildSatCatalog(data.satellites);
     satEngine.source = data.source || 'catalog';
     updateCatalogStatus();
     addIntelItem('Catalog: ' + satEngine.sats.length + ' objects from ' + satEngine.source);
   } catch (e) {
-    if (satEngine.group !== asked) return;
+    if (satEngine.switchSeq !== mine) return;
     if (status) status.textContent = 'SOURCE: FETCH FAILED, CATALOG UNCHANGED';
     addIntelItem('Catalog switch failed; keeping the current objects');
   }

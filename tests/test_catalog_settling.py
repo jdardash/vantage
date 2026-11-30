@@ -342,6 +342,22 @@ function settled(flag) { return { ok: true, body: { settling: flag } }; }
     out[name] = w.state();
   }
 
+  // One group, another, then the first again; the very first request ends last.
+  for (const [name, late] of [['back_again', [row(6)]], ['back_again_first_fails', 'throws']]) {
+    w = world(bundled);
+    w.holding = [];
+    const one = w.box.switchCatalogGroup('stations');
+    const two = w.box.switchCatalogGroup('gps-ops');
+    const three = w.box.switchCatalogGroup('stations');
+    w.holding[1]([row(8), row(9)]);
+    await two;
+    w.holding[2]([row(7)]);
+    await three;
+    w.holding[0](late);
+    await one;
+    out[name] = w.state();
+  }
+
   // The satellites layer is off, as it is when the page opens, and the catalog is replaced.
   out.layer_off = (function () {
     const posted = [];
@@ -561,6 +577,18 @@ def test_the_later_of_two_group_choices_is_the_one_shown(run, case):
     assert state["built"] == [2]
     assert (state["group"], state["held"]) == ("gps-ops", 2)
     assert state["notes"] == ["Catalog: 2 objects from catalog"]
+
+
+@pytest.mark.parametrize("case", ["back_again", "back_again_first_fails"])
+def test_a_group_chosen_again_is_answered_by_its_latest_request_only(run, case):
+    """Compared by name, the first request for a group chosen twice passed for the latest:
+    its late failure wrote "fetch failed" over the list on the globe, and its late answer
+    built that list a second time, which drops the selection."""
+    state = run[case]
+    assert len(state["asked"]) == 3
+    assert state["built"] == [1]  # not the two of the choice in between, and only once
+    assert (state["group"], state["held"]) == ("stations", 1)
+    assert state["notes"] == ["Catalog: 1 objects from catalog"]
 
 
 def test_a_replaced_catalog_gets_its_first_positions_at_once_with_the_layer_off(run):
