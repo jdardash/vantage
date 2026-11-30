@@ -367,6 +367,45 @@ def test_minor_exact_places_drop_a_tier_and_importance_orders(monkeypatch):
     search.clear_place_cache()
 
 
+def test_a_hill_ranks_under_the_place_of_its_name_people_mean(client, geocoder, monkeypatch):
+    def hills(*rows):
+        fake = types.SimpleNamespace(available=True, search=lambda raw, limit: list(rows))
+        monkeypatch.setattr(search.peak_catalog, "get_catalog", lambda: fake)
+
+    hill = {"id": 7, "name": "Changi", "prom_m": 222.0, "elev_m": 5750.0, "lat": 35.9, "lon": 74.4}
+    # Measured 2026-11-30: Nominatim rates Singapore's Changi 0.45 and it stood second.
+    geocoder.answer = {"results": [
+        {"name": "Changi, East Region, Singapore", "type": "suburb",
+         "lat": 1.36, "lon": 103.99, "importance": 0.4517},
+    ]}
+    hills(hill)
+    body = _get(client, q="changi")
+    assert [(r["kind"], r["name"], r["tier"]) for r in body["results"][:2]] == [
+        ("place", "Changi", search.TIER_PREFIX), ("peak", "Changi", search.TIER_PREFIX)]
+    # Without places (while typing) the hill is still the exact answer.
+    assert _get(client, q="changi", places="false")["results"][0]["kind"] == "peak"
+
+    def tiers(place, peak):
+        groups = {"place": [place], "peak": [peak]}
+        search.places_before_hills("changi", groups)
+        return peak["tier"]
+
+    def summit(**over):
+        return {"kind": "peak", "name": "Changi", "tier": search.TIER_EXACT, "lat": 35.9,
+                "lon": 74.4, "extra": {"prom_m": 222.0}, **over}
+
+    district = _place("Changi", "suburb", importance=0.45, lat=1.36, lon=103.99)
+    assert tiers(district, summit()) == search.TIER_PREFIX
+    # A mountain people mean, the same mountain, a place unrated, rated low or named otherwise.
+    assert tiers(district, summit(extra={"prom_m": 1500.0})) == search.TIER_EXACT
+    assert tiers(district, summit(lat=1.4, lon=104.1)) == search.TIER_EXACT
+    assert tiers(_place("Changi", "suburb"), summit()) == search.TIER_EXACT
+    assert tiers(_place("Changi", "hamlet", importance=0.24), summit()) == search.TIER_EXACT
+    village = _place("Changi Village", "suburb", importance=0.45)
+    assert tiers(village, summit()) == search.TIER_EXACT
+    assert tiers(district, summit(tier=search.TIER_WORD)) == search.TIER_WORD
+
+
 # --- a misspelled city -----------------------------------------------------------
 
 PHEONIX_AS_NOMINATIM_ANSWERS = {"results": [

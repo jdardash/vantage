@@ -46,6 +46,9 @@
   };
   var TIER = { EXACT: 0, PREFIX: 1, WORD: 2, SUBSTRING: 3, OTHER: 4 };
   var BY_ID = ['satellite', 'aircraft', 'coordinate'];
+  // Prominence (m) from which a summit leads a place of the same name; search.py PEAK_LEAD_PROMINENCE_M.
+  var PEAK_LEAD_PROMINENCE_M = 1500;
+  var SAME_PLACE_KM = 50;
   var SUMMIT_WORDS = {};
   ['mount', 'mt', 'mont', 'monte', 'peak', 'pic', 'pico', 'piz', 'cerro', 'nevado', 'volcan', 'gunung', 'gora',
     'jebel', 'djebel', 'jabal'].forEach(function (w) { SUMMIT_WORDS[w] = true; });
@@ -607,8 +610,22 @@
             isNum(r.lat) && isNum(r.lon) && distanceKm(r, p) < 5;
         });
       });
+      // Photon's first answer is a place called exactly what was typed: a summit that only
+      // shares the name ranks under it. "changi" is a district of Singapore before it is a
+      // peak in Gilgit-Baltistan; a mountain people mean by the name keeps its place.
+      var lead = places[0] && places[0].extra && places[0].extra.named ? places[0] : null;
+      var rows = !lead ? res.results : res.results.map(function (r) {
+        if (r.kind !== 'peak' || r.tier !== TIER.EXACT) return r;
+        if (r.extra && r.extra.prom_m >= PEAK_LEAD_PROMINENCE_M) return r;
+        if (isNum(r.lat) && isNum(r.lon) && isNum(lead.lat) && isNum(lead.lon) &&
+            distanceKm(r, lead) < SAME_PLACE_KM) return r;
+        var lower = {};
+        Object.keys(r).forEach(function (k) { lower[k] = r[k]; });
+        lower.tier = TIER.PREFIX;
+        return lower;
+      });
       return { query: res.query, full: res.full, server: res.server, failed: res.failed, suggested: true,
-        results: mergeResults(res.results.concat(fresh), res.query, DEFAULT_LIMIT) };
+        results: mergeResults(rows.concat(fresh), res.query, DEFAULT_LIMIT) };
     }
 
     // Everything for one query: { query, full, results, server, failed }.

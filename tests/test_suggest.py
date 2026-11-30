@@ -88,7 +88,7 @@ def test_route_shapes_rows_like_the_search(upstream):
     top = body["results"][0]
     assert body["status"] == "ok" and body["count"] == 2
     assert top["kind"] == "place" and top["tier"] == search.TIER_EXACT
-    assert top["extra"] == {"type": "valley", "rank": 0,
+    assert top["extra"] == {"type": "valley", "rank": 0, "named": True,
                             "bbox": [-119.676, 37.7171, -119.547, 37.7457]}
     assert body["results"][1]["tier"] == search.TIER_OTHER
     assert "bbox" not in body["results"][1]["extra"]
@@ -241,6 +241,22 @@ def test_nominatim_boxes_and_types():
     assert wv._nominatim_type({"type": "administrative", "addresstype": "town"}) == "town"
     assert wv._nominatim_type({"type": "peak", "addresstype": "natural"}) == "peak"
     assert wv._nominatim_type({}) == "place"
+
+
+def test_the_first_answer_of_the_typed_name_is_marked_for_the_page(upstream):
+    def marked(q, *features):
+        photon.reset()
+        upstream.answer = {"features": list(features)}
+        rows = TestClient(app).get("/api/suggest", params={"q": q}).json()["results"]
+        return [bool(r["extra"].get("named")) for r in rows]
+
+    changi = _feature("Changi", "place", "suburb", country="Singapore")
+    assert marked("changi", changi, _feature("Changi", "place", "village")) == [True, False]
+    assert marked("CHANGI ", changi) == [True]
+    assert marked("chang", changi) == [False]
+    assert marked("changi", _feature("Changi", "shop", "bakery"), changi) == [False, False]
+    village = _feature("Changi Village", "place", "suburb")
+    assert marked("changi", village, changi) == [False, False]
 
 
 def test_a_misspelled_city_is_suggested_on_top_of_photons_rows(upstream):

@@ -50,6 +50,7 @@ AGPL and unlicensed projects were re-implemented from their public design only.
 
 ### Fixed
 
+- The globe's search no longer puts an obscure summit above a well-known place of the same name: "changi" led with a 5,750 m peak in Gilgit-Baltistan, "ginza" with a hill in Angola. A summit under 1,500 m of prominence now ranks below a place of the typed name that Nominatim rates 0.35 or more, and in the suggestions below a place of that name Photon answers first; a mountain people mean by the name, and the same mountain found twice, keep their place.
 - The WorldView globe was covered in "API KEY REQUIRED" text: the CartoDB dark tiles it defaulted to are no longer served without a key. That source is removed
 - The agent failed on local Ollama as soon as the model called a tool (HTTP 502): `/api/chat` rejects replayed tool arguments sent as a JSON string, so the Ollama provider now sends them as an object
 - One TLE that failed to build in the SGP4 worker shifted every later satellite by one slot, so dots were drawn under a neighbour's name and NORAD id; the worker now keeps a slot for every record

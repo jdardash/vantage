@@ -171,6 +171,11 @@ SMALL_PLACE_TYPES = frozenset({
 #: Prominence (m) from which "Mount X" is the exact answer to "x". Below it the summit
 #: ranks a tier lower: every surname has a hill in Antarctica.
 PEAK_LEAD_PROMINENCE_M = 1500.0
+#: A place of the typed name that Nominatim rates this high (0 to 1) leads a summit that
+#: only shares the name. Measured 2026-11-30: Ginza 0.57, Changi 0.45, Bandra station 0.41
+#: and Haneda 0.38, each listed under a hill called the same (Ginza in Angola with 134 m of
+#: prominence, Changi in Gilgit-Baltistan with 222 m); the rows nobody means rate 0.24 or less.
+PLACE_OVER_HILL_IMPORTANCE = 0.35
 _AIRPORT_CODE = re.compile(r"^[A-Za-z]{3,4}$")
 
 
@@ -688,6 +693,32 @@ def _of_note(row: dict[str, Any]) -> bool:
             or (rating is not None and rating >= GUESS_REAL_IMPORTANCE))
 
 
+def places_before_hills(raw: str, groups: dict[str, list[dict[str, Any]]]) -> None:
+    """Rank a summit that only shares its name with a place people mean under that place.
+
+    The peak catalog has a hill for every word. One whose whole name was typed is an exact
+    answer (``search_peaks``) until the geocoder holds a rated place of that name somewhere
+    else: "changi" is a district of Singapore before it is a summit in Gilgit-Baltistan.
+    A summit of ``PEAK_LEAD_PROMINENCE_M`` or more keeps its tier, and so does the one
+    the place row itself stands for (the geocoder's Eiger is the catalog's Eiger).
+    """
+    typed = fold(raw)
+    named = [row for row in groups.get("place", [])
+             if _short_name(row) == typed
+             and (_rating(row) or 0.0) >= PLACE_OVER_HILL_IMPORTANCE]
+    if not named:
+        return
+    for peak in groups.get("peak", []):
+        if peak["tier"] != TIER_EXACT:
+            continue
+        if (_num((peak.get("extra") or {}).get("prom_m")) or 0.0) >= PEAK_LEAD_PROMINENCE_M:
+            continue
+        lat, lon = _num(peak.get("lat")), _num(peak.get("lon"))
+        if lat is not None and lon is not None and any(_near(row, lat, lon) for row in named):
+            continue
+        peak["tier"] = TIER_PREFIX
+
+
 def _near(row: dict[str, Any], lat: float, lon: float) -> bool:
     here, there = _num(row.get("lat")), _num(row.get("lon"))
     return (here is not None and there is not None and abs(here - lat) < GUESS_NEAR_DEG
@@ -840,6 +871,7 @@ async def universal_search(
     if tasks:
         await asyncio.gather(*tasks)
     if "place" in groups:                     # only a search that asked for places
+        places_before_hills(raw, groups)
         lead_with_guess(raw, groups)
     results = merge(groups, raw, limit)
     return SearchResponse(

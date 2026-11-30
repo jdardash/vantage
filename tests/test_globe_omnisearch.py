@@ -580,6 +580,61 @@ def test_places_and_summits_are_not_listed_beside_google(ran):
     assert "Paris" in r["back"]  # and they come back with the map
 
 
+scenario("district_over_hill", r"""
+  var p = pageBox();
+  // Three names, each a summit in the local catalog and a district Photon answers first:
+  // a hill, a mountain people mean, and a hill whose district Photon's row is not marked for.
+  var cases = { changi: { prom: 222, named: true }, bandra: { prom: 2400, named: true },
+    ginza: { prom: 134, named: false } };
+  function asked(url) { return decodeURIComponent(String(url).split('q=')[1].split('&')[0]); }
+  route('/api/search', function (url) {
+    var q = asked(url), c = cases[q];
+    var rows = !c ? [] : [{ kind: 'peak', id: 'p-' + q, name: q, tier: 0, lat: 35.9, lon: 74.4, alt_m: null,
+      detail: 'a summit', extra: { peak_id: 7, elev_m: 5750, prom_m: c.prom } }];
+    return { query: q, results: rows, count: rows.length, sources: {} };
+  });
+  route('/api/suggest', function (url) {
+    var q = asked(url), c = cases[q];
+    var extra = { type: 'suburb', rank: 0 };
+    if (c && c.named) extra.named = true;
+    var rows = !c ? [] : [{ kind: 'place', id: 'photon-' + q, name: q, tier: 1, lat: 1.36, lon: 103.99,
+      alt_m: null, detail: 'a district', extra: extra }];
+    return { status: 'ok', results: rows };
+  });
+  var k = makeCtx({ satEngine: engine() });
+  window.SDAOmniSearch.init(k.ctx);
+  var input = boxInput();
+  async function ask(text) {
+    await type(input, text.slice(0, -1)); await type(input, text);
+    var before = names(p.res);
+    await wait(270); await settle();
+    var after = names(p.res);
+    await press(input, 'Enter');
+    var d = k.ctx.viewer.camera.flown;
+    k.ctx.viewer.camera.flown = null;
+    return { before: before, after: after, flown: d ? [d.sphere.center.lon, d.sphere.center.lat] : null };
+  }
+  var district = await ask('changi');
+  var mountain = await ask('bandra');
+  var unmarked = await ask('ginza');
+  return { district: district, mountain: mountain, unmarked: unmarked };
+""")
+
+
+def test_a_district_photon_answers_first_leads_a_hill_of_the_same_name(ran):
+    r = ran["district_over_hill"]
+    # While typing only the local catalog has answered: the hill. Then Photon's district of
+    # the same name goes above it, and Enter flies to the district.
+    assert r["district"]["before"][0] == "changi [PEAK]"
+    assert r["district"]["after"][:2] == ["changi [PLACE]", "changi [PEAK]"]
+    assert r["district"]["flown"] == [103.99, 1.36]
+    # A mountain people mean by the name stays first, and so does a hill when Photon's
+    # first answer was not marked as the place of that name.
+    assert r["mountain"]["after"][:2] == ["bandra [PEAK]", "bandra [PLACE]"]
+    assert r["mountain"]["flown"] == [74.4, 35.9]
+    assert r["unmarked"]["after"][:2] == ["ginza [PEAK]", "ginza [PLACE]"]
+
+
 scenario("misspelled_city", r"""
   var O = window.SDAOmniSearch;
   var p = pageBox();
