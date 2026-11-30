@@ -163,7 +163,20 @@ body.earth-ui :is(#info-panel, #conj-detail, #risk-matrix, .mt-pop) {
   background: var(--eu-bg); border: 0; border-radius: 14px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   color: var(--eu-text);
 }
-body.earth-ui #info-panel { top: 12px; right: 12px; width: 320px; padding: 14px 16px; max-height: calc(100vh - 330px); overflow-y: auto; }
+/* The card keeps its buttons on screen: they share one line under the rows, and the rows are
+   what scrolls. Stacked, Close fell below the card's edge on a phone and on a short laptop window. */
+body.earth-ui #info-panel {
+  top: 12px; right: 12px; width: 320px; padding: 14px 16px; max-height: max(224px, calc(100vh - 330px)); overflow-y: auto;
+  display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 8px;
+}
+body.earth-ui #info-panel > :not(button) { flex: 0 0 100%; min-width: 0; max-width: 100%; }
+body.earth-ui #info-panel > #entity-info { max-height: max(96px, calc(100vh - 454px)); overflow-y: auto; }
+body.earth-ui #info-panel > button { flex: 1 1 auto; width: auto; white-space: nowrap; padding: 5px 6px; }
+/* Just wider than a phone, the search box reaches under the card's corner: the card starts below it. */
+@media (min-width: 701px) and (max-width: 780px) {
+  body.earth-ui #info-panel { top: 64px; max-height: max(224px, calc(100vh - 382px)); }
+  body.earth-ui #info-panel > #entity-info { max-height: max(96px, calc(100vh - 506px)); }
+}
 body.earth-ui #info-panel.hidden { transform: translateX(360px); }
 body.earth-ui #info-panel h3 { font-size: 14px; font-weight: 500; text-transform: none; border: 0; color: var(--eu-dim); }
 body.earth-ui #conj-detail { top: 12px; }
@@ -173,6 +186,13 @@ body.earth-ui .info-label { text-transform: none; }
 
 body.earth-ui .mt-nav { top: auto; bottom: calc(var(--eu-strip, 24px) + 20px); right: 16px; gap: 8px; z-index: 20; }
 body.earth-ui #info-panel:not(.hidden) ~ .mt-nav { right: 16px; }
+/* A window too short for the card above the buttons: they step aside, or on a small phone make way. */
+@media (max-height: 560px) and (min-width: 701px) {
+  body.earth-ui #info-panel:not(.hidden) ~ .mt-nav { right: 344px; }
+}
+@media (max-height: 620px) and (max-width: 700px) {
+  body.earth-ui #info-panel:not(.hidden) ~ .mt-nav { display: none; }
+}
 body.earth-ui .mt-nav :is(.mt-btn, .mt-compass) {
   width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(28, 30, 34, 0.9);
   color: var(--eu-text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); font-size: 13px !important; font-weight: 500;
@@ -289,7 +309,8 @@ body.earth-ui #loading-overlay .loading-logo { color: #fff; font-weight: 300; }
   body.earth-ui .mt-nav { bottom: calc(52px + var(--eu-strip, 24px) + 10px); right: 10px; }
   body.earth-ui #time-control, body.earth-ui #timeline-strip { width: calc(100vw - 72px); left: 8px; transform: none; bottom: 80px; overflow-x: auto; }
   body.earth-ui .eu-snack { bottom: calc(52px + var(--eu-strip, 24px) + 10px); }
-  body.earth-ui #info-panel, body.earth-ui.sda-narrow #info-panel { top: 60px; left: 8px; right: 8px; width: auto; max-height: 40vh; }
+  body.earth-ui #info-panel, body.earth-ui.sda-narrow #info-panel { top: 60px; left: 8px; right: 8px; width: auto; max-height: max(224px, 40vh); }
+  body.earth-ui #info-panel > #entity-info { max-height: max(96px, calc(40vh - 124px)); }
   body.earth-ui.eu-open .mt-nav { display: none; }
 }
 

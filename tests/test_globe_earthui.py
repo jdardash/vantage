@@ -386,3 +386,34 @@ def test_the_logos_are_in_the_strip_and_everything_else_ends_above_it(ran: dict)
     """The rectangles themselves are read in a browser; this is what they rest on."""
     r = value(ran, "credits_band")
     assert r == {"inside": True, "seen": ["eu-strip"], "band": {"--sda-band": "43px"}}
+
+
+def test_the_card_keeps_its_buttons_on_screen() -> None:
+    """Stacked under the rows, Close fell below the card's edge on a phone (look.py, 2026-11-29).
+
+    The rows are what scrolls and the buttons share one line under them; measured at five
+    window sizes with tools/card.py in the brief.
+    """
+    css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.DOTALL)
+
+    def rules(selector: str) -> list[str]:
+        return re.findall(r"(?:^|[},])\s*" + re.escape(selector) + r"\s*\{([^{}]*)\}", css, re.MULTILINE)
+
+    card = rules("body.earth-ui #info-panel")
+    assert card and "display: flex" in card[0] and "flex-wrap: wrap" in card[0]
+    rows = rules("body.earth-ui #info-panel > #entity-info")
+    assert rows and all("max-height" in r for r in rows) and "overflow-y: auto" in rows[0]
+    buttons = rules("body.earth-ui #info-panel > button")
+    assert len(buttons) == 1 and "width: auto" in buttons[0] and "white-space: nowrap" in buttons[0]
+    # Every size that caps the card's height caps the rows inside it too, 124 px less or more.
+    caps = re.findall(r"#info-panel \{[^{}]*max-height: max\(224px, (?:calc\()?(\d+)vh(?: - (\d+)px)?", css)
+    inner = re.findall(r"#entity-info \{[^{}]*max-height: max\(96px, calc\((\d+)vh - (\d+)px\)", css)
+    assert len(caps) == len(inner) == 3
+    for (vh, off), (vh2, off2) in zip(caps, inner, strict=True):
+        assert vh == vh2 and int(off2) - int(off or 0) >= 124
+    # The buttons are the card's own children, the rows sit in one box above them.
+    html = PAGE.read_text(encoding="utf-8")
+    aside = html[html.index('<aside id="info-panel"') :]
+    aside = aside[: aside.index("</aside>")]
+    assert re.findall(r'^  <(\w+)[^>]*?(?:id="([\w-]+)")?>', aside, re.MULTILINE)[1:] == [
+        ("div", "entity-info"), ("button", "btn-pin"), ("button", "btn-dismiss")]
