@@ -5,7 +5,7 @@ view then stood empty. OpenFreeMap serves the whole planet as Mapbox vector tile
 (OpenMapTiles schema) from a CDN with no key and no request limit, and its
 ``building`` layer at zoom 14 carries every footprint with a ``render_height``.
 A box of the city view is two tiles a side there near the equator and three
-north to south from about 39 degrees; ``fetch`` refuses past sixteen.
+north to south from about 37 degrees; ``fetch`` refuses past sixteen.
 
 What the tiles do not carry: names, the kind of building, the count of levels
 and the OpenStreetMap id; holes (courtyards) are not read. Each tile also

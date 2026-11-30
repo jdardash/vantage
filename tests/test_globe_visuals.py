@@ -201,6 +201,13 @@ var status = byClass(ctx.mount, 'sdavis-status')[0].textContent;
 return { down: down, down2: down2, up: up, manual: manual, status: status };
 """)
 
+scenario("no_card_reader", r"""
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+for (var i = 0; i < 8; i++) frames(20, 10);
+return { text: byClass(ctx.mount, 'sdavis-card')[0].textContent, card: SDAVisuals.state().card };
+""")
+
 scenario("still_view", r"""
 var d = SDAVisuals.detailSse;
 var pure = [d(2, true, 5000, -0.5), d(2, false, 5000, -0.5), d(2, true, 5000, -1.5),
@@ -501,6 +508,12 @@ function card(name) {
     getExtension: function () { return { UNMASKED_RENDERER_WEBGL: 2 }; } } };
 }
 function cardEl() { return byClass(ctx.mount, 'sdavis-card')[0]; }
+// One 2 s window with the camera somewhere new, so the view does not come to rest.
+function moved(n, fps) { v.camera.positionCartographic.height += 100; frames(n, fps); }
+function startMoving() {
+  v.camera.positionCartographic = { longitude: 0, latitude: 0, height: 5000 };
+  v.camera.moveStart.raiseEvent();
+}
 var D3D = ' Direct3D11 vs_5_0 ps_5_0, D3D11)';
 var UHD = 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4)' + D3D;
 var RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D19)' + D3D;
@@ -532,24 +545,42 @@ card(UHD);
 SDAVisuals.init(ctx);
 SDAVisuals._postRender();
 var start = [cardEl().textContent, cardEl().className];
-for (var i = 0; i < 4; i++) frames(20, 10);
+for (var i = 0; i < 8; i++) frames(20, 10);   // slow before anyone has moved the camera
+var untouched = SDAVisuals.state().card.due;
+startMoving();
+for (i = 0; i < 4; i++) moved(20, 10);
 var four = SDAVisuals.state().card.due;
-frames(100, 50);                              // one good window starts the count again
-for (i = 0; i < 4; i++) frames(20, 10);
+moved(100, 50);                               // one good window starts the count again
+for (i = 0; i < 4; i++) moved(20, 10);
 var again = SDAVisuals.state().card.due;
-frames(20, 10);
+moved(20, 10);
 var five = [SDAVisuals.state().card.due, cardEl().textContent, cardEl().className];
-for (i = 0; i < 6; i++) frames(100, 50);      // it stays said, and is not said twice
-return { start: start, four: four, again: again, five: five, snacks: SNACKS,
+for (i = 0; i < 6; i++) moved(100, 50);       // it stays said, and is not said twice
+return { start: start, untouched: untouched, four: four, again: again, five: five, snacks: SNACKS,
   after: cardEl().className, stored: STORE['sda.visuals.cardtold'] };
 """,
     "a_still_view_is_not_counted": r"""
 card(UHD);
 SDAVisuals.init(ctx);
 SDAVisuals._postRender();
-v.camera.moveStart.raiseEvent();
+startMoving();
 for (var i = 0; i < 8; i++) frames(20, 10);   // the camera does not move: the view comes to rest
 return { due: SDAVisuals.state().card.due, snacks: SNACKS.length };
+""",
+    "a_tab_that_was_away_is_not_a_slow_card": r"""
+card(UHD);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+startMoving();
+for (var i = 0; i < 8; i++) {
+  // 1.9 s at 60 fps, then the tab is away for 30 s and comes back in the same window.
+  v.camera.positionCartographic.height += 100;
+  frames(95, 50);
+  NOW += 30000; SDAVisuals._postRender();
+}
+var away = SDAVisuals.state().card.due;
+for (i = 0; i < 5; i++) moved(20, 10);        // and real slowness is still counted afterwards
+return { away: away, after: SDAVisuals.state().card.due };
 """,
     "software_drawing_is_said_at_once_and_once_a_browser": r"""
 card(SWIFT);
@@ -610,7 +641,7 @@ def test_a_separate_card_is_named_and_nothing_more(ran_card):
 def test_built_in_graphics_are_named_as_the_cause_only_once_the_view_stays_slow(ran_card):
     r = value(ran_card, "built_in_card_is_named_only_once_it_stays_slow")
     assert r["start"] == ["Drawn by Intel UHD Graphics", "sdavis-card"]
-    assert r["four"] is False and r["again"] is False
+    assert r["untouched"] is False and r["four"] is False and r["again"] is False
     due, text, cls = r["five"]
     assert due is True and cls == "sdavis-card sdavis-warn"
     assert text.startswith(
@@ -644,10 +675,15 @@ def test_a_browser_that_gives_no_name_gets_no_line(ran_card):
 
 
 @needs_node
-def test_without_the_card_reader_the_panel_is_as_before(ran):
+def test_a_tab_that_was_away_does_not_count_as_a_slow_card(ran_card):
+    r = value(ran_card, "a_tab_that_was_away_is_not_a_slow_card")
+    assert r == {"away": False, "after": True}
+
+
+@needs_node
+def test_without_the_card_reader_there_is_no_card_line(ran):
     # The first fixture loads visuals.js alone, as a page without gpuname.js would.
-    r = value(ran, "auto_adapts_to_fps")
-    assert "Drawn by" not in r["status"]
+    assert value(ran, "no_card_reader") == {"text": "", "card": None}
 
 
 @pytest.fixture(scope="module")

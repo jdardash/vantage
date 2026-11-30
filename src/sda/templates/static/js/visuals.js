@@ -62,6 +62,7 @@
   var REST_PIXELS = 3.5e6;
   var REST_SLOW_FPS = 8;
   var SLOW_CARD_WINDOWS = 5;      // 10 s under LOW_FPS while moving before built-in graphics are named
+  var PAUSE_MS = 1000;            // a gap this long between frames is a tab that was away, not a slow card
   var CARD_TOLD_KEY = 'sda.visuals.cardtold';
   var CARD_SNACK_MS = 15000;
 
@@ -688,6 +689,8 @@
 
     function onPostRender() {
       var t = clockFn();
+      if (m.lastFrame && t - m.lastFrame > PAUSE_MS) m.paused = true;
+      m.lastFrame = t;
       if (!m.winStart) { m.winStart = t; m.frames = 0; return; }
       m.frames += 1;
       var dt = t - m.winStart;
@@ -696,7 +699,11 @@
       m.frames = 0;
       m.winStart = t;
       checkStill();
-      if (!m.still && !(doc && doc.hidden)) m.slowRun = m.fps < LOW_FPS ? m.slowRun + 1 : 0;
+      // Counted only while the camera is being moved, and not across a spell the tab was away.
+      if (m.moving && !m.still && !m.paused && !(doc && doc.hidden)) {
+        m.slowRun = m.fps < LOW_FPS ? m.slowRun + 1 : 0;
+      }
+      m.paused = false;
       if (!m.cardDue && cardAdviceDue(m.gpu, m.slowRun)) { m.cardDue = true; setCard(); }
       if (m.cardDue && !m.cardTold) tellCard();
       if (m.enabled && m.auto && !m.still && !(doc && doc.hidden)) {

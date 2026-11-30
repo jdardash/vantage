@@ -14,8 +14,9 @@
   'use strict';
 
   var SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|\bwarp\b/i;
-  var SEPARATE = /nvidia|geforce|\brtx\b|\bgtx\b|quadro|radeon(\(tm\))?\s+(rx|pro)\b|\barc\b|firepro/i;
-  var BUILT_IN = /intel|\buhd\b|\biris\b|hd graphics|radeon(\(tm\))?\s+(graphics|vega|\d{3}m\b)/i;
+  // Separate is tried first: Arc and Iris Xe MAX are Intel's cards, not its built-in graphics.
+  var SEPARATE = /nvidia|geforce|\brtx\b|\bgtx\b|quadro|radeon(\(tm\))?\s+(rx|pro)\b|\barc\b|firepro|xe\s+max/i;
+  var BUILT_IN = /intel|\buhd\b|\biris\b|hd graphics|radeon(\(tm\))?\s+(graphics|vega\s+\d|\d{3}m\b)/i;
   var NO_NAME = /^(webkit webgl|mozilla|)$/i;      // what a browser says when it will not say
 
   // The name the browser gives, or '' where it gives none.
@@ -41,8 +42,12 @@
     var s = String(name || '').replace(/,\s*or similar\s*$/i, '').trim();
     var angle = /^ANGLE \((.*)\)$/.exec(s);
     if (angle) {
+      // Maker first, then the card, then (not in Firefox) how it is driven. A maker's
+      // own comma ("VMware, Inc.") leaves a word of it at the front of the card.
       var parts = angle[1].split(', ');
-      s = parts.length > 1 ? parts[1] : parts[0];
+      if (parts.length > 2) parts.pop();
+      if (parts.length > 1) parts.shift();
+      s = parts.join(', ').replace(/^(Inc\.?|Corporation|Corp\.?|Ltd\.?),\s*/i, '');
     }
     var soft = /swiftshader|llvmpipe|softpipe|microsoft basic render driver/i.exec(s);
     if (soft) return soft[0];

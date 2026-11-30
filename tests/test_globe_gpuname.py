@@ -43,6 +43,16 @@ NAMES = {
     "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)":
         ("Apple M2", "unknown"),
     "llvmpipe (LLVM 15.0.7, 256 bits)": ("llvmpipe", "software"),
+    "ANGLE (AMD, AMD Radeon Vega Frontier Edition (0x00006863)" + D3D:
+        ("AMD Radeon Vega Frontier Edition", "unknown"),
+    "ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8)" + D3D:
+        ("AMD Radeon Vega 8 Graphics", "built-in"),
+    "ANGLE (Intel, Intel(R) Iris(R) Xe MAX Graphics (0x00004905)" + D3D:
+        ("Intel Iris Xe MAX Graphics", "separate"),
+    "ANGLE (VMware, Inc., VMware SVGA 3D (0x00000405)" + D3D:
+        ("VMware SVGA 3D", "unknown"),
+    "ANGLE (Intel, NVIDIA GeForce GTX 1650 (0x00001F99)" + D3D:
+        ("NVIDIA GeForce GTX 1650", "separate"),
     "Apple GPU": ("Apple GPU", "unknown"),
     "Adreno (TM) 740": ("Adreno 740", "unknown"),
     "Mali-G78": ("Mali-G78", "unknown"),
