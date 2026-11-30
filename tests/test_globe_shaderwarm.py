@@ -24,7 +24,8 @@ var NONE = 0, BITS12 = 1;
 var binds = [];
 function prog(name, at) { return { name: name, _vertexShaderText: 'vs ' + name, _fragmentShaderText: 'fs ' + name,
   _attributeLocations: at, _program: undefined, gone: false, isDestroyed: function () { return this.gone; },
-  _bind: function () { if (!this._program) { this._program = { byCesium: true }; binds.push(global.frameNo); } } }; }
+  _bind: function () { if (!this._program) { this._program = { byCesium: true }; binds.push(global.frameNo);
+    if (global.handCost) clock += global.handCost(); } } }; }
 global.Cesium = {
   TerrainQuantization: { NONE: NONE, BITS12: BITS12 },
   DrawCommand: function (o) { this.shaderProgram = o.shaderProgram; },
@@ -206,6 +207,46 @@ var got = g.set.getShaderProgram(o);
 g.drain();
 out.throws = [!!got, W.stats().failed > 0, g.gl.programs.length, g.gl.waited];
 W.uninstall();
+
+// --- a machine where the hand-over is not cheap ------------------------------
+// The page's clock is taken over: a hand-over costs what handCost says and nothing else moves it.
+var clock = 1000;
+Object.defineProperty(global, 'performance', { value: { now: function () { return clock; } }, configurable: true, writable: true });
+function settle(s, n) { for (var k = 0; k < n; k++) { s.frame(); s.gl.finish(); } }
+var h = makeScene(true); W.install(h);
+global.handCost = function () { return 400; };
+ask(h, 16, {}); binds.length = 0;
+settle(h, 6);
+var slow1 = { binds: binds.length, programs: h.gl.programs.length, stats: W.stats() };
+settle(h, 20);                                                          // finished programs are waiting the whole time
+var resting = { binds: binds.length, programs: h.gl.programs.length };
+clock += 3001; settle(h, 6);
+var slow2 = { binds: binds.length, programs: h.gl.programs.length, slow: W.stats().slowHands, stopped: W.stats().stopped };
+clock += 2000; settle(h, 6);                                            // still resting from the second
+var early = binds.length;
+clock += 1001; settle(h, 6);
+out.slowMachine = { first: slow1, resting: resting, second: slow2, early: early, third: { binds: binds.length, stats: W.stats() } };
+var builtBy = h.gl.programs.length;
+var hue = ask(h, 5, { applyHue: true, perFragmentGroundAtmosphere: true }); var none = ask(h, 5, { perFragmentGroundAtmosphere: true });
+settle(h, 6);
+out.afterStop = [W.stats().queued, h.gl.programs.length - builtBy, hue.name === none.name, binds.length];
+W.uninstall();
+// One slow hand-over, as when the driver was busy with the page loading: a rest, then the rest of them.
+var j = makeScene(true); W.install(j);
+var costs = [500]; global.handCost = function () { return costs.length ? costs.shift() : 50; };
+ask(j, 16, {}); binds.length = 0;
+settle(j, 6);
+var paused = binds.length;
+clock += 3001; j.drain();
+out.oneSlow = { paused: paused, binds: binds.length, stats: W.stats() };
+W.uninstall();
+// One hand-over that froze the page: no second chance.
+var m = makeScene(true); W.install(m);
+global.handCost = function () { return 501; };
+ask(m, 16, {}); binds.length = 0;
+settle(m, 6); clock += 3001; settle(m, 6);
+out.froze = { binds: binds.length, stats: W.stats() };
+W.uninstall(); global.handCost = null;
 console.log(JSON.stringify(out));
 """
 
@@ -305,6 +346,38 @@ def test_a_cesium_that_moved_is_counted_not_fatal(ran):
     got, failed, built, waited = ran["throws"]
     assert got is True and failed is True and waited == 0
     assert built == 1   # the reflectance table only
+
+
+def test_three_slow_hand_overs_and_building_ahead_stops(ran):
+    slow = ran["slowMachine"]
+    first = slow["first"]
+    assert first["binds"] == 1 and first["stats"]["slowHands"] == 1 and first["stats"]["stopped"] is False
+    assert first["stats"]["worstHandMs"] == 400
+    # Resting: twenty frames with finished programs waiting, none handed over, none started.
+    assert slow["resting"] == {"binds": 1, "programs": first["programs"]}
+    assert slow["second"] == {"binds": 2, "programs": first["programs"], "slow": 2, "stopped": False}
+    assert slow["early"] == 2
+    third = slow["third"]
+    assert third["binds"] == 3 and third["stats"]["slowHands"] == 3 and third["stats"]["stopped"] is True
+    assert third["stats"]["queued"] == 0 and third["stats"]["waiting"] == 0
+    # Afterwards a new set of options queues and builds nothing; its tone is still levelled.
+    assert ran["afterStop"] == [0, 0, True, 3]
+
+
+def test_one_slow_hand_over_is_a_rest_not_the_end(ran):
+    one = ran["oneSlow"]
+    assert one["paused"] == 1
+    assert one["stats"]["slowHands"] == 1 and one["stats"]["stopped"] is False
+    # Exactly at the limit is not slow: every other program is built and handed over.
+    assert one["stats"]["queued"] == 0 and one["stats"]["building"] == 0
+    assert one["binds"] == one["stats"]["handed"] and one["binds"] > 50
+
+
+def test_one_hand_over_that_froze_the_page_ends_it_at_once(ran):
+    froze = ran["froze"]
+    assert froze["binds"] == 1
+    assert froze["stats"]["slowHands"] == 1 and froze["stats"]["stopped"] is True
+    assert froze["stats"]["queued"] == 0 and froze["stats"]["waiting"] == 0
 
 
 def test_registered_on_the_page():

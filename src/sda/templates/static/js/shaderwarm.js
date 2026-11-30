@@ -30,6 +30,16 @@
  * One more is built ahead the same way: the program that fills Cesium's reflectance table
  * the first time a 3D model is drawn. Its 1,024-step loop took the driver 340 ms.
  *
+ * Where building ahead is not free. The figures above came from the headless shell. In
+ * the full browser on an Intel integrated card the slowest hand-over of a load waited
+ * 0.5 to 0.7 s, where an RTX 5060 is usually under 15 ms, and one cold load's long tasks
+ * added up to 7.6 to 8.2 s against 1.9 to 2.7 s for Cesium alone (tools/stall.py in the
+ * brief, 2026-11-30); in the shell the same card froze for 2.2 s in about one load in
+ * five. So each hand-over is timed. Over 50 ms, and nothing is built or handed over for
+ * 3 s. The third such, or one over half a second, and building ahead stops for the
+ * session: the map builds what it needs when it needs it, as Cesium does alone, still
+ * with fewer sets of options. stats() says so (slowHands, stopped).
+ *
  * It reads Cesium 1.119 internals (globe._surfaceShaderSet, a program's shader text and
  * attribute locations, DerivedCommand, _shadersBrdfLutGeneratorFS). Anything missing and install() returns false and changes nothing.
  * The first program of a set of options never seen before is still built the old way.
@@ -40,6 +50,10 @@
   var IN_FLIGHT_LOADING = 1;   // programs building at once while the map is loading tiles
   var IN_FLIGHT_SETTLED = 3;   // and once it has what it needs
   var BUILD_MS = 3;            // page time a frame may spend having Cesium write shader text
+  var SLOW_HAND_MS = 50;       // a hand-over is 5 to 15 ms where building ahead is free
+  var REST_MS = 3000;          // after a slower one nothing is built or handed over for this long
+  var SLOW_HANDS = 3;          // and at this many, building ahead stops for good
+  var STOP_HAND_MS = 500;      // as it does after one this long: that was a freeze, not a hitch
   var MAX_UNITS = 16;          // most imagery tiles Cesium draws on a terrain tile in one pass
   // The counts tiles ask for on arriving somewhere, most often first; then the rest.
   var COUNTS = [16, 1, 8, 0, 4, 2, 12, 3, 6, 9, 5, 7, 10, 11, 13, 14, 15];
@@ -217,6 +231,17 @@
     return command && command.shaderProgram ? command.shaderProgram : null;
   }
 
+  // A hand-over the page had to wait for: on this machine building ahead is not free.
+  // Rest, in case the driver was only busy with the page loading; the third time, give
+  // up and leave the map to build what it needs when it needs it, as Cesium does alone.
+  function slow(s, took) {
+    s.slowHands++;
+    if (took <= STOP_HAND_MS && s.slowHands < SLOW_HANDS) { s.restUntil = now() + REST_MS; return; }
+    s.stopped = true;
+    s.queue.length = 0;
+    s.ready.length = 0;
+  }
+
   function pump() {
     var s = state;
     if (!s) return;
@@ -238,6 +263,7 @@
       s.flying.splice(i, 1);
       s.warmed++;
     }
+    if (s.stopped || now() < s.restUntil) return;
     // One finished program a frame is given to Cesium to build for itself, out of the cache.
     while (s.ready.length) {
       var next = s.ready.shift();
@@ -247,7 +273,9 @@
         var t0 = now();
         next._bind();
         s.handed++;
-        s.handMs = Math.max(s.handMs, now() - t0);
+        var took = now() - t0;
+        s.handMs = Math.max(s.handMs, took);
+        if (took > SLOW_HAND_MS) { slow(s, took); return; }
       } catch (err7) { s.failed++; }
       break;
     }
@@ -287,13 +315,13 @@
     } catch (err4) { /* keep the default */ }
     var s = state = { scene: scene, set: set, gl: gl, ext: ext, own: set.getShaderProgram, maxUnits: limit,
       seen: new WeakSet(), started: new WeakSet(), families: {}, queue: [], flying: [], ready: [], warmed: 0, handed: 0,
-      handMs: 0, failed: 0,
+      handMs: 0, slowHands: 0, restUntil: 0, stopped: false, failed: 0,
       last: null, fogFrame: -1, fogSame: false };
     set.getShaderProgram = function (options) {
       try { level(s, options); } catch (err5) { s.failed++; }
       var sp = s.own.call(set, options);
       // Without the extension a build ahead would stall the page the way Cesium's does.
-      if (s.ext && sp && sp !== s.last) {
+      if (s.ext && !s.stopped && sp && sp !== s.last) {
         s.last = sp;
         if (!s.seen.has(sp)) {
           try { first(s, options, sp); } catch (err6) { s.failed++; }
@@ -326,7 +354,7 @@
     if (!s) return { on: false };
     return { on: true, ahead: !!s.ext, families: Object.keys(s.families).length, queued: s.queue.length,
       building: s.flying.length, warmed: s.warmed, waiting: s.ready.length, handed: s.handed,
-      worstHandMs: Math.round(s.handMs), failed: s.failed };
+      worstHandMs: Math.round(s.handMs), slowHands: s.slowHands, stopped: s.stopped, failed: s.failed };
   }
 
   var api = { install: install, uninstall: uninstall, stats: stats, pump: pump, COUNTS: COUNTS };
