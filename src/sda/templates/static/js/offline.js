@@ -56,7 +56,7 @@
   var TERRAIN_SAMPLES = 65;
   var TERRAIN_MAX_LEVEL = 15;
 
-  // Pinned CDN files the globe loads at start. sw.js keeps the same prefixes.
+  // Pinned CDN files the globe loads, at start or at the first chart. sw.js keeps the same prefixes.
   var LIB_PREFIXES = [
     'https://cdn.jsdelivr.net/npm/cesium@1.119.0/',
     'https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/',
@@ -65,7 +65,10 @@
   var LIB_FILES = [
     'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js',
     'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css',
-    'https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js'
+    'https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js',
+    // The page asks for this one only at the first chart, so it is named
+    // here: a saved area has its charts whether or not one was opened first.
+    'https://cdn.plot.ly/plotly-2.27.0.min.js'
   ];
 
   // Sources whose terms allow storing tiles for offline use. Each url is the exact

@@ -198,6 +198,7 @@ function makePanel() {
   const els = {};
   const seen = [];
   const plots = [];
+  const scripts = [];
   function el() {
     const classes = new Set();
     return {
@@ -225,6 +226,8 @@ function makePanel() {
   box.window = box;
   box.document = {
     createElement: el,
+    // A script the page asks for after it has loaded lands here; the test plays the network.
+    head: { appendChild: function (tag) { scripts.push(tag); } },
     // What a listener finds when it asks the page which event is open.
     dispatchEvent: function (e) {
       const open = vm.runInContext('openConjunction', box);
@@ -237,15 +240,15 @@ function makePanel() {
   };
   vm.createContext(box);
   vm.runInContext(input.panel, box);
-  return { box: box, els: els, seen: seen, plots: plots };
+  return { box: box, els: els, seen: seen, plots: plots, scripts: scripts };
 }
 
-function conjunction(primary) {
-  return {
+function conjunction(primary, more) {
+  return Object.assign({
     risk: 'HIGH', miss_distance_km: 0.8, relative_velocity_km_s: 12.1, pc: 1e-4,
     primary: primary, secondary: 99999,
     pc_history: [{ hours_before_tca: 24, pc: 1e-6 }, { hours_before_tca: 1, pc: 1e-4 }],
-  };
+  }, more || {});
 }
 
 function says(panel, id) {
@@ -253,10 +256,12 @@ function says(panel, id) {
   return kids.length ? kids[0].textContent : '';
 }
 
-function openOne(panel, primary) {
+function openOne(panel, primary, more) {
   let threw = null;
   panel.plots.length = 0;
-  try { panel.box.openConjunctionDetail(conjunction(primary)); } catch (e) { threw = e.name; }
+  try {
+    panel.box.openConjunctionDetail(conjunction(primary, more));
+  } catch (e) { threw = e.name; }
   const open = vm.runInContext('openConjunction', panel.box);
   return {
     threw: threw,
@@ -302,8 +307,67 @@ function openOne(panel, primary) {
   };
 })();
 
+// The chart library is not on the page until the first chart asks for it.
+function turn() { return new Promise(function (resolve) { setImmediate(resolve); }); }
+function chartsSay(panel) {
+  return { bplane: says(panel, 'cd-bplane'), trend: says(panel, 'cd-pc-trend') };
+}
+// Records which event a chart was drawn for: the b-plane's fifth trace carries the miss.
+function recording(panel) {
+  return {
+    newPlot: function (id, traces) {
+      panel.plots.push(id === 'cd-bplane' ? id + ' ' + traces[4].text[0] : id);
+    },
+    purge: function () {},
+  };
+}
+
+const later = (async function () {
+  out.lazy = {};
+
+  // It arrives while a second event is open, one whose trend box holds a message.
+  let panel = makePanel();
+  const first = openOne(panel, 51, { miss_distance_km: 0.051 });
+  out.lazy.first = {
+    plots: first.plots,
+    says: first.says,
+    asked: panel.scripts.map(function (tag) {
+      return { src: tag.src, integrity: tag.integrity, crossOrigin: tag.crossOrigin };
+    }),
+  };
+  openOne(panel, 52, { miss_distance_km: 0.052, co_orbiting: 'docked' });
+  out.lazy.asked_once = panel.scripts.length;
+  panel.box.Plotly = recording(panel);
+  panel.scripts[0].onload();
+  await turn();
+  out.lazy.arrived = { plots: panel.plots.slice(), says: chartsSay(panel) };
+  // From here a chart is drawn at once, and nothing more is asked for.
+  const next = openOne(panel, 53, { miss_distance_km: 0.053 });
+  out.lazy.afterwards = { plots: next.plots, says: next.says, asked: panel.scripts.length };
+
+  // It cannot be fetched; the next event asks again and gets it.
+  panel = makePanel();
+  openOne(panel, 61);
+  panel.scripts[0].onerror();
+  await turn();
+  out.lazy.failed = { plots: panel.plots.slice(), says: chartsSay(panel) };
+  openOne(panel, 62, { miss_distance_km: 0.062 });
+  out.lazy.asked_again = panel.scripts.length;
+  panel.box.Plotly = recording(panel);
+  panel.scripts[1].onload();
+  await turn();
+  out.lazy.recovered = { plots: panel.plots.slice(), says: chartsSay(panel) };
+
+  // The file arrives and is not the chart library.
+  panel = makePanel();
+  openOne(panel, 71);
+  panel.scripts[0].onload();
+  await turn();
+  out.lazy.empty = { plots: panel.plots.slice(), says: chartsSay(panel) };
+})();
+
 // A chart drawn from an async function fails as a rejection, a turn later.
-setImmediate(function () {
+later.then(turn).then(function () {
   out.rejections = rejections;
   process.stdout.write(JSON.stringify(out));
 });
@@ -436,6 +500,49 @@ def test_charts_return_once_the_library_does(run):
 
 def test_no_chart_failure_is_left_as_an_unhandled_rejection(run):
     assert run["rejections"] == []
+
+
+LOADING = {"bplane": "LOADING CHART...", "trend": "LOADING CHART..."}
+UNAVAILABLE = ("CHART UNAVAILABLE. The chart library did not load; "
+               "the figures above are unaffected.")
+
+
+def test_the_chart_library_is_asked_for_at_the_first_chart_not_by_the_page(run, page):
+    """3.6 MB of script only the conjunction detail panel uses."""
+    assert "<script src=\"https://cdn.plot.ly" not in page
+    first = run["lazy"]["first"]
+    assert first["plots"] == [] and first["says"] == LOADING
+    assert len(first["asked"]) == 1
+    tag = first["asked"][0]
+    assert tag["src"] == "https://cdn.plot.ly/plotly-2.27.0.min.js"
+    assert re.fullmatch(r"sha384-[A-Za-z0-9+/]{64}", tag["integrity"])
+    assert tag["crossOrigin"] == "anonymous", "a hash is only checked on a CORS answer"
+
+
+def test_a_chart_that_waited_for_the_library_is_drawn_for_the_event_now_open(run):
+    lazy = run["lazy"]
+    assert lazy["asked_once"] == 1, "a second event must not ask for the library again"
+    # The first event's charts are not drawn over the second's, and the second's trend
+    # box keeps what it was told (a docked pair has no trend) instead of an old chart.
+    assert lazy["arrived"]["plots"] == ["cd-bplane Miss: 0.052 km"]
+    assert lazy["arrived"]["says"]["bplane"] == ""
+    assert lazy["arrived"]["says"]["trend"].startswith("NO Pc TREND")
+    assert lazy["afterwards"] == {
+        "plots": ["cd-bplane Miss: 0.053 km", "cd-pc-trend"],
+        "says": {"bplane": "", "trend": ""},
+        "asked": 1,
+    }
+
+
+def test_a_library_that_could_not_be_fetched_is_asked_for_again(run):
+    lazy = run["lazy"]
+    assert lazy["failed"] == {"plots": [], "says": {"bplane": UNAVAILABLE, "trend": UNAVAILABLE}}
+    assert lazy["asked_again"] == 2
+    assert lazy["recovered"] == {
+        "plots": ["cd-bplane Miss: 0.062 km", "cd-pc-trend"],
+        "says": {"bplane": "", "trend": ""},
+    }
+    assert lazy["empty"] == {"plots": [], "says": {"bplane": UNAVAILABLE, "trend": UNAVAILABLE}}
 
 
 def test_closing_the_detail_panel_clears_and_announces(run):

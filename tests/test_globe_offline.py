@@ -423,6 +423,17 @@ def test_page_and_worker_lists_agree():
     assert "var NETWORK_ONLY = ['/api/', '/ws/', '/mcp', '/sw.js'];" in worker
 
 
+def test_a_library_the_page_asks_for_late_is_saved_by_name():
+    """The saver learns the other library files from what the page has loaded so far, and
+    the chart library is not loaded until the first chart is drawn."""
+    module = (STATIC / "js" / MODULE).read_text(encoding="utf-8")
+    globe = (STATIC.parent / "worldview.html").read_text(encoding="utf-8")
+    listed = re.search(r"var LIB_FILES = \[(.*?)\];", module, re.S).group(1)
+    late = re.findall(r"\bsrc:\s*'(https://[^']+)',\s*integrity:", globe)
+    assert late == ["https://cdn.plot.ly/plotly-2.27.0.min.js"]
+    assert set(late) <= set(re.findall(r"'([^']+)'", listed))
+
+
 # --- download, list, remove ---
 
 

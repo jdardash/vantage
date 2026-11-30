@@ -48,6 +48,10 @@ AGPL and unlicensed projects were re-implemented from their public design only.
 - The test suite cannot reach the network: `tests/conftest.py` refuses every lookup and connection that is not this machine and records the host it refused
 - `POST /tle/refresh` reports `groups_asked`, and answers `"status": "waiting"` when every group is still inside CelesTrak's repeat window
 
+### Changed
+
+- The globe no longer loads the chart library with the page. Plotly (1,064 kB over the wire, 3.6 MB of script) is asked for when the first conjunction detail draws a chart, pinned to the same sha384 hash as before; the chart box says "LOADING CHART..." meanwhile and a failed fetch is tried again at the next chart. Seven cold loads in headless Chromium: 8,902 kB before, 7,838 kB after, and the 72 to 210 ms the main thread spent compiling it during start-up is gone; the first chart takes about a second instead of a tenth, later ones are as before. A saved offline area still includes the library.
+
 ### Fixed
 
 - The globe's search no longer puts an obscure summit above a well-known place of the same name: "changi" led with a 5,750 m peak in Gilgit-Baltistan, "ginza" with a hill in Angola. A summit under 1,500 m of prominence now ranks below a place of the typed name that Nominatim rates 0.35 or more, and in the suggestions below a place of that name Photon answers first; a mountain people mean by the name, and the same mountain found twice, keep their place.

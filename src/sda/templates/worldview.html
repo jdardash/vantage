@@ -16,7 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js" integrity="sha384-N4idLd6+vStyaOmPvzdeBLB/s3TY1Q17pMYKWRj+L5WuTq/2xY8namucn3yOVswy" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js" integrity="sha384-e6V1JVpc+kVNTxT0gEOla7yL4c92Romsw7itPoipfzHbEjzUwPhTv6oeVDMHHzqT" crossorigin="anonymous"></script>
 <link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous">
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8" integrity="sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC" crossorigin="anonymous"></script>
+<!-- The chart library is not here: only the conjunction detail panel draws with it, so chartLibrary() asks for it at the first chart. -->
 <style>
   /* ===== RESET & BASE ===== */
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -5495,9 +5495,41 @@ function openConjunctionDetail(eventData) {
   document.dispatchEvent(new CustomEvent('sda:conjunction-open', { detail: eventData }));
 }
 
+// The chart library is 3.6 MB of script that only this panel uses. It is asked
+// for when the first chart is drawn, pinned to the same hash a tag in the head
+// would carry, so a load of the globe neither downloads nor compiles it.
+var CHART_LIBRARY = {
+  src: 'https://cdn.plot.ly/plotly-2.27.0.min.js',
+  integrity: 'sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC',
+};
+var chartLibraryAsked = null;
+// What each chart box was last told to show: a draw that waited for the
+// library gives way to anything the box was told since.
+var chartTurn = {};
+
+// Settles true once Plotly is here, false when it could not be fetched. A
+// failed fetch is forgotten, so the next chart asks again.
+function chartLibrary() {
+  if (window.Plotly) return Promise.resolve(true);
+  if (!chartLibraryAsked) {
+    chartLibraryAsked = new Promise(function (resolve) {
+      var tag = document.createElement('script');
+      tag.src = CHART_LIBRARY.src;
+      tag.integrity = CHART_LIBRARY.integrity;
+      tag.crossOrigin = 'anonymous';
+      tag.charset = 'utf-8';
+      tag.onload = function () { resolve(!!window.Plotly); };
+      tag.onerror = function () { chartLibraryAsked = null; resolve(false); };
+      document.head.appendChild(tag);
+    });
+  }
+  return chartLibraryAsked;
+}
+
 function showChartMessage(elId, text) {
   var el = $(elId);
   if (!el) return;
+  chartTurn[elId] = (chartTurn[elId] || 0) + 1;
   if (window.Plotly) { try { Plotly.purge(el); } catch (e) { /* not a plot yet */ } }
   el.replaceChildren();
   var box = document.createElement('div');
@@ -5507,19 +5539,30 @@ function showChartMessage(elId, text) {
   el.appendChild(box);
 }
 
-// The chart library comes from a CDN. When it has not arrived, or a draw
-// throws, the chart's box says so and the panel carries on.
+// The chart library comes from a CDN. While it is on its way the chart's box
+// says so; when it has not arrived, or a draw throws, the box says that and
+// the panel carries on.
 function drawChart(elId, traces, layout) {
-  var el = $(elId);
-  if (el) el.replaceChildren();
-  if (window.Plotly) {
-    try {
-      Plotly.newPlot(elId, traces, layout, { responsive: true, displayModeBar: false });
-      return;
-    } catch (e) { /* say so below */ }
+  function plot() {
+    var el = $(elId);
+    if (el) el.replaceChildren();
+    if (window.Plotly) {
+      try {
+        Plotly.newPlot(elId, traces, layout, { responsive: true, displayModeBar: false });
+        return;
+      } catch (e) { /* say so below */ }
+    }
+    showChartMessage(elId, 'CHART UNAVAILABLE. The chart library did not load; ' +
+      'the figures above are unaffected.');
   }
-  showChartMessage(elId, 'CHART UNAVAILABLE. The chart library did not load; ' +
-    'the figures above are unaffected.');
+  if (window.Plotly) {
+    chartTurn[elId] = (chartTurn[elId] || 0) + 1;
+    plot();
+    return;
+  }
+  showChartMessage(elId, 'LOADING CHART...');
+  var turn = chartTurn[elId];
+  chartLibrary().then(function () { if (chartTurn[elId] === turn) plot(); });
 }
 
 function closeConjunctionDetail() {
