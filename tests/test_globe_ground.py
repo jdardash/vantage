@@ -80,6 +80,14 @@ out.slant = show(G.pick(s, ray([100, 100, 1100], [1, 0, -1])));
 out.ontoRidge = show(G.pick(s, ray([100, 100, 1100], [3, 0, -1])));
 out.away = G.pick(s, ray([100, 100, 5000], [0, 0, 1]));
 out.under = G.pick(s, ray([100, 100, 50], [0, 0, -1]));
+// Exaggerated ground stands above the height no real mountain reaches: a ray climbing past
+// 9,500 m has not missed a ridge drawn 96,000 m high, and one above that ridge's world has.
+s.verticalExaggeration = 96; s.verticalExaggerationRelativeHeight = 0;
+out.climbsIntoExaggerated = show(G.pick(s, ray([390, 100, 9620], [1, 0, 0.05])));
+out.awayExaggerated = [G.pick(s, ray([100, 100, 9620], [0, 0, 1])), G.pick(s, ray([100, 100, 920000], [0, 0, 1]))];
+s.verticalExaggeration = -1;
+out.upsideDown = G.pick(s, ray([100, 100, 9620], [0, 0, 1]));
+s.verticalExaggeration = 1; s.verticalExaggerationRelativeHeight = 100;
 s.mode = 2;
 out.flatMap = G.pick(s, ray([100, 100, 5000], [0, 0, -1]));
 s.mode = 3;
@@ -189,6 +197,14 @@ def test_a_ray_finds_the_ground_it_would_hit(ran):
     assert ran["away"] is None
     assert "under" not in ran and "flatMap" not in ran  # undefined: Cesium is asked
     assert ran["slowAfterRays"] == 0
+
+
+def test_a_climbing_ray_still_finds_exaggerated_ground(ran):
+    """The slider goes to x10: ground drawn above 9,500 m is still ground (skeptic, 2026-11-30)."""
+    x, y, z = ran["climbsIntoExaggerated"]
+    assert x == pytest.approx(400, abs=0.2) and y == 100 and z == pytest.approx(9620.5, abs=0.2)
+    assert ran["awayExaggerated"] == [None, None]
+    assert ran["upsideDown"] is None
 
 
 def test_without_the_tile_tree_cesium_answers(ran):

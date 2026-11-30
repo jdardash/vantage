@@ -36,6 +36,7 @@
   var PICK_MIN_M = 2;
   var PICK_HALVINGS = 18;
   var PICK_CEILING_M = 9500;  // a ray climbing above every mountain has missed
+  var PICK_FLOOR_M = -11000;  // the deepest sea floor: the top of the world under a negative exaggeration
   var SWEEP_MS = 2;           // a frame's share of re-reading clamped marks: Cesium's own figure
   var SWEEP_SETTLE = 3;       // frames after the last change: a tile that finished loading draws in the next one
   var SWEEP_ANYWAY = 300;     // frames between rounds nothing asked for
@@ -63,6 +64,12 @@
     if (!isNum(ex) || ex === 1) return h;
     var rel = isNum(scene.verticalExaggerationRelativeHeight) ? scene.verticalExaggerationRelativeHeight : 0;
     return rel + (h - rel) * ex;
+  }
+
+  // The height no drawn ground reaches. The grid's heights are exaggerated before a ray is
+  // compared with them, so the ceiling is too: at x3 a 4,400 m ridge stands 13,200 m high.
+  function ceiling(scene) {
+    return Math.max(PICK_CEILING_M, exaggerate(scene, PICK_CEILING_M), exaggerate(scene, PICK_FLOOR_M));
   }
 
   function drawn(tile) {
@@ -167,6 +174,7 @@
       var before = 0;
       var wasHigh = Infinity;
       var ground = 0;
+      var top = ceiling(scene);
       for (var i = 0; i < PICK_STEPS; i++) {
         var c = along(C, ray, t, p);
         if (!c) return undefined;
@@ -186,7 +194,7 @@
           along(C, ray, hi, p);
           return p;
         }
-        if (c.height > wasHigh && c.height > PICK_CEILING_M) return null;
+        if (c.height > wasHigh && c.height > top) return null;
         wasHigh = c.height;
         before = t;
         t += Math.max(PICK_MIN_M, over * PICK_STEP);
