@@ -2247,7 +2247,14 @@ var satEngine = {
   workerFailed: false,
   workerHz: 20,
   catalogPostedAt: null, // performance.now() when the worker was last sent a catalog
+  settleTimer: null,   // set while a server that has only just started is being asked for its catalog
 };
+// A server that has only just started serves the catalog it holds while its first
+// download is still out: the cache it started from, or with no cache the 38 bundled
+// objects. It says so ("settling"). The page then asks it every few seconds whether the
+// download has ended, and for how long before it asks for the catalog again regardless.
+var CATALOG_SETTLE_POLL_MS = 5000;
+var CATALOG_SETTLE_GIVE_UP_MS = 3 * 60 * 1000;
 // How long the dots wait for the worker to read a catalog before the main thread
 // propagates them itself. The worker takes about 0.7 s for 32,781 objects on a
 // laptop; the main thread doing the same work blocks three frames for it and
@@ -2440,10 +2447,47 @@ async function initSatEngine() {
     satEngine.source = data.source || 'catalog';
     satEngine.active = true;
     updateCatalogStatus();
+    if (data.settling) watchCatalogSettling();
     return true;
   } catch (e) {
     return false;
   }
+}
+
+// Opened in a server's first minute, the page would otherwise keep what the server
+// started with until the next refresh half an hour later: 38 objects, not 32,000, on a
+// machine with no catalog cache.
+function watchCatalogSettling() {
+  if (satEngine.settleTimer) return;
+  var began = performance.now();
+  addIntelItem('The server is still downloading its catalog: ' +
+    satEngine.sats.length + ' objects so far');
+  satEngine.settleTimer = setInterval(async function () {
+    var settling = true;
+    try {
+      var resp = await fetch(API + '/api/tles/status');
+      if (resp.ok) settling = !!(await resp.json()).settling;
+    } catch (e) { /* asked again at the next tick */ }
+    if (settling && performance.now() - began < CATALOG_SETTLE_GIVE_UP_MS) return;
+    if (!satEngine.settleTimer) return; // a slower answer to an earlier tick
+    clearInterval(satEngine.settleTimer);
+    satEngine.settleTimer = null;
+    if (!(await refreshTLEs())) {
+      addIntelItem('The server\'s download brought nothing new: ' + satEngine.sats.length + ' objects');
+    }
+  }, CATALOG_SETTLE_POLL_MS);
+}
+
+// True when the server's list is the one already on the globe: the same objects in the
+// same order with the same element sets. Building it again would only drop the selection.
+function sameCatalog(list) {
+  var sats = satEngine.sats;
+  if (list.length !== sats.length) return false;
+  for (var i = 0; i < list.length; i++) {
+    var s = sats[i], rec = list[i];
+    if (s.noradId !== rec.norad_id || s.line1 !== rec.line1 || s.line2 !== rec.line2) return false;
+  }
+  return true;
 }
 
 function updateCatalogStatus() {
@@ -2469,6 +2513,9 @@ function buildSatCatalog(list) {
   satEngine.sats = [];
   satEngine.byNoradId = {};
   satEngine.cursor = 0;
+  // With the layer off, positions are worked out only every so often. A new list has
+  // none at all, so its first ones are asked for as soon as they can be, as on page load.
+  satEngine.offAt = undefined;
 
   var useWorker = !!satEngine.worker && !satEngine.workerFailed;
   for (var i = 0; i < list.length; i++) {
@@ -2516,19 +2563,22 @@ function satrecFor(s) {
   return s.satrec;
 }
 
+// Resolves true when the globe was given a new catalog, false when it kept the one it had.
 async function refreshTLEs() {
-  if (!satEngine.active) return;
+  if (!satEngine.active) return false;
   try {
     var resp = await fetch(tleEndpoint(satEngine.group));
-    if (!resp.ok) return;
+    if (!resp.ok) return false;
     var data = await resp.json();
-    if ((data.satellites || []).length) {
+    if ((data.satellites || []).length && !sameCatalog(data.satellites)) {
       buildSatCatalog(data.satellites);
       satEngine.source = data.source || satEngine.source;
       updateCatalogStatus();
       addIntelItem('TLE catalog refreshed: ' + satEngine.sats.length + ' objects');
+      return true;
     }
   } catch (e) { /* keep current catalog */ }
+  return false;
 }
 
 async function switchCatalogGroup(group) {

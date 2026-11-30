@@ -617,8 +617,12 @@ async def tle_catalog(
     without polling the server for positions. Regime is classified from mean
     elements: semi-major-axis altitude derived from the Kozai mean motion, plus
     TLE eccentricity.
+
+    ``settling`` is true while the catalog fetch that startup begins is still out: the
+    rows are then the ones the process started with (the cache, or with no cache the
+    bundled sets), and GET /api/tles/status says when to ask again.
     """
-    from sda.api import store
+    from sda.api import catalog_settling, store
 
     if group:
         requested = group.strip().lower()
@@ -638,6 +642,7 @@ async def tle_catalog(
                 "count": len(rows),
                 "group": requested,
                 "source": "celestrak",
+                "settling": catalog_settling(),
             }
         rows = _catalog_from_store(store)
         return {
@@ -645,10 +650,34 @@ async def tle_catalog(
             "count": len(rows),
             "group": requested,
             "source": "fallback-catalog",
+            "settling": catalog_settling(),
         }
 
     rows = _catalog_from_store(store)
-    return {"satellites": rows, "count": len(rows), "group": None, "source": "catalog"}
+    return {
+        "satellites": rows,
+        "count": len(rows),
+        "group": None,
+        "source": "catalog",
+        "settling": catalog_settling(),
+    }
+
+
+@router.get(
+    "/api/tles/status",
+    tags=["WorldView"],
+    summary="Whether the first catalog fetch after startup is still out",
+)
+def tle_catalog_status():
+    """How many element sets the process holds and whether more are on their way.
+
+    A page that got ``settling: true`` from GET /api/tles asks here every few seconds,
+    which costs nothing, where building the catalog rows again costs a satrec an
+    object. When ``settling`` turns false it asks for the catalog once more.
+    """
+    import sda.api as api
+
+    return {"count": api.store.count(), "settling": api.catalog_settling()}
 
 
 @router.get(

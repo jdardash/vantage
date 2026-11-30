@@ -217,6 +217,11 @@ NOAA_F107_OBSERVED_URL = "https://services.swpc.noaa.gov/json/f107_cm_flux.json"
 _live_f107: float = 150.0  # updated from NOAA
 _last_tle_refresh: datetime | None = None
 _tle_refresh_task: asyncio.Task | None = None
+# True from startup until the fetch that startup begins has ended, with element sets or
+# without. Until then the catalog is what the process started with: the cache, or with
+# no cache the 38 bundled sets. catalog_settling() reports it, and a globe opened in
+# that minute asks for the catalog again once it clears.
+_catalog_settling: bool = False
 
 # What this process remembers about its own CelesTrak requests. The cache directory
 # holds the same facts across a restart; without SDA_TLE_CACHE_DIR this is the only
@@ -396,6 +401,17 @@ def catalog_source() -> dict[str, Any]:
     }
     snapshot["element_sets"] = store.source_counts()
     return snapshot
+
+
+def catalog_settling() -> bool:
+    """True while the catalog fetch that startup begins is still out.
+
+    The app serves from the moment it starts, on the cache or on the bundled sets, and
+    the first live catalog arrives up to a minute or two later (CelesTrak, then the
+    fallbacks when it does not answer). False under SDA_OFFLINE, which fetches nothing,
+    and from the end of that first fetch whether or not it brought anything.
+    """
+    return _catalog_settling
 
 
 def _asked_age_s(group: str) -> float | None:
@@ -955,7 +971,12 @@ def _kick_live_screen() -> None:
 
 async def _initial_live_fetch() -> None:
     """Fetch live CelesTrak + F10.7 data (runs in background after instant startup)."""
-    await _seed_catalog()
+    global _catalog_settling
+    try:
+        await _seed_catalog()
+    finally:
+        # Also when the fetch raised or was cancelled: nothing more is on its way.
+        _catalog_settling = False
     _kick_live_screen()
     await _fetch_live_f107()
 
@@ -972,7 +993,7 @@ def _offline() -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _tle_refresh_task
+    global _tle_refresh_task, _catalog_settling
     _metrics["startup_time"] = datetime.now(UTC).isoformat()
     # Instant startup: load bundled demo TLEs synchronously
     store.load_from_text(DEMO_TLE_TEXT, source=SOURCE_BUNDLED)
@@ -980,6 +1001,7 @@ async def lifespan(app: FastAPI):
     _load_tle_cache()
     background: list[asyncio.Task] = []
     _tle_refresh_task = None
+    _catalog_settling = not _offline()
     # The live conjunction screen (SDA_LIVE_SCREEN); it runs after each refresh pass.
     from sda.routes.conjlive import install_live_screen
 
@@ -1002,6 +1024,7 @@ async def lifespan(app: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+    _catalog_settling = False
     from sda import livescreen as _livescreen
 
     _livescreen.cancel_pending()
