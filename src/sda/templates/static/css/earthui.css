@@ -32,6 +32,9 @@ body.earth-ui #crosshair { display: none; }
 body.earth-ui.eu-cross #crosshair, body.earth-ui.detection-mode #crosshair { display: block; }
 body.earth-ui:not(.eu-feed) #intel-feed { display: none; }
 body.earth-ui:not(.eu-time) #time-control { display: none; }
+/* The close-approach strip is a time axis: it comes and goes with the Time bar, and
+   never by itself when the first screening ends, minutes into somebody's look at a city. */
+body.earth-ui:not(.eu-time) #timeline-strip { display: none; }
 
 /* ----- type and line colour for everything that floats over the globe ----- */
 

@@ -66,6 +66,15 @@ def test_the_look_hangs_on_the_body_class() -> None:
 
 
 @needs_node
+def test_the_close_approach_strip_shows_only_with_the_time_bar() -> None:
+    css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.DOTALL)
+    assert "body.earth-ui:not(.eu-time) #timeline-strip { display: none; }" in css
+    # The page's own rule, which the screening turns on by itself, must lose to it.
+    page = (JS_DIR.parent.parent / "worldview.html").read_text(encoding="utf-8")
+    assert "#timeline-strip.visible { display: flex; }" in page
+    assert "!important" not in page[page.index("#timeline-strip.visible"):][:60]
+
+
 def test_module_is_plain_script_and_text_only() -> None:
     text = MODULE.read_text(encoding="utf-8")
     assert "innerHTML" not in text and "=>" not in text
