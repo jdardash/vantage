@@ -61,6 +61,9 @@
   var REST_RATIO = 2;
   var REST_PIXELS = 3.5e6;
   var REST_SLOW_FPS = 8;
+  var SLOW_CARD_WINDOWS = 5;      // 10 s under LOW_FPS while moving before built-in graphics are named
+  var CARD_TOLD_KEY = 'sda.visuals.cardtold';
+  var CARD_SNACK_MS = 15000;
 
   function restScale(p, dpr, cssPixels) {
     if (p.native) return p.scale;
@@ -215,6 +218,20 @@
     return s;
   }
 
+  // Which card draws the globe (static/js/gpuname.js), and the advice once it is called for:
+  // at once when the browser draws without a card, and for built-in graphics only after
+  // the view has stayed slow while moving, since built-in graphics that keep up need no fixing.
+  function cardAdviceDue(gpu, slowWindows) {
+    if (!gpu || !gpu.advice) return false;
+    return gpu.kind === 'software' || (gpu.kind === 'built-in' && slowWindows >= SLOW_CARD_WINDOWS);
+  }
+
+  function cardText(gpu, due) {
+    if (!gpu) return '';
+    if (due && gpu.advice) return gpu.advice;
+    return gpu.name ? 'Drawn by ' + gpu.name : '';
+  }
+
   function loadStored() {
     try {
       var raw = global.localStorage && global.localStorage.getItem(STORE_KEY);
@@ -248,7 +265,9 @@
     '.sdavis-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 10px; }',
     '.sdavis-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }',
     '.sdavis-row select { background: rgba(0,0,0,0.6); color: inherit; border: 1px solid rgba(138,180,248,0.3); font: inherit; font-size: 10px; }',
-    '.sdavis-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; min-height: 1.2em; }'
+    '.sdavis-status { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 6px; min-height: 1.2em; }',
+    '.sdavis-card { font-size: 9px; color: var(--hud-dim, #a5abb3); margin-top: 2px; }',
+    '.sdavis-card.sdavis-warn { color: var(--hud-warn, #f0b429); line-height: 1.35; }'
   ].join('\n');
 
   function el(doc, tag, className, text) {
@@ -677,6 +696,9 @@
       m.frames = 0;
       m.winStart = t;
       checkStill();
+      if (!m.still && !(doc && doc.hidden)) m.slowRun = m.fps < LOW_FPS ? m.slowRun + 1 : 0;
+      if (!m.cardDue && cardAdviceDue(m.gpu, m.slowRun)) { m.cardDue = true; setCard(); }
+      if (m.cardDue && !m.cardTold) tellCard();
       if (m.enabled && m.auto && !m.still && !(doc && doc.hidden)) {
         var s = adaptScale(m, m.fps, presetFor(m.preset).scale);
         m.scale = s.scale;
@@ -712,6 +734,24 @@
     function setStatus() {
       if (!m.statusEl) return;
       m.statusEl.textContent = m.enabled ? statusText(m) : 'Off; the globe uses the page defaults.';
+    }
+
+    function setCard() {
+      if (!m.cardEl) return;
+      m.cardEl.textContent = cardText(m.gpu, m.cardDue);
+      m.cardEl.className = 'sdavis-card' + (m.cardDue ? ' sdavis-warn' : '');
+    }
+
+    // Once a browser: the panel may be shut, so the advice also goes by on the snackbar.
+    function tellCard() {
+      var told = false;
+      try { told = !!(global.localStorage && global.localStorage.getItem(CARD_TOLD_KEY)); } catch (e) { told = false; }
+      if (!told) {
+        var ui = global.SDAEarthUI;
+        if (!ui || typeof ui.snack !== 'function' || !ui.snack(m.gpu.advice, CARD_SNACK_MS)) return;
+        try { if (global.localStorage) global.localStorage.setItem(CARD_TOLD_KEY, '1'); } catch (e) { /* private mode */ }
+      }
+      m.cardTold = true;
     }
 
     function syncControls() {
@@ -764,6 +804,8 @@
       m.glowBox = m.boxes.glow;
       m.statusEl = el(doc, 'div', 'sdavis-status', '');
       body.appendChild(m.statusEl);
+      m.cardEl = el(doc, 'div', 'sdavis-card', '');
+      body.appendChild(m.cardEl);
       return root;
     }
 
@@ -773,7 +815,12 @@
       s.textContent = CSS;
       (doc.head || doc.body).appendChild(s);
     }
+    m.gpu = global.SDAGpuName ? global.SDAGpuName.read(scene) : null;
+    m.slowRun = 0;
+    m.cardDue = false;
+    m.cardTold = false;
     m.root = buildPanel();
+    setCard();
     m.scale = presetFor(m.preset).scale;
     if (scene.postRender && scene.postRender.addEventListener) {
       scene.postRender.addEventListener(onPostRender);
@@ -805,7 +852,8 @@
     m.state = function () {
       return { enabled: m.enabled, preset: m.preset, auto: m.auto, scale: m.scale, fps: m.fps,
         opts: Object.assign({}, m.opts), glow: !!(m.glow && m.glow.enabled),
-        nightLayer: !!m.night, note: m.note, lightMode: m.lightMode };
+        nightLayer: !!m.night, note: m.note, lightMode: m.lightMode,
+        card: m.gpu ? { name: m.gpu.name, kind: m.gpu.kind, due: m.cardDue } : null };
     };
     return m;
   }
@@ -859,6 +907,8 @@
     SHADERS: { bright: BRIGHT_SHADER, blur: BLUR_SHADER, combine: COMBINE_SHADER },
     adaptScale: adaptScale,
     detailSse: detailSse, restScale: restScale,
-    statusText: statusText
+    statusText: statusText,
+    cardAdviceDue: cardAdviceDue,
+    cardText: cardText
   };
 })(typeof window !== 'undefined' ? window : this);

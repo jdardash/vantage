@@ -487,6 +487,169 @@ return { close: close, sunBack: v.scene.light === SUN, mode: SDAVisuals.state().
 """)
 
 
+# ---- which card draws it (gpuname.js loaded ahead of visuals.js, as on the page) ----
+
+CARD = r"""
+var SNACKS = [];
+var snackUp = true;
+window.SDAEarthUI = { snack: function (text, ms) {
+  if (!snackUp) return false;
+  SNACKS.push([text, ms]); return true; } };
+function card(name) {
+  v.scene.context = { _gl: { RENDERER: 1,
+    getParameter: function (k) { return k === 1 ? 'WebKit WebGL' : name; },
+    getExtension: function () { return { UNMASKED_RENDERER_WEBGL: 2 }; } } };
+}
+function cardEl() { return byClass(ctx.mount, 'sdavis-card')[0]; }
+var D3D = ' Direct3D11 vs_5_0 ps_5_0, D3D11)';
+var UHD = 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4)' + D3D;
+var RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D19)' + D3D;
+var SWIFT = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), ' +
+  'SwiftShader driver)';
+"""
+
+CARD_SCENARIOS = {
+    "pure": r"""
+var due = SDAVisuals.cardAdviceDue, text = SDAVisuals.cardText;
+var soft = { kind: 'software', name: 'SwiftShader', advice: 'A' };
+var built = { kind: 'built-in', name: 'Intel UHD Graphics', advice: 'B' };
+var fast = { kind: 'separate', name: 'NVIDIA GeForce RTX 5060 Laptop GPU', advice: '' };
+return {
+  due: [due(soft, 0), due(built, 0), due(built, 4), due(built, 5), due(fast, 99), due(null, 99)],
+  text: [text(soft, true), text(built, false), text(built, true), text(fast, true),
+    text(null, true), text({ kind: 'unknown', name: '', advice: '' }, false)] };
+""",
+    "separate_card_is_named_and_nothing_more": r"""
+card(RTX);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+for (var i = 0; i < 8; i++) frames(20, 10);
+return { text: cardEl().textContent, cls: cardEl().className, snacks: SNACKS.length,
+  card: SDAVisuals.state().card, stored: STORE['sda.visuals.cardtold'] || null };
+""",
+    "built_in_card_is_named_only_once_it_stays_slow": r"""
+card(UHD);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+var start = [cardEl().textContent, cardEl().className];
+for (var i = 0; i < 4; i++) frames(20, 10);
+var four = SDAVisuals.state().card.due;
+frames(100, 50);                              // one good window starts the count again
+for (i = 0; i < 4; i++) frames(20, 10);
+var again = SDAVisuals.state().card.due;
+frames(20, 10);
+var five = [SDAVisuals.state().card.due, cardEl().textContent, cardEl().className];
+for (i = 0; i < 6; i++) frames(100, 50);      // it stays said, and is not said twice
+return { start: start, four: four, again: again, five: five, snacks: SNACKS,
+  after: cardEl().className, stored: STORE['sda.visuals.cardtold'] };
+""",
+    "a_still_view_is_not_counted": r"""
+card(UHD);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+v.camera.moveStart.raiseEvent();
+for (var i = 0; i < 8; i++) frames(20, 10);   // the camera does not move: the view comes to rest
+return { due: SDAVisuals.state().card.due, snacks: SNACKS.length };
+""",
+    "software_drawing_is_said_at_once_and_once_a_browser": r"""
+card(SWIFT);
+snackUp = false;                               // the shell is not up yet
+SDAVisuals.init(ctx);
+var atInit = cardEl().textContent;
+SDAVisuals._postRender();
+frames(100, 50);
+var before = [SDAVisuals.state().card.due, SNACKS.length, STORE['sda.visuals.cardtold'] || null];
+snackUp = true;
+frames(100, 50); frames(100, 50);
+return { atInit: atInit, before: before, snacks: SNACKS, cls: cardEl().className,
+  stored: STORE['sda.visuals.cardtold'] };
+""",
+    "a_browser_already_told_gets_the_panel_line_only": r"""
+STORE['sda.visuals.cardtold'] = '1';
+card(SWIFT);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+frames(100, 50); frames(100, 50);
+return { snacks: SNACKS.length, warned: cardEl().className, text: cardEl().textContent };
+""",
+    "no_name_no_line": r"""
+card(null);
+SDAVisuals.init(ctx);
+SDAVisuals._postRender();
+for (var i = 0; i < 8; i++) frames(20, 10);
+return { text: cardEl().textContent, card: SDAVisuals.state().card, snacks: SNACKS.length };
+""",
+}
+
+
+@pytest.fixture(scope="module")
+def ran_card(tmp_path_factory):
+    bodies = {k: EXTRA + CARD + body for k, body in CARD_SCENARIOS.items()}
+    tmp = tmp_path_factory.mktemp("visuals_card")
+    return run_scenarios(tmp, ["gpuname.js", "visuals.js"], bodies)
+
+
+@needs_node
+def test_card_advice_rule(ran_card):
+    r = value(ran_card, "pure")
+    assert r["due"] == [True, False, False, True, False, False]
+    assert r["text"] == ["A", "Drawn by Intel UHD Graphics", "B",
+                         "Drawn by NVIDIA GeForce RTX 5060 Laptop GPU", "", ""]
+
+
+@needs_node
+def test_a_separate_card_is_named_and_nothing_more(ran_card):
+    r = value(ran_card, "separate_card_is_named_and_nothing_more")
+    assert r["text"] == "Drawn by NVIDIA GeForce RTX 5060 Laptop GPU" and r["cls"] == "sdavis-card"
+    assert r["snacks"] == 0 and r["stored"] is None
+    assert r["card"] == {
+        "name": "NVIDIA GeForce RTX 5060 Laptop GPU", "kind": "separate", "due": False}
+
+
+@needs_node
+def test_built_in_graphics_are_named_as_the_cause_only_once_the_view_stays_slow(ran_card):
+    r = value(ran_card, "built_in_card_is_named_only_once_it_stays_slow")
+    assert r["start"] == ["Drawn by Intel UHD Graphics", "sdavis-card"]
+    assert r["four"] is False and r["again"] is False
+    due, text, cls = r["five"]
+    assert due is True and cls == "sdavis-card sdavis-warn"
+    assert text.startswith(
+        "The globe is running on this computer's built-in graphics (Intel UHD Graphics)")
+    assert len(r["snacks"]) == 1 and r["snacks"][0] == [text, 15000]
+    assert r["after"] == "sdavis-card sdavis-warn" and r["stored"] == "1"
+
+
+@needs_node
+def test_a_view_at_rest_does_not_count_against_the_card(ran_card):
+    assert value(ran_card, "a_still_view_is_not_counted") == {"due": False, "snacks": 0}
+
+
+@needs_node
+def test_software_drawing_is_said_at_once_and_once_a_browser(ran_card):
+    r = value(ran_card, "software_drawing_is_said_at_once_and_once_a_browser")
+    assert r["atInit"] == "Drawn by SwiftShader"
+    assert r["before"] == [True, 0, None]            # shown in the panel; the snackbar was not up
+    assert len(r["snacks"]) == 1 and "hardware acceleration" in r["snacks"][0][0]
+    assert r["cls"] == "sdavis-card sdavis-warn" and r["stored"] == "1"
+    again = value(ran_card, "a_browser_already_told_gets_the_panel_line_only")
+    assert again["snacks"] == 0 and again["warned"] == "sdavis-card sdavis-warn"
+    assert "hardware acceleration" in again["text"]
+
+
+@needs_node
+def test_a_browser_that_gives_no_name_gets_no_line(ran_card):
+    r = value(ran_card, "no_name_no_line")
+    assert r["text"] == "" and r["snacks"] == 0
+    assert r["card"] == {"name": "", "kind": "unknown", "due": False}
+
+
+@needs_node
+def test_without_the_card_reader_the_panel_is_as_before(ran):
+    # The first fixture loads visuals.js alone, as a page without gpuname.js would.
+    r = value(ran, "auto_adapts_to_fps")
+    assert "Drawn by" not in r["status"]
+
+
 @pytest.fixture(scope="module")
 def ran(tmp_path_factory):
     # EXTRA calls SDAVisuals._setClock, so it runs after the module loads: each

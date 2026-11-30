@@ -148,6 +148,7 @@ var SHELL = [
   './static/js/omnisearch.js',
   './static/js/whatshere.js',
   './static/js/models.js',
+  './static/js/gpuname.js',
   './static/js/visuals.js',
   './static/js/clouds.js',
   './static/js/tour.js',
