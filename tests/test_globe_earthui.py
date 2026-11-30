@@ -405,6 +405,7 @@ def test_the_card_keeps_its_buttons_on_screen() -> None:
     assert rows and all("max-height" in r for r in rows) and "overflow-y: auto" in rows[0]
     buttons = rules("body.earth-ui #info-panel > button")
     assert len(buttons) == 1 and "width: auto" in buttons[0] and "white-space: nowrap" in buttons[0]
+    assert "padding: 5px 6px !important" in buttons[0]  # the card-wide button rule outranks it otherwise
     # Every size that caps the card's height caps the rows inside it too, 124 px less or more.
     caps = re.findall(r"#info-panel \{[^{}]*max-height: max\(224px, (?:calc\()?(\d+)vh(?: - (\d+)px)?", css)
     inner = re.findall(r"#entity-info \{[^{}]*max-height: max\(96px, calc\((\d+)vh - (\d+)px\)", css)

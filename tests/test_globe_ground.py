@@ -84,7 +84,7 @@ out.under = G.pick(s, ray([100, 100, 50], [0, 0, -1]));
 // 9,500 m has not missed a ridge drawn 96,000 m high, and one above that ridge's world has.
 s.verticalExaggeration = 96; s.verticalExaggerationRelativeHeight = 0;
 out.climbsIntoExaggerated = show(G.pick(s, ray([390, 100, 9620], [1, 0, 0.05])));
-out.awayExaggerated = [G.pick(s, ray([100, 100, 9620], [0, 0, 1])), G.pick(s, ray([100, 100, 920000], [0, 0, 1]))];
+out.awayExaggerated = [String(G.pick(s, ray([100, 100, 9620], [0, 0, 1]))), String(G.pick(s, ray([100, 100, 920000], [0, 0, 1])))];
 s.verticalExaggeration = -1;
 out.upsideDown = G.pick(s, ray([100, 100, 9620], [0, 0, 1]));
 s.verticalExaggeration = 1; s.verticalExaggerationRelativeHeight = 100;
@@ -203,7 +203,7 @@ def test_a_climbing_ray_still_finds_exaggerated_ground(ran):
     """The slider goes to x10: ground drawn above 9,500 m is still ground (skeptic, 2026-11-30)."""
     x, y, z = ran["climbsIntoExaggerated"]
     assert x == pytest.approx(400, abs=0.2) and y == 100 and z == pytest.approx(9620.5, abs=0.2)
-    assert ran["awayExaggerated"] == [None, None]
+    assert ran["awayExaggerated"] == ["null", "null"]  # a miss, not "cannot say" (undefined)
     assert ran["upsideDown"] is None
 
 

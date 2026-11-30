@@ -171,7 +171,9 @@ body.earth-ui #info-panel {
 }
 body.earth-ui #info-panel > :not(button) { flex: 0 0 100%; min-width: 0; max-width: 100%; }
 body.earth-ui #info-panel > #entity-info { max-height: max(96px, calc(100vh - 454px)); overflow-y: auto; }
-body.earth-ui #info-panel > button { flex: 1 1 auto; width: auto; white-space: nowrap; padding: 5px 6px; }
+/* The padding is marked important because the rule for every button in a card outranks this one;
+   at 10 px a side "Unpin from contacts" pushed Close onto a second line on a 320 px phone. */
+body.earth-ui #info-panel > button { flex: 1 1 auto; width: auto; white-space: nowrap; padding: 5px 6px !important; }
 /* Just wider than a phone, the search box reaches under the card's corner: the card starts below it. */
 @media (min-width: 701px) and (max-width: 780px) {
   body.earth-ui #info-panel { top: 64px; max-height: max(224px, calc(100vh - 382px)); }
