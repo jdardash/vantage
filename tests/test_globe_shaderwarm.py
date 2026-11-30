@@ -240,12 +240,16 @@ var paused = binds.length;
 clock += 3001; j.drain();
 out.oneSlow = { paused: paused, binds: binds.length, stats: W.stats() };
 W.uninstall();
-// One hand-over that froze the page: no second chance.
+// One hand-over that froze the page: no second chance, and what is still building goes to nobody.
 var m = makeScene(true); W.install(m);
-global.handCost = function () { return 501; };
+var mc = [10, 501]; global.handCost = function () { return mc.length ? mc.shift() : 10; };
 ask(m, 16, {}); binds.length = 0;
+m.frame();                                                              // three start building
+m.gl.programs[0].done = true; m.frame();                                // one is handed over quickly and a fourth started
+m.gl.programs[1].done = true; m.frame();                                // the next hand-over freezes the page
+var atStop = { binds: binds.length, building: W.stats().building, stopped: W.stats().stopped };
 settle(m, 6); clock += 3001; settle(m, 6);
-out.froze = { binds: binds.length, stats: W.stats() };
+out.froze = { atStop: atStop, binds: binds.length, programs: m.gl.programs.length, deleted: m.gl.deleted, stats: W.stats() };
 W.uninstall(); global.handCost = null;
 console.log(JSON.stringify(out));
 """
@@ -375,9 +379,12 @@ def test_one_slow_hand_over_is_a_rest_not_the_end(ran):
 
 def test_one_hand_over_that_froze_the_page_ends_it_at_once(ran):
     froze = ran["froze"]
-    assert froze["binds"] == 1
-    assert froze["stats"]["slowHands"] == 1 and froze["stats"]["stopped"] is True
-    assert froze["stats"]["queued"] == 0 and froze["stats"]["waiting"] == 0
+    assert froze["atStop"] == {"binds": 2, "building": 2, "stopped": True}
+    # The two still building are freed when they finish and handed to nobody.
+    assert froze["binds"] == 2 and froze["programs"] == froze["deleted"] == 4
+    stats = froze["stats"]
+    assert stats["slowHands"] == 1 and stats["stopped"] is True
+    assert stats["queued"] == 0 and stats["waiting"] == 0 and stats["building"] == 0
 
 
 def test_registered_on_the_page():

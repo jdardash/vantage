@@ -259,11 +259,12 @@
         ok = !!gl.getProgramParameter(s.flying[i], gl.LINK_STATUS);   // finished: this no longer waits
         gl.deleteProgram(s.flying[i]);
       } catch (err2) { /* a lost context has nothing to free */ }
-      if (ok && s.flying[i].__sdaFor) s.ready.push(s.flying[i].__sdaFor);
+      // Once building ahead has stopped, what was still under way is freed and goes to nobody.
+      if (ok && !s.stopped && s.flying[i].__sdaFor) s.ready.push(s.flying[i].__sdaFor);
       s.flying.splice(i, 1);
       s.warmed++;
     }
-    if (s.stopped || now() < s.restUntil) return;
+    if (now() < s.restUntil) return;
     // One finished program a frame is given to Cesium to build for itself, out of the cache.
     while (s.ready.length) {
       var next = s.ready.shift();
