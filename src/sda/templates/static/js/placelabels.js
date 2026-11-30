@@ -20,6 +20,10 @@
   var MAX_LABELS = 80;
   var MAX_TILES = 64;
   var WAIT_MS = 300;
+  // Choosing the names never holds the page longer than this at a stretch.
+  var SLICE_MS = 8;
+  // Without ground.js a height costs about 10 ms, so only this many are asked for.
+  var SLOW_HEIGHTS = MAX_LABELS * 4;
   var RETRY_MS = 5000;
   var LAYERS = ['place', 'mountain_peak', 'water_name', 'park', 'poi', 'transportation_name', 'aerodrome_label'];
   // Of the points of interest, the ones a person steers by, and the first few of each tile.
@@ -219,15 +223,15 @@
     return heightM < ROTATED_M && turn > ROTATED_DEG;
   }
 
+  function touches(a, b) { return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }
+
   // Most important first, then whatever fits without touching one already
   // placed. rows: [{ order, box: [x0, y0, x1, y1] }] in pixels.
   function declutter(rows, limit) {
     var kept = [];
     rows.slice().sort(function (a, b) { return a.order - b.order; }).forEach(function (r) {
       if (kept.length >= limit) return;
-      var hit = kept.some(function (k) {
-        return r.box[0] < k.box[2] && r.box[2] > k.box[0] && r.box[1] < k.box[3] && r.box[3] > k.box[1];
-      });
+      var hit = kept.some(function (k) { return touches(r.box, k.box); });
       if (!hit) kept.push(r);
     });
     return kept;
@@ -284,15 +288,36 @@
     }
 
     function target() {
-      var hit = scene.globe.pick(viewer.camera.getPickRay(middle()), scene);
+      var ray = viewer.camera.getPickRay(middle());
+      var g = quick();
+      var hit = g ? g.pick(scene, ray) : undefined;
+      if (hit === undefined) hit = scene.globe.pick(ray, scene);
       var c = hit ? C.Cartographic.fromCartesian(hit) : viewer.camera.positionCartographic;
       return { lon: c.longitude * 180 / Math.PI, lat: c.latitude * 180 / Math.PI };
     }
 
+    // static/js/ground.js reads the height off the tile's grid; Cesium's own
+    // getHeight tests every triangle of the tile.
+    function quick() {
+      var g = global.SDAGround;
+      return g && typeof g.usable === 'function' && g.usable(scene) ? g : null;
+    }
+
+    function groundAt(carto) {
+      var g = quick();
+      var h = g ? g.height(scene, carto) : scene.globe.getHeight(carto);
+      return typeof h === 'number' && isFinite(h) ? h : undefined;
+    }
+
     function aboveGround() {
       var c = viewer.camera.positionCartographic;
-      var g = scene.globe.getHeight(c);
-      return c.height - (typeof g === 'number' && isFinite(g) ? g : 0);
+      var g = groundAt(c);
+      return c.height - (g === undefined ? 0 : g);
+    }
+
+    function clock() {
+      var p = global.performance;
+      return p && typeof p.now === 'function' ? p.now() : Date.now();
     }
 
     function clear() {
@@ -305,6 +330,9 @@
 
     function hidden(pos) {
       var cam = viewer.camera.positionWC;
+      var g = quick();
+      var seen = g ? g.blocked(scene, cam, pos) : null;
+      if (seen !== null) return seen;
       var dir = C.Cartesian3.subtract(pos, cam, new C.Cartesian3());
       var far = C.Cartesian3.magnitude(dir);
       C.Cartesian3.normalize(dir, dir);
@@ -312,45 +340,84 @@
       return !!hit && C.Cartesian3.distance(hit, cam) < far * 0.97 - 60;
     }
 
-    function draw(points) {
+    // The names that get a place, most important first: [{ p, pos, size }], or
+    // null when the view moved on before the choosing ended. Every name gets
+    // the cheap test (roughly on the screen); the ground under it and the line
+    // of sight to it are asked only for a name that could still be drawn, and
+    // the work stops every SLICE_MS to let a frame through.
+    function choose(points, seq, at) {
       var cv = scene.canvas;
       var w = cv.clientWidth || cv.width;
       var h = cv.clientHeight || cv.height;
-      var seen = {};
+      var base = groundAt(C.Cartographic.fromDegrees(at.lon, at.lat)) || 0;
       var rows = [];
       points.forEach(function (p) {
-        var key = p.name + '|' + p.cls;
-        if (seen[key]) return;
-        var carto = C.Cartographic.fromDegrees(p.lon, p.lat);
-        var ground = scene.globe.getHeight(carto);
-        var pos = C.Cartesian3.fromDegrees(p.lon, p.lat, (typeof ground === 'number' ? ground : 0) + 8);
-        var px = C.SceneTransforms.worldToWindowCoordinates(scene, pos);
-        if (!px || px.x < 0 || px.y < 0 || px.x > w || px.y > h) return;
-        seen[key] = true;
         var st = STYLES[p.cls];
-        var half = p.name.length * st[1] * 0.3 + 6;
-        rows.push({ p: p, pos: pos, size: st[1], order: st[0] * 100 + Math.min(99, p.rank),
-          box: [px.x - half, px.y - st[1] - 4, px.x + half, px.y + 4] });
+        // Relief moves a name up or down the screen, so this test is a loose one.
+        var px = C.SceneTransforms.worldToWindowCoordinates(scene, C.Cartesian3.fromDegrees(p.lon, p.lat, base + 8));
+        if (!px || px.x < -w || px.y < -h || px.x > 2 * w || px.y > 2 * h) return;
+        rows.push({ p: p, size: st[1], order: st[0] * 100 + Math.min(99, p.rank) });
       });
-      var kept = declutter(rows, MAX_LABELS * 2).filter(function (r) { return !hidden(r.pos); }).slice(0, MAX_LABELS);
-      if (!m.labels) m.labels = scene.primitives.add(new C.LabelCollection());
-      m.labels.removeAll();
-      kept.forEach(function (r) {
-        var css = INK[r.p.layer] || '#ffffff';
-        m.labels.add({
-          position: r.pos, text: r.p.name,
-          font: (r.size > 13 ? '600 ' : '500 ') + (r.size * 2) + "px 'Segoe UI', Roboto, Arial, sans-serif",
-          scale: 0.5, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4,
-          fillColor: C.Color.fromCssColorString(css), outlineColor: C.Color.fromCssColorString('rgba(0,0,0,0.75)'),
-          horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY
+      rows.sort(function (a, b) { return a.order - b.order; });
+      var left = quick() ? Infinity : SLOW_HEIGHTS;
+      var seen = {};
+      var kept = [];
+      var i = 0;
+
+      function consider(r) {
+        var key = r.p.name + '|' + r.p.cls;
+        if (seen[key]) return;
+        left--;
+        var ground = groundAt(C.Cartographic.fromDegrees(r.p.lon, r.p.lat));
+        r.pos = C.Cartesian3.fromDegrees(r.p.lon, r.p.lat, (ground === undefined ? 0 : ground) + 8);
+        var px = C.SceneTransforms.worldToWindowCoordinates(scene, r.pos);
+        if (!px || px.x < 0 || px.y < 0 || px.x > w || px.y > h) return;
+        var half = r.p.name.length * r.size * 0.3 + 6;
+        r.box = [px.x - half, px.y - r.size - 4, px.x + half, px.y + 4];
+        // rows are in order of importance, so whatever is kept already outranks this one.
+        if (kept.some(function (k) { return touches(r.box, k.box); })) return;
+        if (hidden(r.pos)) return;
+        seen[key] = true;
+        kept.push(r);
+      }
+
+      return new Promise(function (resolve) {
+        function step() {
+          if (seq !== m.seq) { resolve(null); return; }
+          var until = clock() + SLICE_MS;
+          while (i < rows.length && kept.length < MAX_LABELS && left > 0) {
+            consider(rows[i++]);
+            if (clock() > until && i < rows.length) { global.setTimeout(step, 0); return; }
+          }
+          resolve(kept);
+        }
+        step();
+      });
+    }
+
+    function draw(points, seq, at) {
+      return choose(points, seq, at).then(function (kept) {
+        if (!kept || seq !== m.seq) return m.shown;
+        if (!m.labels) m.labels = scene.primitives.add(new C.LabelCollection());
+        m.labels.removeAll();
+        kept.forEach(function (r) {
+          var css = INK[r.p.layer] || '#ffffff';
+          m.labels.add({
+            position: r.pos, text: r.p.name,
+            font: (r.size > 13 ? '600 ' : '500 ') + (r.size * 2) + "px 'Segoe UI', Roboto, Arial, sans-serif",
+            scale: 0.5, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4,
+            fillColor: C.Color.fromCssColorString(css), outlineColor: C.Color.fromCssColorString('rgba(0,0,0,0.75)'),
+            horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY
+          });
+          // Already on the ground, and not for groundsnap.js to move.
+          m.labels.get(m.labels.length - 1).sdaSnap = true;
         });
-        // Already on the ground, and not for groundsnap.js to move.
-        m.labels.get(m.labels.length - 1).sdaSnap = true;
+        m.shown = kept.length;
+        hideRaster(true);
+        if (scene.requestRender) scene.requestRender();
+        return m.shown;
       });
-      m.shown = kept.length;
-      hideRaster(true);
-      if (scene.requestRender) scene.requestRender();
     }
 
     function run() {
@@ -381,8 +448,7 @@
           if (m.failed) { m.failed = false; global.setTimeout(queue, RETRY_MS); }
           return 0;
         }
-        draw(all);
-        return m.shown;
+        return draw(all, seq, t);
       });
     }
 

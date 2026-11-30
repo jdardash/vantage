@@ -2700,7 +2700,12 @@
         }
         if (!hit && globe && globe.show !== false && typeof camera.getPickRay === 'function' && typeof globe.pick === 'function') {
           var ray = camera.getPickRay(pos);
-          if (ray) hit = globe.pick(ray, scene);
+          // The pointer asks this 25 times a second: off the tiles' grids where they
+          // can be read (static/js/ground.js), Cesium's triangle test where not.
+          var quick = ray && global.SDAGround && typeof global.SDAGround.pick === 'function'
+            ? global.SDAGround.pick(scene, ray) : undefined;
+          if (quick !== undefined) hit = quick;
+          else if (ray) hit = globe.pick(ray, scene);
         }
       } catch (err) { hit = null; }
       if (!hit && typeof camera.pickEllipsoid === 'function') {
@@ -2760,11 +2765,45 @@
         : '';
     }
 
+    // What the bar's length depends on. A view that has not changed asks the
+    // terrain nothing: the two rays below cost 10 ms and more each when low.
+    function scaleView(s) {
+      var p = camera.positionWC || camera.position || {};
+      return [p.x, p.y, p.z, camera.heading, camera.pitch, s.w, s.h, prefs.units,
+        scene.globe && scene.globe.tilesLoaded ? 1 : 0].map(function (v) {
+        return isNum(v) ? v.toFixed(3) : String(v);
+      }).join(',');
+    }
+
+    // Metres a pixel covers at the middle of the screen, from the camera's
+    // height over the ground and its tilt: no ray, so it is cheap enough for
+    // every step of a flight. null where that sum does not hold.
+    function roughMetresPerPixel(s) {
+      var g = global.SDAGround;
+      var c = camera.positionCartographic;
+      var fovy = camera.frustum && camera.frustum.fovy;
+      if (!g || typeof g.usable !== 'function' || !g.usable(scene) || !c || !isNum(fovy) || !(s.h > 0)) return null;
+      var ground = g.height(scene, c);
+      var up = c.height - (isNum(ground) ? ground : 0);
+      var down = Math.sin(-camera.pitch);
+      if (!(up > 0) || !(down > 0.08)) return null;
+      return 2 * (up / down) * Math.tan(fovy / 2) / s.h;
+    }
+
     function updateScale() {
       if (!prefs.readout) return;
       var s = canvasSize();
+      var view = scaleView(s);
+      if (view === m.scaleView) return;
       var scale = null;
-      if (s.w > 120 && s.h > 0) {
+      var low = cameraHeight() <= 50000;
+      if (low && m.moving && s.w > 120) {
+        // On the way somewhere: the exact bar is drawn when the camera stops.
+        var mpp = roughMetresPerPixel(s);
+        if (mpp === null) return;
+        scale = niceScale(mpp, 110);
+      } else if (s.w > 120 && s.h > 0) {
+        m.scaleView = view;
         // From high up the terrain under the bar does not change its length, and asking
         // every triangle of it costs 10 ms each time.
         var flat = cameraHeight() > 50000 && typeof camera.pickEllipsoid === 'function';
@@ -4694,7 +4733,8 @@
       updateScale();
       if (prefs.sun && Math.abs(simTime().getTime() - m.sunTime) > 60000) drawTerminator();
     });
-    onCesium(camera.moveStart, function () { closePopup(); });
+    onCesium(camera.moveStart, function () { m.moving = true; closePopup(); });
+    onCesium(camera.moveEnd, function () { m.moving = false; m.scaleView = ''; });
     onCesium(camera.moveEnd, function () { if (prefs.grid) drawGraticule(); });
     onCesium(scene.morphComplete, function () {
       updateModeButtons(currentMode());

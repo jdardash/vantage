@@ -59,7 +59,10 @@
     function lift(pos) {
       var carto = C.Cartographic.fromCartesian(pos);
       if (!carto || carto.height < -1 || carto.height > GROUND_M) return null;
-      var ground = scene.globe.getHeight(carto);
+      // Up to MAX_MARKS of these a pass: off the tile's grid (static/js/ground.js)
+      // where it can be read, since Cesium's own answer costs 10 ms a mark.
+      var quick = global.SDAGround;
+      var ground = quick && typeof quick.height === 'function' ? quick.height(scene, carto) : scene.globe.getHeight(carto);
       if (!isNum(ground) || Math.abs(ground) < MIN_TERRAIN_M) return null;
       return C.Cartesian3.fromRadians(carto.longitude, carto.latitude, ground + Math.max(2, carto.height));
     }

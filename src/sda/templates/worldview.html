@@ -1373,6 +1373,7 @@
 <script src="static/js/viewmode.js"></script>
 <script src="static/js/panels.js"></script>
 <script src="static/js/groundview.js"></script>
+<script src="static/js/ground.js"></script>
 <script src="static/js/flight.js"></script>
 <script src="static/js/recover.js"></script>
 <script src="static/js/mappicker.js"></script>
@@ -2008,6 +2009,9 @@ function initCesium() {
   if (typeof SDARecover !== 'undefined') {
     SDARecover.start(Cesium, viewer, { save: function () { return pageReady ? encodeShareState() : ''; } });
   }
+  // Ground heights off the tiles' grids, under Cesium's own readers as well
+  // (static/js/ground.js). ?ground=cesium leaves Cesium's in place, to compare.
+  if (window.SDAGround && !/[?&]ground=cesium\b/.test(location.search)) SDAGround.install(viewer.scene);
   viewer.imageryLayers.removeAll();
   if (window.SDACredits) SDACredits.start(Cesium, viewer);
   if (window.SDAPhotoRule) SDAPhotoRule.start(Cesium, viewer);

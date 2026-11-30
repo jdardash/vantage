@@ -82,6 +82,10 @@ CITY = (
     + tile_layer("aerodrome_label", [({"class": "international", "name": "Airport"}, 9, 9)])
 )
 
+#: A city's worth of names in one tile, 600 of them 12 pixels apart: most cannot be drawn.
+CROWD = tile_layer("place", [({"class": "village", "name": f"N{i:03d}", "rank": 10}, 60 + (i % 30) * 136, 60 + (i // 30) * 200)
+                             for i in range(600)])
+
 RUN = r"""
 var fs = require('fs'); var vm = require('vm');
 var window = this; global.window = global;
@@ -179,6 +183,40 @@ var viewer = { camera: { moveEnd: new Ev(), pitch: -0.5, positionWC: new V(7.75,
   out.offline = await P.refresh(); out.offlineRaster = rasterHidden.slice(-1)[0];
   out.listeners = viewer.camera.moveEnd.f.length;
   out.bad = P.init(null);
+  // A crowded tile, and Cesium's own height (about 10 ms a question on real terrain).
+  down = false; bytes = new Uint8Array(fs.readFileSync(process.argv[5]));   // too long for a command line
+  viewer.camera.pitch = -0.5; viewer.camera.positionCartographic.height = 5700;
+  var heights = 0; var rays = 0;
+  viewer.scene.globe.getHeight = function () { heights++; return 700; };
+  viewer.scene.globe.pick = function (ray) { rays++; return ray.origin ? null : new V(7.75, 46, 700); };
+  P.init({ viewer: viewer });
+  out.crowd = [await P.refresh(), heights];
+  // The same with the tiles' grids to read (static/js/ground.js).
+  var grid = [0, 0, 0];
+  global.SDAGround = { usable: function () { return true; }, height: function () { grid[0]++; return 700; },
+    blocked: function () { grid[1]++; return false; }, pick: function () { grid[2]++; return new V(7.75, 46, 700); } };
+  heights = 0; rays = 0;
+  P.init({ viewer: viewer });
+  out.grid = [await P.refresh(), heights, rays, grid[0], grid[1] > 0, grid[2]];
+  // A slow machine: every look at the clock is 5 ms later, so the work is cut into pieces.
+  var ticks = 0; var waits = 0; var realTimeout = global.setTimeout; var overtake = null;
+  Object.defineProperty(global, 'performance', { configurable: true, writable: true,
+    value: { now: function () { ticks += 5; return ticks; } } });
+  global.setTimeout = function (fn, ms) {
+    if (ms === 0) { waits++; if (overtake) { var go = overtake; overtake = null; go(); } }
+    return realTimeout(fn, ms);
+  };
+  P.init({ viewer: viewer });
+  out.sliced = [await P.refresh(), waits > 10];
+  // The camera moves on while the names are being chosen: the old choice is dropped.
+  P.init({ viewer: viewer });
+  var second = null; var drawn = 0;
+  var realRemove = Labels.prototype.removeAll;
+  Labels.prototype.removeAll = function () { drawn++; realRemove.call(this); };
+  overtake = function () { second = P.refresh(); };
+  var first = await P.refresh();
+  out.overtaken = [first, await second, drawn];
+  global.setTimeout = realTimeout;
   console.log(JSON.stringify(out));
   process.exit(0);
 })();
@@ -194,9 +232,11 @@ def ran(tmp_path_factory) -> dict:
         pytest.skip("node is not installed")
     path = tmp_path_factory.mktemp("placelabels") / "run.js"
     path.write_text(RUN, encoding="utf-8")
+    crowd = path.with_name("crowd.pbf")
+    crowd.write_bytes(CROWD)
     res = subprocess.run(
         [node, str(path), str(JS_DIR / "placelabels.js"), base64.b64encode(TILE).decode(),
-         base64.b64encode(CITY).decode()],
+         base64.b64encode(CITY).decode(), str(crowd)],
         capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout)
@@ -249,6 +289,28 @@ def test_names_stand_up_and_the_flat_ones_step_aside(ran):
 def test_without_the_tiles_the_flat_names_stay(ran):
     assert ran["offline"] == 0 and ran["offlineRaster"] is False
     assert ran["listeners"] == 1 and ran["bad"] is False
+
+
+def test_a_crowded_view_asks_for_few_heights(ran):
+    shown, heights = ran["crowd"]
+    assert 20 < shown <= 80
+    # One height a name froze the page for 29 s over Mount Rainier; 600 names here.
+    assert 0 < heights <= 80 * 4 + 2
+
+
+def test_with_the_grids_cesium_is_not_asked_at_all(ran):
+    shown, heights, rays, asked, sight, target = ran["grid"]
+    assert heights == 0 and rays == 0
+    # Nothing is rationed now, so the screen fills: 80 names against the slow way's fewer.
+    assert shown == 80 > ran["crowd"][0] and asked > 80 * 4
+    assert sight and target == 1
+
+
+def test_choosing_stops_for_frames_and_for_a_newer_view(ran):
+    assert ran["sliced"] == [80, True]
+    first, second, drawn = ran["overtaken"]
+    assert first == 0 and second == 80
+    assert drawn == 1  # the overtaken pass drew nothing
 
 
 def test_registered_on_the_page():

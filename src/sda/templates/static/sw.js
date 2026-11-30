@@ -134,6 +134,7 @@ var SHELL = [
   './static/js/earthui.js',
   './static/js/panels.js',
   './static/js/groundview.js',
+  './static/js/ground.js',
   './static/js/flight.js',
   './static/js/recover.js',
   './static/js/mappicker.js',
