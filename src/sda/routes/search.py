@@ -80,7 +80,8 @@ GUESS_REAL_TYPES = frozenset({
 })
 #: Parts of a city. Nominatim rates them, so there the rating decides (measured 2026-11-30:
 #: Ginza 0.57, Changi 0.45, Haneda 0.38; a quarter called "San Fransisco" in Ecuador 0.13).
-#: Photon gives no rating, and a district of the typed name then stands: Ginza is not Giza.
+#: Photon gives no rating, and a district of the typed name then stands when it is Photon's
+#: first answer: it leads with Tokyo's quarter for "ginza" and with a hamlet for "san fransisco".
 GUESS_DISTRICT_TYPES = frozenset({"suburb", "quarter", "neighbourhood", "city_district"})
 #: An airport is asked for by one word of its name: Haneda, Changi, Heathrow.
 GUESS_WORD_TYPES = frozenset({"aerodrome"})
@@ -609,10 +610,10 @@ def spelling_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> dict[st
       spacecraft before it is Shenzhen);
     - the geocoder returned a place of note that has the typed name (a town called
       Tianzhou) or that it holds to be the answer under another name (Munich for
-      München), a district of the typed name that Photon found (it does not rate
-      places, so Ginza cannot be told from a quarter nobody means), or an airport with
-      the typed word in its name (Haneda Airport). A street, a shop or a hamlet does
-      not count: see ``GUESS_REAL_TYPES``;
+      München), a district of the typed name that Photon answered first (it does not
+      rate places; Ginza leads its answer, a quarter nobody means does not), or an
+      airport with the typed word in its name (Haneda Airport). A street, a shop or a
+      hamlet does not count: see ``GUESS_REAL_TYPES``;
     - the geocoder led with the city itself (it knows Tokio).
 
     The row carries ``guess`` so the list can say "did you mean".
@@ -622,12 +623,13 @@ def spelling_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> dict[st
         if kind != "place" and any(row["tier"] <= TIER_WORD for row in rows):
             return None
     places = groups.get("place", [])
-    for row in places:
+    for index, row in enumerate(places):
         named = name_tier(_short_name(row), typed)
         if (row["tier"] == TIER_EXACT or named == TIER_EXACT) and _of_note(row):
             return None
         sort = _kind(row)
-        if named == TIER_EXACT and sort in GUESS_DISTRICT_TYPES and _rating(row) is None:
+        if (named == TIER_EXACT and sort in GUESS_DISTRICT_TYPES and _rating(row) is None
+                and _answered_first(row, index)):
             return None
         if 0 <= named <= TIER_WORD and sort in GUESS_WORD_TYPES:
             return None
@@ -667,6 +669,12 @@ def _short_name(row: dict[str, Any]) -> str:
 
 def _kind(row: dict[str, Any]) -> str:
     return str((row.get("extra") or {}).get("type") or "").lower()
+
+
+def _answered_first(row: dict[str, Any], index: int) -> bool:
+    """Whether the geocoder put this row first; the list here is sorted by tier."""
+    rank = (row.get("extra") or {}).get("rank")
+    return (rank if isinstance(rank, int) and not isinstance(rank, bool) else index) == 0
 
 
 def _rating(row: dict[str, Any]) -> float | None:

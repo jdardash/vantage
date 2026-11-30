@@ -256,13 +256,16 @@ def english(dic: str) -> list[str]:
 
 
 def meant(candidates: list[str], cities_file: Path,
-          others: dict[str, set[str]] | None = None) -> list[str]:
+          others: dict[str, set[str]] | None = None, also: list[str] | None = None) -> list[str]:
     """The folded candidates the matcher would correct to a city in *cities_file*.
 
     *others* (from ``other_names``) are candidates too, with one exception: a name
     the matcher corrects to the very city it is a name of is left out, so it stays
     corrected. "Praha" must not become Praia; "Cincinatti" should become Cincinnati.
     A name that is also a candidate in its own right (a word, a smaller place) is kept.
+
+    *also* (airport names) are candidates with the same exception: "Milano" is in an
+    airport's name and is Milan all the same.
     """
     src = str(Path(__file__).resolve().parents[1] / "src")
     if src not in sys.path:
@@ -278,12 +281,13 @@ def meant(candidates: list[str], cities_file: Path,
         for other, cities in (others or {}).items():
             owners.setdefault(citynames.fold(other), set()).update(
                 citynames.fold(c) for c in cities)
+        weak = {citynames.fold(c) for c in also or ()}
         kept = []
-        for f in sorted((folded | set(owners)) - {""}):
+        for f in sorted((folded | weak | set(owners)) - {""}):
             city = citynames.nearest(f)
             if city is None:
                 continue
-            if f not in folded and citynames.fold(city.name) in owners[f]:
+            if f not in folded and citynames.fold(city.name) in owners.get(f, ()):
                 continue
             kept.append(f)
         return kept
@@ -346,7 +350,8 @@ def main(argv: list[str] | None = None) -> int:
     out, meant_out = Path(args.out), Path(args.meant_out)
     _write(out, lines)
     others = other_names(cities)
-    kept = meant(names + words + fields + short_and_long(names + fields), out, others)
+    kept = meant(names + words + short_and_long(names), out, others,
+                 also=fields + short_and_long(fields))
     _write(meant_out, kept)
     print(f"{len(lines)} cities of {MIN_POPULATION:,} people or more -> {out} "
           f"({out.stat().st_size:,} bytes)")

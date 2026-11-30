@@ -504,6 +504,15 @@ def test_an_airport_or_a_district_named_with_the_typed_word_is_not_a_misspelled_
     assert guess("haneda", _place("Haneda", "quarter", importance=0.13)) == "Handa"
     assert guess("haneda", _place("Haneda", "quarter")) is None
     assert guess("haneda", _place("Haneda", "Neighbourhood")) is None
+    # Only as the geocoder's first answer: Photon leads with a hamlet for "san fransisco"
+    # and has quarters of that name further down. The rows arrive sorted by tier.
+    hamlet = _place("Haneda", "hamlet")
+    assert guess("haneda", hamlet, _place("Haneda", "quarter")) == "Handa"
+    first = _place("Haneda", "quarter")
+    first["extra"]["rank"], hamlet["extra"]["rank"] = 0, 1
+    assert guess("haneda", hamlet, first) is None
+    # An airport that is not named with the word says nothing about it.
+    assert guess("haneda", _place("Chofu Airport", "aerodrome")) == "Handa"
     assert guess("haneda", _place("Haneda", "hamlet")) == "Handa"
     assert guess("haneda", _place("Haneda East", "suburb")) == "Handa"
     assert guess("changi", _place("Singapore Changi Airport", "aerodrome",

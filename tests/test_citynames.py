@@ -23,6 +23,7 @@ MEANT = {
     "Philadelpia": "Philadelphia", "SEATLE": "Seattle", "Sao Paolo": "São Paulo",
     "mexico ctiy": "Mexico City", "johanesburg": "Johannesburg", "Edimburgh": "Edinburgh",
     "Düsseldorff": "Düsseldorf", "bankok": "Bangkok", "instanbul": "Istanbul",
+    "milano": "Milan", "archangelsk": "Arkhangel\u2019sk",   # in an airport's name, and the city
 }
 
 # Read as meant: a city spelled right, the start of one still being typed, text too
@@ -31,6 +32,7 @@ LEFT_ALONE = [
     "Phoenix", "phoenix", "new york", "New York City", "São Paulo", "sao paulo", "Paris",
     "phoen", "san franc", "los ang", "amsterd",
     "pittsburg", "Edinburg",                  # real towns, and the start of a city's name
+    "teran", "anahim",                        # words of airports' names, a letter from a city
     "taian", "Tai'an", "ustkamenogorsk",      # a city's name with its mark left out
     "rome", "pari", "oslo", "iss", "",
     "hubble", "starlink", "zzqxj", "25544", "39.74, -104.99", "mount rainier",
@@ -252,6 +254,9 @@ def test_the_build_script_keeps_the_names_and_words_the_matcher_would_correct(tm
     # whatever it belongs to when it is also a word or a place in its own right.
     others = {"Konia": {"Konya"}, "Parys": {"Paris"}, "Kenya": {"Konya"}, "Koniya": {"Qonya"}}
     assert build.meant(["Kenya", "zzqxj"], big, others) == ["kenya", "koniya"]
+    # An airport's word is kept the same way: not when it is the city under another name.
+    assert build.meant(["Kenya"], big, others, also=["Konia", "Parys", "Parks", "Konya"]) == [
+        "kenya", "koniya", "parks"]
     assert citynames.DATA_PATH is before and citynames.closest("pheonix") is not None
 
 

@@ -7,7 +7,8 @@ Everything about the upstream (Photon, cache, spacing) is in :mod:`sda.photon`.
 A misspelled big city gets the same "did you mean" row here as in the full search
 (:func:`sda.routes.search.lead_with_guess`), on top of what Photon answered. When
 Photon did not answer there is none: without its rows nothing says whether the text
-is an airport or a district spelled right, and the full search on Enter still asks.
+is an airport or a district spelled right. Enter then runs the full search, which
+asks Nominatim and adds the guess by its rows.
 """
 
 from __future__ import annotations

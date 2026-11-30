@@ -279,14 +279,12 @@ def test_no_city_is_suggested_for_an_airport_or_a_district_spelled_right(upstrea
     assert names("haneda", airport, district) == ["Haneda Airport", "Haneda"]
     assert names("changi", _feature("Singapore Changi Airport", "aeroway", "aerodrome"),
                  _feature("Changi", "place", "suburb")) == ["Singapore Changi Airport", "Changi"]
-    # Measured 2026-11-30: Photon answers "ginza" with Tokyo's quarter and "san fransisco"
-    # with a quarter in Ecuador, and rates neither. Both stand; the full search, which has
-    # Nominatim's rating, still corrects the second.
+    # Measured 2026-11-30: Photon rates nothing. It answers "ginza" with Tokyo's quarter
+    # first, and "san fransisco" with a hamlet in Ecuador, then quarters of that name.
     assert names("ginza") == ["Giza"]
     assert names("ginza", _feature("Ginza", "place", "quarter", city="Tokyo")) == ["Ginza"]
-    assert names("san fransisco", _feature("San Fransisco", "place", "quarter")) == [
-        "San Fransisco"]
     assert names("san fransisco", _feature("San Fransisco", "place", "hamlet"),
+                 _feature("San Fransisco", "place", "quarter"),
                  _feature("San Fransisco del Vergel", "place", "village"))[0] == "San Francisco"
 
 
