@@ -2246,7 +2246,13 @@ var satEngine = {
   workerLastPost: 0,
   workerFailed: false,
   workerHz: 20,
+  catalogPostedAt: null, // performance.now() when the worker was last sent a catalog
 };
+// How long the dots wait for the worker to read a catalog before the main thread
+// propagates them itself. The worker takes about 0.7 s for 32,781 objects on a
+// laptop; the main thread doing the same work blocks three frames for it and
+// keeps a second copy of every record.
+var SAT_WORKER_WAIT_MS = 4000;
 var selectedOrbitEntity = null;
 var selectedGroundTrackEntity = null;
 
@@ -2311,6 +2317,7 @@ function postCatalogToWorker() {
   satEngine.workerReady = false;
   satEngine.workerPending = false;
   satEngine.workerBuffer = null;
+  satEngine.catalogPostedAt = performance.now();
   satEngine.worker.postMessage({ type: 'catalog', sats: payload });
 }
 
@@ -2588,6 +2595,10 @@ function satEngineFrame() {
         buf ? [buf] : []
       );
     }
+  } else if (satEngine.worker && !satEngine.workerFailed && satEngine.catalogPostedAt !== null &&
+      nowMs - satEngine.catalogPostedAt < SAT_WORKER_WAIT_MS) {
+    // The worker is reading the catalog it was just sent. The dots wait for it:
+    // doing its work here as well would stall the frames the globe starts in.
   } else {
     // Fallback: round-robin on the main thread, as before the worker existed.
     var when = simNow();

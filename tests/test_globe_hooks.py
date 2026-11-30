@@ -32,6 +32,8 @@ LIFTED = (
     "refreshSatVisibility",
     "applyServerTrack",
     "releaseServerTracked",
+    "satEngineFrame",
+    "postCatalogToWorker",
 )
 
 PANEL_SECTION = ("// ===== CONJUNCTION DETAIL PANEL =====", "// ===== TIMELINE STRIP =====")
@@ -191,6 +193,56 @@ const out = {};
     owned: a.serverTracked && b.serverTracked,
     hiddenStillTracked: a.lastAlt === 500 && a.point.position !== null,
   };
+})();
+
+// Start-up: the worker has been sent the catalog and has not answered yet.
+(function () {
+  function world(worker) {
+    const box = makeWorld();
+    const w = { box: box, now: 1000, built: 0, posted: [], sats: [sat(), sat(), sat()] };
+    box.performance = { now: function () { return w.now; } };
+    box.SAT_WORKER_WAIT_MS = input.wait;
+    box.simNow = function () { return new Date(0); };
+    box.satellite.gstime = function () { return 0; };
+    box.rebuildSatLabels = function () {};
+    box.updateRosterReadouts = function () {};
+    box.satrecFor = function (s) { w.built++; return s.satrec || (s.satrec = {}); };
+    Object.assign(box.satEngine, {
+      active: true, sats: w.sats, batchDivisor: 1, cursor: 0, lastLabelRebuild: 0,
+      worker: worker ? { postMessage: function (m) { w.posted.push(m.type); } } : null,
+      workerReady: false, workerFailed: false, workerPending: false, workerLastPost: 0,
+      workerHz: 20, catalogPostedAt: null,
+    });
+    if (worker) box.postCatalogToWorker();
+    w.frame = function (at) { w.now = at; box.satEngineFrame(); };
+    w.state = function () {
+      return { built: w.built, shows: shows(w.sats), posted: w.posted.slice() };
+    };
+    return w;
+  }
+  out.startup = {};
+
+  let w = world(true);
+  w.frame(1016);
+  out.startup.waiting = w.state();
+  w.frame(1000 + input.wait - 1);
+  out.startup.late = w.state();
+  w.box.satEngine.workerReady = true;
+  w.frame(1000 + input.wait + 500);
+  out.startup.answered = w.state();
+
+  w = world(true);
+  w.frame(1000 + input.wait + 1);
+  out.startup.gave_up = w.state();
+
+  w = world(true);
+  w.box.satEngine.workerFailed = true;
+  w.frame(1016);
+  out.startup.failed = w.state();
+
+  w = world(false);
+  w.frame(1016);
+  out.startup.no_worker = w.state();
 })();
 
 // The conjunction detail panel, the whole section of the page.
@@ -436,6 +488,7 @@ def page() -> str:
 def run(page) -> dict:
     opens, closes = PANEL_SECTION
     payload = {
+        "wait": int(re.search(r"\nvar SAT_WORKER_WAIT_MS = (\d+);", page).group(1)),
         "source": "\n".join(_function_source(page, name) for name in LIFTED),
         "record": _record_literal(page),
         "panel": page[page.index(opens) : page.index(closes)],
@@ -489,6 +542,25 @@ def test_server_track_feed_honours_the_flag(run):
     assert server["second"] == [False, True], "the flag is read on every message"
     assert server["hiddenStillTracked"] is True
     assert server["layerOff"] == [False, False]
+
+
+def test_the_dots_wait_for_the_worker_to_read_the_catalog(run):
+    """The main thread used to propagate the whole catalog itself in the 0.7 s the worker
+    takes to read it: three blocked frames at start-up and a second copy of every record."""
+    start = run["startup"]
+    nothing = {"built": 0, "shows": [False] * 3, "posted": ["catalog"]}
+    assert start["waiting"] == nothing
+    assert start["late"] == nothing, "inside the limit it still waits"
+    assert start["answered"] == {"built": 0, "shows": [False] * 3,
+                                 "posted": ["catalog", "positions"]}
+
+
+def test_a_worker_that_does_not_answer_is_not_waited_for_past_the_limit(run):
+    start = run["startup"]
+    here = {"built": 3, "shows": [True] * 3}
+    assert start["gave_up"] == {**here, "posted": ["catalog"]}
+    assert start["failed"] == {**here, "posted": ["catalog"]}
+    assert start["no_worker"] == {**here, "posted": []}
 
 
 def test_refresh_shows_a_dot_only_the_server_feed_has_placed(run):
