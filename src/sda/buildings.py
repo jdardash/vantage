@@ -7,8 +7,16 @@ extrudes them when no Google Photorealistic 3D Tiles are available, which is
 the case whenever neither a Google key nor a free Cesium ion token is set.
 
 Boxes are rounded outward to 0.001 degrees and each rounded box is cached for
-24 hours, so a camera moving about one district asks Overpass once. A failed
-answer is never cached and comes back as a sentence, not an empty layer.
+24 hours, so a camera moving about one district asks Overpass once.
+
+The public Overpass servers are busy for hours at a time. When none of them
+answers, the footprints come from OpenFreeMap's vector tiles instead
+(``sda.buildingtiles``): the same OpenStreetMap buildings with a height, without
+names, kinds or level counts. That answer says so (``source``, the attribution
+and ``height_from`` "tiles") and is kept for ten minutes, so Overpass is asked
+again once it has rested. Only when both give nothing does the answer carry a
+sentence instead of buildings, and then a box seen earlier is drawn from what
+was last known rather than left empty.
 """
 
 from __future__ import annotations
@@ -19,13 +27,14 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from sda import overpass
+from sda import buildingtiles, overpass
 
 USER_AGENT = "vantage/0.2 (worldview 3D buildings)"
 
 MAX_SPAN_DEG = 0.02
 GRID_DEG = 0.001
 CACHE_TTL_S = 24 * 3600.0
+FALLBACK_TTL_S = 600.0
 CACHE_MAX = 256
 MAX_BUILDINGS = 3000
 
@@ -38,12 +47,16 @@ UNAVAILABLE = (
     "OpenStreetMap buildings did not load (the free Overpass servers are busy or "
     "offline); move the map to try again."
 )
+OVERPASS = "overpass"
+TILES = "openfreemap"
 
 _HEIGHT_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(m|metres|meters|ft|feet)?\s*$", re.IGNORECASE)
 _GENERIC = {"yes", "true", "1"}
 
-# rounded box -> (monotonic time, rows, truncated)
-_cache: dict[tuple[float, float, float, float], tuple[float, list[dict[str, Any]], bool]] = {}
+Box = tuple[float, float, float, float]
+
+# rounded box -> (monotonic time, rows, truncated, source)
+_cache: dict[Box, tuple[float, list[dict[str, Any]], bool, str]] = {}
 
 
 def clear_cache() -> None:
@@ -245,23 +258,48 @@ async def fetch_overpass(query: str) -> dict[str, Any] | None:
     return data
 
 
-async def _box_buildings(
-    box: tuple[float, float, float, float],
-) -> tuple[list[dict[str, Any]], bool, bool]:
-    """(rows, truncated, ok) for one rounded box, from the cache when fresh."""
-    now = time.monotonic()
-    hit = _cache.get(box)
-    if hit is not None and now - hit[0] < CACHE_TTL_S:
-        return hit[1], hit[2], True
-    data = await fetch_overpass(overpass_query(box))
-    if data is None:
-        return [], False, False
-    rows = parse_buildings(data)
-    truncated = len(data.get("elements") or []) >= MAX_BUILDINGS
+async def fetch_tiles(box: Box) -> tuple[list[dict[str, Any]], bool] | None:
+    """(rows, truncated) from OpenFreeMap's vector tiles, or None (see sda.buildingtiles)."""
+    return await buildingtiles.fetch(box, MAX_BUILDINGS, USER_AGENT)
+
+
+def _keep(box: Box, rows: list[dict[str, Any]], truncated: bool, source: str) -> None:
+    _cache.pop(box, None)
     if len(_cache) >= CACHE_MAX:
         _cache.pop(next(iter(_cache)))
-    _cache[box] = (now, rows, truncated)
-    return rows, truncated, True
+    _cache[box] = (time.monotonic(), rows, truncated, source)
+
+
+async def _box_buildings(box: Box) -> tuple[list[dict[str, Any]], bool, str, bool]:
+    """(rows, truncated, source, ok) for one rounded box, from the cache when fresh.
+
+    Overpass first, the vector tiles when it gives nothing; the tiles first while
+    every Overpass server is resting after a failure. When neither answers, a
+    box seen before comes back as it was last known, with ok False.
+    """
+    hit = _cache.get(box)
+    if hit is not None:
+        life = CACHE_TTL_S if hit[3] == OVERPASS else FALLBACK_TTL_S
+        if time.monotonic() - hit[0] < life:
+            return hit[1], hit[2], hit[3], True
+    query = overpass_query(box)
+    rested = not overpass.all_resting()
+    data = await fetch_overpass(query) if rested else None
+    if data is None:
+        tiled = await fetch_tiles(box)
+        if tiled is not None:
+            _keep(box, tiled[0], tiled[1], TILES)
+            return tiled[0], tiled[1], TILES, True
+        if not rested:
+            data = await fetch_overpass(query)  # the tiles gave nothing either: ask anyway
+    if data is None:
+        if hit is not None:
+            return hit[1], hit[2], hit[3], False
+        return [], False, "", False
+    rows = parse_buildings(data)
+    truncated = len(data.get("elements") or []) >= MAX_BUILDINGS
+    _keep(box, rows, truncated, OVERPASS)
+    return rows, truncated, OVERPASS, True
 
 
 async def lookup(south: float, west: float, north: float, east: float) -> dict[str, Any]:
@@ -270,9 +308,12 @@ async def lookup(south: float, west: float, north: float, east: float) -> dict[s
     seen: set[str] = set()
     truncated = False
     failed = False
+    sources: set[str] = set()
     for part in split_box(south, west, north, east):
-        got, cut, ok = await _box_buildings(rounded_box(*part))
+        got, cut, source, ok = await _box_buildings(rounded_box(*part))
         failed = failed or not ok
+        if source:
+            sources.add(source)
         truncated = truncated or cut
         for row in got:
             if row["id"] not in seen:
@@ -282,7 +323,11 @@ async def lookup(south: float, west: float, north: float, east: float) -> dict[s
         "buildings": rows,
         "count": len(rows),
         "truncated": truncated,
-        "attribution": ATTRIBUTION,
+        "attribution": "; ".join(
+            text for name, text in ((OVERPASS, ATTRIBUTION), (TILES, buildingtiles.ATTRIBUTION))
+            if name in sources
+        ) or ATTRIBUTION,
+        "source": "+".join(sorted(sources)) or OVERPASS,
     }
     if failed:
         out["error"] = UNAVAILABLE

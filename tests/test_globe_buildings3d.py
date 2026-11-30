@@ -344,6 +344,23 @@ await settle();
 return { said: said, retried: buildingCalls().length, count: ents().length };
 """)
 
+scenario("osm_tiles", r"""
+// Overpass busy: the server answers from OpenFreeMap's vector tiles and says so.
+setCamera(v, 8.58719, 12.00949, 465);
+route('/api/buildings', { buildings: [
+  { id: 'tile/14/8582/7641/3.0', name: '', kind: 'building', height_m: 21, height_from: 'tiles', levels: null,
+    ring: [[8.587, 12.009], [8.5872, 12.009], [8.5872, 12.0092], [8.587, 12.0092], [8.587, 12.009]] }
+], count: 1, truncated: true, source: 'openfreemap',
+  attribution: 'Buildings: OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap contributors (ODbL)' });
+SDABuildings3D.init(ctx);
+SDABuildings3D.setConfig({});
+await SDABuildings3D.setCityMode(true);
+await settle();
+var e = ents();
+return { count: e.length, id: e[0].id, name: e[0].name, rows: e[0].properties.detail_rows,
+  extruded: e[0].polygon.extrudedHeight, credit: credit(), status: mount.textContent };
+""")
+
 scenario("auto", r"""
 var SNACKS = [];
 window.SDAEarthUI = { snack: function (t) { SNACKS.push(t); } };
@@ -559,6 +576,19 @@ def test_city_mode_names_hidden_layers(ran):
 def test_hidden_names_are_the_labels_the_panels_show():
     assert f"'{NASA_LABEL}'" in (JS_DIR / "nasaimagery.js").read_text(encoding="utf-8")
     assert f"'{RADAR_LABEL}'" in (JS_DIR / "weather.js").read_text(encoding="utf-8")
+
+
+def test_buildings_from_the_vector_tiles_say_where_they_came_from(ran):
+    r = value(ran, "osm_tiles")
+    assert (r["count"], r["id"], r["name"], r["extruded"]) == (1, "bld-tile/14/8582/7641/3.0", "Building", 21)
+    rows = dict(r["rows"])
+    assert rows["HEIGHT"] == "21 m (from the map tiles)"
+    assert rows["SOURCE"] == "OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap"
+    assert "Overpass servers were busy" in rows["NOTE"]
+    assert "OSM ID" not in rows and "LEVELS" not in rows and "KIND" not in rows
+    assert r["credit"] == "OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap"
+    assert "the tallest 3,000 of a dense area" in r["status"]
+    assert "from the map tiles while the Overpass servers are busy" in r["status"]
 
 
 def test_google_tiles_failure_falls_back_to_osm(ran):

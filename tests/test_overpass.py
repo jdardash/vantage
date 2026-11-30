@@ -72,6 +72,20 @@ def test_a_mirror_answers_and_the_failed_server_rests(servers, monkeypatch):
     assert asked[-1] == "overpass-api.de"
 
 
+def test_all_resting_only_while_every_server_has_just_failed(servers, monkeypatch):
+    answers, asked = servers
+    assert overpass.all_resting() is False
+    answers["overpass-api.de"] = 502
+    answers["overpass.private.coffee"] = OK
+    ask()
+    assert overpass.all_resting() is False            # the mirror answered
+    answers["overpass.private.coffee"] = 429
+    assert ask() == (None, "busy") and overpass.all_resting() is True
+    later = overpass.time.monotonic() + overpass.REST_S + 1
+    monkeypatch.setattr(overpass.time, "monotonic", lambda: later)
+    assert overpass.all_resting() is False
+
+
 @pytest.mark.parametrize("bad", [{"remark": "runtime error: Query timed out"}, [1], 504])
 def test_partial_and_odd_answers_move_on(servers, bad):
     answers, asked = servers

@@ -17,7 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sda import buildings, hostthrottle
+from sda import buildings, hostthrottle, overpass
 from sda.buildings import building_height_m, parse_buildings
 from sda.routes.buildings import router
 
@@ -40,11 +40,37 @@ class FakeOverpass:
         return self.answer
 
 
+class FakeTiles:
+    """Stands in for sda.buildings.fetch_tiles (OpenFreeMap) and keeps every box."""
+
+    def __init__(self) -> None:
+        self.answer: tuple[list[dict], bool] | None = None
+        self.boxes: list[tuple] = []
+
+    async def __call__(self, box: tuple) -> tuple[list[dict], bool] | None:
+        self.boxes.append(box)
+        return self.answer
+
+
+TILED = [{"id": "tile/14/8583/7641/0.0", "name": "", "kind": "building", "height_m": 12.0,
+          "height_from": "tiles", "levels": None,
+          "ring": [[8.587, 12.009], [8.5872, 12.009], [8.5872, 12.0092], [8.587, 12.009]]}]
+
+
 @pytest.fixture
-def fake_overpass(monkeypatch: pytest.MonkeyPatch) -> FakeOverpass:
+def fake_tiles(monkeypatch: pytest.MonkeyPatch) -> FakeTiles:
+    """The second source, silent unless a test gives it an answer."""
+    fake = FakeTiles()
+    monkeypatch.setattr(buildings, "fetch_tiles", fake)
+    return fake
+
+
+@pytest.fixture
+def fake_overpass(monkeypatch: pytest.MonkeyPatch, fake_tiles: FakeTiles) -> FakeOverpass:
     fake = FakeOverpass(kano())
     monkeypatch.setattr(buildings, "fetch_overpass", fake)
     buildings.clear_cache()
+    overpass.reset()
     return fake
 
 
@@ -161,7 +187,7 @@ def test_answers_are_cached_per_rounded_box(client, fake_overpass):
     assert len(fake_overpass.queries) == 1
 
 
-def test_overpass_failure_is_a_sentence(client, fake_overpass):
+def test_overpass_failure_is_a_sentence(client, fake_overpass, fake_tiles):
     fake_overpass.answer = None
     r = client.get("/api/buildings", params=KANO_BOX)
     assert r.status_code == 200
@@ -172,6 +198,74 @@ def test_overpass_failure_is_a_sentence(client, fake_overpass):
     fake_overpass.answer = kano()
     r = client.get("/api/buildings", params=KANO_BOX)
     assert r.json()["count"] == 40 and len(fake_overpass.queries) == 2
+    assert len(fake_tiles.boxes) == 1  # the tiles were asked once, when Overpass gave nothing
+
+
+def test_the_tiles_answer_when_overpass_does_not(client, fake_overpass, fake_tiles, monkeypatch):
+    fake_overpass.answer = None
+    fake_tiles.answer = (TILED, False)
+    body = client.get("/api/buildings", params=KANO_BOX).json()
+    assert "error" not in body and body["count"] == 1 and body["source"] == "openfreemap"
+    assert body["buildings"][0]["height_from"] == "tiles"
+    assert "OpenFreeMap" in body["attribution"] and "OpenMapTiles" in body["attribution"]
+    assert "OpenStreetMap" in body["attribution"] and "Overpass" not in body["attribution"]
+    assert fake_tiles.boxes == [(12.004, 8.582, 12.015, 8.593)]
+    # Kept for ten minutes: neither source is asked again inside them.
+    fake_overpass.answer = kano()
+    assert client.get("/api/buildings", params=KANO_BOX).json()["source"] == "openfreemap"
+    assert len(fake_overpass.queries) == 1 and len(fake_tiles.boxes) == 1
+    # After them Overpass is asked again, and its fuller answer takes the box for a day.
+    start = time.monotonic()
+    monkeypatch.setattr(buildings.time, "monotonic", lambda: start + buildings.FALLBACK_TTL_S + 1)
+    body = client.get("/api/buildings", params=KANO_BOX).json()
+    assert body["count"] == 40 and body["source"] == "overpass"
+    assert body["attribution"] == buildings.ATTRIBUTION
+    monkeypatch.setattr(buildings.time, "monotonic", lambda: start + 3 * buildings.FALLBACK_TTL_S)
+    assert client.get("/api/buildings", params=KANO_BOX).json()["count"] == 40
+    assert len(fake_overpass.queries) == 2 and len(fake_tiles.boxes) == 1
+
+
+def test_while_every_overpass_server_rests_the_tiles_are_asked_first(
+        client, fake_overpass, fake_tiles, monkeypatch):
+    monkeypatch.setattr(overpass, "all_resting", lambda: True)
+    fake_tiles.answer = (TILED, False)
+    assert client.get("/api/buildings", params=KANO_BOX).json()["source"] == "openfreemap"
+    assert fake_overpass.queries == []
+    # The tiles down as well: Overpass is asked anyway rather than nobody.
+    buildings.clear_cache()
+    fake_tiles.answer = None
+    body = client.get("/api/buildings", params=KANO_BOX).json()
+    assert body["count"] == 40 and body["source"] == "overpass" and len(fake_overpass.queries) == 1
+
+
+def test_with_both_down_a_box_seen_before_is_drawn_as_last_known(
+        client, fake_overpass, fake_tiles, monkeypatch):
+    assert client.get("/api/buildings", params=KANO_BOX).json()["count"] == 40
+    start = time.monotonic()
+    monkeypatch.setattr(buildings.time, "monotonic", lambda: start + buildings.CACHE_TTL_S + 1)
+    fake_overpass.answer = None
+    body = client.get("/api/buildings", params=KANO_BOX).json()
+    assert body["count"] == 40 and body["error"].startswith("OpenStreetMap buildings did not load")
+    assert len(fake_overpass.queries) == 2 and len(fake_tiles.boxes) == 1
+    # Nothing was refreshed by that: the next request asks both again.
+    client.get("/api/buildings", params=KANO_BOX)
+    assert len(fake_overpass.queries) == 3 and len(fake_tiles.boxes) == 2
+
+
+def test_a_box_across_the_antimeridian_names_both_sources(
+        client, fake_overpass, fake_tiles, monkeypatch):
+    answers = iter([kano(), None])
+
+    async def one_half_each(query: str) -> dict | None:
+        return next(answers)
+
+    monkeypatch.setattr(buildings, "fetch_overpass", one_half_each)
+    fake_tiles.answer = (TILED, False)
+    body = client.get("/api/buildings", params={
+        "south": 12.0, "west": 179.995, "north": 12.01, "east": -179.995}).json()
+    assert body["source"] == "openfreemap+overpass" and body["count"] == 41
+    both = buildings.ATTRIBUTION + "; " + buildings.buildingtiles.ATTRIBUTION
+    assert body["attribution"] == both
 
 
 def test_route_is_registered_on_the_app():

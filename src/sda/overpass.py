@@ -50,6 +50,16 @@ def servers() -> list[str]:
     return out
 
 
+def all_resting() -> bool:
+    """True while every server has failed within ``REST_S``.
+
+    A caller with a second source asks that one first then, instead of spending a
+    timeout on a server that was down a minute ago.
+    """
+    now = time.monotonic()
+    return all(now < _resting.get(u, 0.0) for u in servers())
+
+
 def order() -> list[str]:
     """The servers to try: rested ones first, then the rest so a query is never refused."""
     now = time.monotonic()

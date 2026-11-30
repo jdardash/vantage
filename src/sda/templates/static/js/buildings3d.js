@@ -47,6 +47,8 @@
     'cities. Without one the buildings are OpenStreetMap footprints, raised by their height ' +
     'tag, else 3.2 m a level, else 8 m.';
   var OSM_CREDIT = 'OpenStreetMap contributors (ODbL)';
+  // The server's second source, used while the Overpass servers are busy (sda.buildingtiles).
+  var TILE_CREDIT = 'OpenFreeMap (c) OpenMapTiles, data from OpenStreetMap';
   var CREDITS = {
     'google-key': 'Google Photorealistic 3D Tiles',
     'google-ion': 'Google Photorealistic 3D Tiles through Cesium ion'
@@ -147,7 +149,16 @@
   function detailRows(b) {
     var h = Number(b.height_m);
     var how = b.height_from === 'height' ? ' (tagged)'
-      : b.height_from === 'levels' ? ' (from ' + b.levels + ' levels)' : ' (not tagged, assumed)';
+      : b.height_from === 'levels' ? ' (from ' + b.levels + ' levels)'
+      : b.height_from === 'tiles' ? ' (from the map tiles)' : ' (not tagged, assumed)';
+    // A footprint from the vector tiles has a height and nothing else: say so, not "not tagged".
+    if (String(b.id).indexOf('tile/') === 0) {
+      return [
+        ['HEIGHT', fmtHeight(h) + how],
+        ['SOURCE', TILE_CREDIT],
+        ['NOTE', 'The Overpass servers were busy, so this came from the map tiles: no name, kind or level count.']
+      ];
+    }
     return [
       ['KIND', titleKind(b.kind)],
       ['HEIGHT', fmtHeight(h) + how],
@@ -206,11 +217,19 @@
 
     // The credit line (static/js/credits.js): buildings while any are drawn, and Google's
     // name with its logo box, which both contracts want on screen, while its tiles are.
+    // Who the drawn boxes came from: Overpass, the vector tiles, or some of each.
+    function creditText() {
+      var tiled = 0;
+      m.boxes.forEach(function (box) { if (box.tiled) tiled++; });
+      if (!tiled) return OSM_CREDIT;
+      return tiled === m.boxes.length ? TILE_CREDIT : OSM_CREDIT + '; ' + TILE_CREDIT;
+    }
+
     function creditBuildings() {
       var credits = global.SDACredits;
       if (!credits) return;
       var drawn = m.layer === 'osm' && m.ds && m.ds.show !== false && buildingCount() > 0;
-      credits.set('buildings', 'Buildings', drawn ? OSM_CREDIT : '');
+      credits.set('buildings', 'Buildings', drawn ? creditText() : '');
     }
 
     function creditGoogle(on) {
@@ -488,7 +507,7 @@
       });
     }
 
-    function addBox(key, list) {
+    function addBox(key, list, tiled) {
       var ids = [];
       (list || []).forEach(function (b) {
         if (!b || b.id == null) return;
@@ -500,7 +519,7 @@
         m.refs[id] += 1;
         ids.push(id);
       });
-      m.boxes.push({ key: key, ids: ids });
+      m.boxes.push({ key: key, ids: ids, tiled: !!tiled });
       while (m.boxes.length > KEEP_BOXES) dropBox(m.boxes.shift());
     }
 
@@ -561,11 +580,13 @@
         }
         m.retryKey = null;
         clearRetry();
-        addBox(box.key, list);
+        var tiled = !!data && String(data.source || '').indexOf('openfreemap') !== -1;
+        addBox(box.key, list, tiled);
         creditBuildings();
         var n = buildingCount();
         setStatus(n + ' OpenStreetMap buildings in view' +
-          (data && data.truncated ? ' (the first 3,000 of a dense area)' : '') +
+          (data && data.truncated ? (tiled ? ' (the tallest 3,000 of a dense area)' : ' (the first 3,000 of a dense area)') : '') +
+          (tiled ? ', from the map tiles while the Overpass servers are busy' : '') +
           '. Click one for its height.');
         if (scene.requestRender) scene.requestRender();
         return n;
