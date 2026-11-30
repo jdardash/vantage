@@ -10,12 +10,13 @@ CC BY 4.0):
 - admin1CodesASCII.txt: the name of each state, province or region;
 - countryInfo.txt: the name of each country;
 
-and one word list, the en_US Hunspell dictionary made from SCOWL (index.dic, version
+one word list, the en_US Hunspell dictionary made from SCOWL (index.dic, version
 2020.12.07, http://wordlist.sourceforge.net, fetched from the wooorm/dictionaries
-mirror; its license travels with the output as english_words.LICENSE.txt).
+mirror; its license travels with the output as english_words.LICENSE.txt), and
+OurAirports' airports.csv (public domain, the file ``sda.infra`` already imports).
 
-    python scripts/build_city_names.py                       # downloads the four
-    python scripts/build_city_names.py --cities F --admin1 F --countries F --words F
+    python scripts/build_city_names.py                       # downloads the five
+    python scripts/build_city_names.py --cities F --admin1 F --countries F --words F --airports F
 
 It takes a few minutes: every name and word is run through the matcher once.
 
@@ -26,9 +27,10 @@ Two files come out, both under src/sda/data:
   These are the cities a misspelling is corrected to.
 - spelled_as_meant.txt.gz: one entry a line, sorted, folded the way the matcher
   folds a query. Each is a country, capital, state, province, region, smaller place,
-  continent, ocean, another language's name for a big city or English dictionary word
-  that the matcher would otherwise correct to a city: "Kenya" (not Konya), "Maine"
-  (not Mainz), "Praha" (not Praia), "parks" (not Paris), "warning" (not Wanning).
+  continent, ocean, another language's name for a big city, a word of an airport's
+  name or English dictionary word that the matcher would otherwise correct to a city:
+  "Kenya" (not Konya), "Maine" (not Mainz), "Praha" (not Praia), "Haneda" (not Handa),
+  "parks" (not Paris), "warning" (not Wanning).
   A query that is one of these is never corrected. A big city's other name that the
   matcher sends to that same city ("Tokio", "Cincinatti") is left out, so it still
   is. Only the entries the matcher would act on are kept, about one in fifty, so
@@ -42,6 +44,7 @@ changes nothing.
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import io
 import re
@@ -52,6 +55,8 @@ from pathlib import Path
 
 BASE = "https://download.geonames.org/export/dump/"
 WORDS_URL = "https://raw.githubusercontent.com/wooorm/dictionaries/main/dictionaries/en/index.dic"
+AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+AIRPORT_TYPES = ("large_airport", "medium_airport")
 USER_AGENT = "vantage/0.3 (build_city_names.py)"
 MIN_POPULATION = 100_000
 DATA = Path(__file__).resolve().parents[1] / "src" / "sda" / "data"
@@ -65,6 +70,7 @@ BY_HAND = (
     "Caribbean",
 )
 _PLAIN_WORD = re.compile(r"[A-Za-z]+")
+_NAME_BREAK = re.compile(r"[\s/(),.-]+")
 _VOWELS = "aeiou"
 MAX_BYTES = 40_000_000
 
@@ -163,6 +169,38 @@ def other_names(cities: str) -> dict[str, set[str]]:
             if other.strip():
                 out.setdefault(other.strip(), set()).add(cols[1].strip())
     return out
+
+
+def airports(text: str) -> list[str]:
+    """What the larger airports are called: each name whole and word by word, and its town.
+
+    "Tokyo Haneda International Airport" is typed as "haneda"; "Singapore Changi Airport"
+    as "changi". Small airfields are left out: there are 80,000 and they are named after
+    places the other lists hold.
+    """
+    out: set[str] = set()
+    for row in csv.DictReader(io.StringIO(text)):
+        if row.get("type") not in AIRPORT_TYPES:
+            continue
+        name = (row.get("name") or "").strip()
+        out.add(name)
+        out.update(_NAME_BREAK.split(name))
+        out.add((row.get("municipality") or "").strip())
+    return sorted(n for n in out if n and "\n" not in n and "\r" not in n)
+
+
+def short_and_long(names: list[str]) -> list[str]:
+    """ "Saint Helena" as it is also typed, "St Helena", and the other way round."""
+    out: set[str] = set()
+    for name in names:
+        first, _, rest = name.partition(" ")
+        if not rest:
+            continue
+        if first.lower() == "saint":
+            out.add("St " + rest)
+        elif first.lower() in ("st", "st."):
+            out.add("Saint " + rest)
+    return sorted(out)
 
 
 def _plural(word: str) -> str:
@@ -291,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--countries", help="countryInfo.txt")
     ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--words", help="index.dic of the en_US Hunspell dictionary")
+    ap.add_argument("--airports", help="airports.csv of OurAirports")
     ap.add_argument("--meant-out", default=str(MEANT_OUT))
     args = ap.parse_args(argv)
     cities = _cities_text(_read(args.cities, "cities15000.zip"))
@@ -299,19 +338,20 @@ def main(argv: list[str] | None = None) -> int:
     lines = rows(cities, regions(admin1), countries(country_text))
     names = known(cities, admin1, country_text)
     words = english(_read(args.words, WORDS_URL).decode("utf-8"))
-    if len(lines) < 3000 or len(names) < 10000 or len(words) < 30000:
-        print(f"only {len(lines)} cities, {len(names)} other names and {len(words)} words: "
-              "the input looks wrong", file=sys.stderr)
+    fields = airports(_read(args.airports, AIRPORTS_URL).decode("utf-8-sig"))
+    if len(lines) < 3000 or len(names) < 10000 or len(words) < 30000 or len(fields) < 3000:
+        print(f"only {len(lines)} cities, {len(names)} other names, {len(words)} words and "
+              f"{len(fields)} airport names: the input looks wrong", file=sys.stderr)
         return 1
     out, meant_out = Path(args.out), Path(args.meant_out)
     _write(out, lines)
     others = other_names(cities)
-    kept = meant(names + words, out, others)
+    kept = meant(names + words + fields + short_and_long(names + fields), out, others)
     _write(meant_out, kept)
     print(f"{len(lines)} cities of {MIN_POPULATION:,} people or more -> {out} "
           f"({out.stat().st_size:,} bytes)")
-    print(f"{len(kept)} of {len(names)} names, {len(others)} other names of big cities and "
-          f"{len(words)} words are not slips -> "
+    print(f"{len(kept)} of {len(names)} names, {len(others)} other names of big cities, "
+          f"{len(fields)} airport names and {len(words)} words are not slips -> "
           f"{meant_out} ({meant_out.stat().st_size:,} bytes)")
     return 0
 

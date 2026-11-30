@@ -11,9 +11,10 @@ most likely stands for, or None.
 
 A second list, ``data/spelled_as_meant.txt.gz`` (same script), holds what is one
 slip from a city and still no slip: countries, capitals, states, regions, places of
-15,000 to 100,000 people and the words of an English dictionary (SCOWL). Without it
-"Kenya" becomes Konya, "Maine" Mainz, "Tonga" Tanga, "parks" Paris and "warning"
-Wanning.
+15,000 to 100,000 people, other languages' names for the big cities, the words of the
+larger airports' names (OurAirports) and of an English dictionary (SCOWL). Without it
+"Kenya" becomes Konya, "Maine" Mainz, "Tonga" Tanga, "Haneda" Handa, "parks" Paris
+and "warning" Wanning.
 The script keeps only the entries ``nearest`` would act on, so the list must be
 rebuilt when the rules below change.
 
@@ -54,6 +55,10 @@ _NON_WORD = re.compile(r"[\W_]+", re.UNICODE)
 #: Words GeoNames adds that nobody types: "New York City", "Mexico City" stay findable
 #: by the whole name and by the name without the word.
 _TAIL_WORDS = (" city",)
+#: Marks inside a name that are left out as often as typed. "taian" is Tai'an spelled as
+#: meant and no slip for Tainan; the joined form is known as a name and is not a target
+#: for corrections, or "mouse" would be one letter from Mu-se and "began" from Bei'an.
+_JOINS = ("'", "\u2019", "-")
 
 
 @dataclass(frozen=True)
@@ -94,7 +99,7 @@ def parse(text: str) -> list[City]:
 
 @lru_cache(maxsize=1)
 def _index() -> tuple[dict[str, list[tuple[str, City]]], frozenset[str]]:
-    """(folded names by first letter, most people first; every folded name)."""
+    """(folded names by first letter, most people first; every folded name, joined too)."""
     try:
         with gzip.open(DATA_PATH, "rt", encoding="utf-8") as fh:
             cities = parse(fh.read())
@@ -102,6 +107,7 @@ def _index() -> tuple[dict[str, list[tuple[str, City]]], frozenset[str]]:
         cities = []
     by_letter: dict[str, list[tuple[str, City]]] = {}
     names: set[str] = set()
+    joined: set[str] = set()
     for city in cities:                       # the file is sorted, most people first
         whole = fold(city.name)
         spellings = [whole] + [whole[: -len(t)] for t in _TAIL_WORDS
@@ -110,7 +116,9 @@ def _index() -> tuple[dict[str, list[tuple[str, City]]], frozenset[str]]:
             if spelled and spelled not in names:
                 names.add(spelled)
                 by_letter.setdefault(spelled[0], []).append((spelled, city))
-    return by_letter, frozenset(names)
+        if any(mark in city.name for mark in _JOINS):
+            joined.add(whole.replace(" ", ""))
+    return by_letter, frozenset(names | joined)
 
 
 @lru_cache(maxsize=1)

@@ -5,8 +5,9 @@
 Rows have the shape of /api/search's, so the search box lists both together.
 Everything about the upstream (Photon, cache, spacing) is in :mod:`sda.photon`.
 A misspelled big city gets the same "did you mean" row here as in the full search
-(:func:`sda.routes.search.lead_with_guess`); it needs no upstream, so it is there
-when Photon is not.
+(:func:`sda.routes.search.lead_with_guess`), on top of what Photon answered. When
+Photon did not answer there is none: without its rows nothing says whether the text
+is an airport or a district spelled right, and the full search on Enter still asks.
 """
 
 from __future__ import annotations
@@ -28,8 +29,7 @@ async def suggest(
 ) -> dict[str, Any]:
     """Places whose names match, each with its bounding box when OpenStreetMap has one.
 
-    ``status`` is "ok", "busy" (newer requests are already waiting) or "error". A
-    spelling guess is an answer whatever Photon said, so with one the status is "ok".
+    ``status`` is "ok", "busy" (newer requests are already waiting) or "error".
     """
     rows, status = await photon.suggest(q, limit)
     results = []
@@ -50,7 +50,6 @@ async def suggest(
     # village that happens to be spelled the same way.
     results.sort(key=lambda r: 0 if r["name"].endswith(f"({q.strip().upper()})") else 1)
     groups = {"place": results}
-    if lead_with_guess(q, groups):
-        results = groups["place"]
-        status = "ok"
+    if status == "ok" and lead_with_guess(q, groups):
+        results = groups["place"][:limit]
     return {"query": q, "results": results, "count": len(results), "status": status}

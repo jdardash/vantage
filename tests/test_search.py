@@ -442,6 +442,8 @@ def test_the_guess_still_comes_when_the_geocoders_do_not_answer(client, geocoder
     assert body["sources"]["place"] == "error"
     assert [r["name"] for r in _guesses(body)] == ["Barcelona"]
     assert body["results"][0]["detail"] == "Barcelona, Catalonia, Spain"
+    # An airport's name is in the list of what is spelled as meant: no "Handa" for it.
+    assert _guesses(_get(client, q="haneda")) == [] and _guesses(_get(client, q="changi")) == []
 
 
 def test_no_guess_above_a_satellite_or_a_camera_that_starts_with_it():
@@ -470,7 +472,11 @@ def test_a_street_or_a_hamlet_of_the_misspelled_name_does_not_stop_the_guess():
     assert guessed(_place("Barcelna", "residential", importance=0.05))
     assert guessed(_place("Barcelna", "hamlet", importance=0.13))
     assert guessed(_place("Barcelna", "clinic", tier=search.TIER_EXACT))
+    assert guessed(_place("Barcelna Street", "residential"))
     assert guessed(_place("Barcelna Street", "town"))
+    assert guessed(_place("Barcelna del Vergel", "village"))
+    assert guessed(_place("Barcelna Park", "winter_sports", importance=0.39))
+    assert guessed(_place("Barcelna", "quarter", importance=0.13))
     # Photon's first answer counts as exact whatever it is; a bakery is not the answer.
     assert guessed(_place("Angela's Panes", "bakery", tier=search.TIER_EXACT))
     # A town of that name, a place Nominatim rates, or a city under another name, is.
@@ -478,6 +484,35 @@ def test_a_street_or_a_hamlet_of_the_misspelled_name_does_not_stop_the_guess():
     assert not guessed(_place("Barcelna", "hamlet", importance=0.31))
     assert not guessed(_place("Barcelona de Arriba", "city", tier=search.TIER_EXACT))
     assert not guessed(_place("Barcelna", "locality"), _place("Barcelna", "Town"))
+
+
+def test_an_airport_or_a_district_named_with_the_typed_word_is_not_a_misspelled_city(monkeypatch):
+    # As if the list of what is spelled as meant did not hold the two names: the geocoder's
+    # rows have to stop the guess by themselves. Photon's rows carry no importance.
+    monkeypatch.setattr(search.citynames, "closest", search.citynames.nearest)
+
+    def guess(typed, *rows):
+        found = search.spelling_guess(typed, {"place": list(rows)})
+        return found and found["name"]
+
+    assert (guess("haneda"), guess("changi")) == ("Handa", "Changyi")
+    assert guess("haneda", _place("Haneda Airport", "aerodrome", lat=35.55, lon=139.78)) is None
+    assert guess("haneda", _place("Tokyo Haneda International Airport", "aerodrome")) is None
+    assert guess("haneda", _place("Haneda", "suburb", tier=search.TIER_EXACT)) is None
+    # A district: Nominatim's rating decides, and without one (Photon) the name does.
+    assert guess("haneda", _place("Haneda", "quarter", importance=0.375)) is None
+    assert guess("haneda", _place("Haneda", "quarter", importance=0.13)) == "Handa"
+    assert guess("haneda", _place("Haneda", "quarter")) is None
+    assert guess("haneda", _place("Haneda", "Neighbourhood")) is None
+    assert guess("haneda", _place("Haneda", "hamlet")) == "Handa"
+    assert guess("haneda", _place("Haneda East", "suburb")) == "Handa"
+    assert guess("changi", _place("Singapore Changi Airport", "aerodrome",
+                                  tier=search.TIER_EXACT)) is None
+    assert guess("changi", _place("Changi", "suburb")) is None
+    # The word inside another word, or on a street or a shop, is not that.
+    assert guess("haneda", _place("Kohaneda", "suburb")) == "Handa"
+    assert guess("haneda", _place("Haneda Street", "residential")) == "Handa"
+    assert guess("haneda", _place("Haneda Sushi", "restaurant", tier=search.TIER_EXACT)) == "Handa"
 
 
 def test_the_guess_takes_the_place_of_the_geocoders_row_for_the_same_city():

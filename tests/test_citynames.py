@@ -31,15 +31,18 @@ LEFT_ALONE = [
     "Phoenix", "phoenix", "new york", "New York City", "São Paulo", "sao paulo", "Paris",
     "phoen", "san franc", "los ang", "amsterd",
     "pittsburg", "Edinburg",                  # real towns, and the start of a city's name
+    "taian", "Tai'an", "ustkamenogorsk",      # a city's name with its mark left out
     "rome", "pari", "oslo", "iss", "",
     "hubble", "starlink", "zzqxj", "25544", "39.74, -104.99", "mount rainier",
     "x" * 60,
 ]
 
-# One slip from a big city and still no slip: countries, states, regions, a mountain and
-# ordinary words. ``nearest`` would correct each; the second list is why ``closest`` does not.
+# One slip from a big city and still no slip: countries, states, regions, a mountain, two
+# airports and ordinary words. ``nearest`` would correct each; the second list is why
+# ``closest`` does not.
 NOT_SLIPS = {
     "Kenya": "Konya", "maine": "Mainz", "Tonga": "Tanga",
+    "haneda": "Handa", "Changi": "Changyi", "st helena": "St Helens",
     "africa": "Arica", "Atlantic": "Atlanta", "everest": "Everett", "kashmir": "Kāshmar",
     "parks": "Paris", "homes": "Homs", "naval": "Natal", "warning": "Wanning",
     "warnings": "Wanning", "camera": "Cametá", "plane": "Plano", "bases": "Basel",
@@ -191,6 +194,34 @@ def test_the_build_script_reads_dictionary_words_and_their_forms():
     assert not {"it's", "3D", "9", "Maines", "citys", "foxs", "bakeing", "parkings"} & words
 
 
+def test_the_build_script_reads_the_larger_airports_word_by_word():
+    build = _build()
+    text = ('"id","ident","type","name","municipality"\n'
+            '1,"RJTT","large_airport","Tokyo Haneda International Airport","Tokyo"\n'
+            '2,"WSSS","large_airport","Singapore Changi Airport","Singapore"\n'
+            '3,"X1","small_airport","Handa Strip","Nowhere"\n'
+            '4,"PHOG","medium_airport","Kahului/Maui (OGG)","Kahului"\n'
+            '5,"X2","medium_airport","","Wailuku"\n')
+    names = build.airports(text)
+    assert {"Tokyo Haneda International Airport", "Haneda", "Changi", "Singapore",
+            "Kahului/Maui (OGG)", "Kahului", "Maui", "OGG", "Wailuku"} <= set(names)
+    assert not {"Handa", "Strip", "Nowhere", ""} & set(names)
+    assert names == sorted(names)
+    assert build.short_and_long(
+        ["Saint Helena", "St. Gallen", "St Ives", "Saint", "Stone Town"]) == [
+        "Saint Gallen", "Saint Ives", "St Helena"]
+
+
+def test_a_name_with_an_apostrophe_or_a_hyphen_is_also_known_without_it():
+    # "taian" is Tai'an spelled the way it is typed, not a slip for Tainan.
+    assert citynames.nearest("taian") is None and citynames.nearest("tai an") is None
+    assert citynames.nearest("ndjamena") is None
+    assert citynames.closest("ndjamina").name == "N'Djamena"
+    assert citynames.closest("winstonsalm").name == "Winston-Salem"
+    # The joined form is a name, not something to correct towards.
+    assert citynames.nearest("mouse") is None and citynames.nearest("began") is None
+
+
 def test_the_build_script_keeps_the_names_and_words_the_matcher_would_correct(tmp_path):
     build = _build()
 
@@ -228,6 +259,8 @@ def test_the_source_is_recorded():
     text = (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")
     assert "city_names.tsv.gz" in text and "cities15000" in text
     assert "spelled_as_meant.txt.gz" in text and "SCOWL" in text
+    row = next(line for line in text.splitlines() if "spelled_as_meant.txt.gz" in line)
+    assert "OurAirports" in row and "Public domain" in row
     notice = (citynames.MEANT_PATH.parent / "english_words.LICENSE.txt").read_text(
         encoding="utf-8")
     assert "Kevin Atkinson" in notice and "Permission to use, copy, modify" in notice

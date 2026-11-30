@@ -243,7 +243,7 @@ def test_nominatim_boxes_and_types():
     assert wv._nominatim_type({}) == "place"
 
 
-def test_a_misspelled_city_is_suggested_with_or_without_photon(upstream):
+def test_a_misspelled_city_is_suggested_on_top_of_photons_rows(upstream):
     park = _feature("Pheonix Park", "leisure", "resort", country="South Korea")
     upstream.answer = {"features": [park]}
     body = TestClient(app).get("/api/suggest", params={"q": "pheonix"}).json()
@@ -253,13 +253,41 @@ def test_a_misspelled_city_is_suggested_with_or_without_photon(upstream):
     assert top["extra"]["guess"] is True and "GeoNames" in top["extra"]["credit"]
     assert [r["name"] for r in body["results"][1:]] == ["Pheonix Park"]
     assert body["status"] == "ok" and body["count"] == 2
-    # Photon down: the guess needs no upstream, and is an answer.
+    # No more rows than were asked for.
+    body = TestClient(app).get("/api/suggest", params={"q": "pheonix", "limit": 1}).json()
+    assert [r["id"] for r in body["results"]] == ["place-guess"] and body["count"] == 1
+    # Photon down: no guess, and the failure is reported as it is. Without Photon's rows
+    # nothing says whether the text is an airport or a district spelled right.
     photon.reset()
     FakeClient.status = 500
     body = TestClient(app).get("/api/suggest", params={"q": "barcelna"}).json()
-    assert [r["name"] for r in body["results"]] == ["Barcelona"] and body["status"] == "ok"
-    # Nothing to guess: the failure is reported as before.
-    assert TestClient(app).get("/api/suggest", params={"q": "zzqxj"}).json()["status"] == "error"
+    assert body == {"query": "barcelna", "results": [], "count": 0, "status": "error"}
+
+
+def test_no_city_is_suggested_for_an_airport_or_a_district_spelled_right(upstream, monkeypatch):
+    monkeypatch.setattr(search.citynames, "closest", search.citynames.nearest)
+
+    def names(q, *features):
+        photon.reset()
+        upstream.answer = {"features": list(features)}
+        rows = TestClient(app).get("/api/suggest", params={"q": q}).json()["results"]
+        return [r["name"] for r in rows]
+
+    assert names("haneda") == ["Handa"]
+    airport = _feature("Haneda Airport", "aeroway", "aerodrome", country="Japan")
+    district = _feature("Haneda", "place", "suburb", country="Japan")
+    assert names("haneda", airport, district) == ["Haneda Airport", "Haneda"]
+    assert names("changi", _feature("Singapore Changi Airport", "aeroway", "aerodrome"),
+                 _feature("Changi", "place", "suburb")) == ["Singapore Changi Airport", "Changi"]
+    # Measured 2026-11-30: Photon answers "ginza" with Tokyo's quarter and "san fransisco"
+    # with a quarter in Ecuador, and rates neither. Both stand; the full search, which has
+    # Nominatim's rating, still corrects the second.
+    assert names("ginza") == ["Giza"]
+    assert names("ginza", _feature("Ginza", "place", "quarter", city="Tokyo")) == ["Ginza"]
+    assert names("san fransisco", _feature("San Fransisco", "place", "quarter")) == [
+        "San Fransisco"]
+    assert names("san fransisco", _feature("San Fransisco", "place", "hamlet"),
+                 _feature("San Fransisco del Vergel", "place", "village"))[0] == "San Francisco"
 
 
 def test_no_guess_is_suggested_when_photon_has_the_city_or_the_name(upstream):

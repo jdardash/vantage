@@ -73,11 +73,17 @@ GUESS_NEAR_DEG = 0.5
 #: A geocoder's row stands against a spelling guess when it is one of these, or Nominatim
 #: rates it this high (0 to 1). OpenStreetMap has a street, a clinic or a hamlet for nearly
 #: every misspelling ("Cincinatti" is three streets, "San Fransisco" a hamlet at 0.13);
-#: a town of the name that was typed is a place somebody means.
+#: a town of the name that was typed is a place somebody means, and so is an airport.
 GUESS_REAL_TYPES = frozenset({
     "city", "town", "village", "municipality", "borough", "county", "district", "state",
-    "province", "region", "country", "island", "archipelago", "administrative",
+    "province", "region", "country", "island", "archipelago", "administrative", "aerodrome",
 })
+#: Parts of a city. Nominatim rates them, so there the rating decides (measured 2026-11-30:
+#: Ginza 0.57, Changi 0.45, Haneda 0.38; a quarter called "San Fransisco" in Ecuador 0.13).
+#: Photon gives no rating, and a district of the typed name then stands: Ginza is not Giza.
+GUESS_DISTRICT_TYPES = frozenset({"suburb", "quarter", "neighbourhood", "city_district"})
+#: An airport is asked for by one word of its name: Haneda, Changi, Heathrow.
+GUESS_WORD_TYPES = frozenset({"aerodrome"})
 GUESS_REAL_IMPORTANCE = 0.2
 PLACE_GAP_S = 1.1
 PLACE_CACHE_MAX = 512
@@ -603,7 +609,10 @@ def spelling_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> dict[st
       spacecraft before it is Shenzhen);
     - the geocoder returned a place of note that has the typed name (a town called
       Tianzhou) or that it holds to be the answer under another name (Munich for
-      München). A street, a shop or a hamlet does not count: see ``GUESS_REAL_TYPES``;
+      München), a district of the typed name that Photon found (it does not rate
+      places, so Ginza cannot be told from a quarter nobody means), or an airport with
+      the typed word in its name (Haneda Airport). A street, a shop or a hamlet does
+      not count: see ``GUESS_REAL_TYPES``;
     - the geocoder led with the city itself (it knows Tokio).
 
     The row carries ``guess`` so the list can say "did you mean".
@@ -614,7 +623,13 @@ def spelling_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> dict[st
             return None
     places = groups.get("place", [])
     for row in places:
-        if (row["tier"] == TIER_EXACT or _short_name(row) == typed) and _of_note(row):
+        named = name_tier(_short_name(row), typed)
+        if (row["tier"] == TIER_EXACT or named == TIER_EXACT) and _of_note(row):
+            return None
+        sort = _kind(row)
+        if named == TIER_EXACT and sort in GUESS_DISTRICT_TYPES and _rating(row) is None:
+            return None
+        if 0 <= named <= TIER_WORD and sort in GUESS_WORD_TYPES:
             return None
     city = citynames.closest(raw)
     if city is None:
@@ -650,11 +665,19 @@ def _short_name(row: dict[str, Any]) -> str:
     return fold(str(row.get("name") or "").split(",")[0])
 
 
+def _kind(row: dict[str, Any]) -> str:
+    return str((row.get("extra") or {}).get("type") or "").lower()
+
+
+def _rating(row: dict[str, Any]) -> float | None:
+    """Nominatim's importance, 0 to 1. Photon's rows have none."""
+    return _num((row.get("extra") or {}).get("importance"))
+
+
 def _of_note(row: dict[str, Any]) -> bool:
-    extra = row.get("extra") or {}
-    importance = _num(extra.get("importance"))
-    return (str(extra.get("type") or "").lower() in GUESS_REAL_TYPES
-            or (importance is not None and importance >= GUESS_REAL_IMPORTANCE))
+    rating = _rating(row)
+    return (_kind(row) in GUESS_REAL_TYPES
+            or (rating is not None and rating >= GUESS_REAL_IMPORTANCE))
 
 
 def _near(row: dict[str, Any], lat: float, lon: float) -> bool:
