@@ -584,13 +584,18 @@ scenario("district_over_hill", r"""
   var p = pageBox();
   // Three names, each a summit in the local catalog and a district Photon answers first:
   // a hill, a mountain people mean, and a hill whose district Photon's row is not marked for.
+  // Then a hill beside the district of its name, and a summit of unknown prominence.
   var cases = { changi: { prom: 222, named: true }, bandra: { prom: 2400, named: true },
-    ginza: { prom: 134, named: false } };
+    ginza: { prom: 134, named: false }, haneda: { prom: 300, named: true, near: true },
+    narita: { prom: null, named: true } };
   function asked(url) { return decodeURIComponent(String(url).split('q=')[1].split('&')[0]); }
   route('/api/search', function (url) {
     var q = asked(url), c = cases[q];
-    var rows = !c ? [] : [{ kind: 'peak', id: 'p-' + q, name: q, tier: 0, lat: 35.9, lon: 74.4, alt_m: null,
-      detail: 'a summit', extra: { peak_id: 7, elev_m: 5750, prom_m: c.prom } }];
+    var extra = { peak_id: 7, elev_m: 5750 };
+    if (c && c.prom !== null) extra.prom_m = c.prom;
+    // 35 km from the district when near, a continent away when not.
+    var rows = !c ? [] : [{ kind: 'peak', id: 'p-' + q, name: q, tier: 0, lat: c.near ? 1.6 : 35.9,
+      lon: c.near ? 104.2 : 74.4, alt_m: null, detail: 'a summit', extra: extra }];
     return { query: q, results: rows, count: rows.length, sources: {} };
   });
   route('/api/suggest', function (url) {
@@ -617,7 +622,9 @@ scenario("district_over_hill", r"""
   var district = await ask('changi');
   var mountain = await ask('bandra');
   var unmarked = await ask('ginza');
-  return { district: district, mountain: mountain, unmarked: unmarked };
+  var beside = await ask('haneda');
+  var unknown = await ask('narita');
+  return { district: district, mountain: mountain, unmarked: unmarked, beside: beside, unknown: unknown };
 """)
 
 
@@ -633,6 +640,10 @@ def test_a_district_photon_answers_first_leads_a_hill_of_the_same_name(ran):
     assert r["mountain"]["after"][:2] == ["bandra [PEAK]", "bandra [PLACE]"]
     assert r["mountain"]["flown"] == [74.4, 35.9]
     assert r["unmarked"]["after"][:2] == ["ginza [PEAK]", "ginza [PLACE]"]
+    # The hill above the district of its name is the same place and stays first; a summit
+    # nobody measured ranks as a hill, as it does in the full search.
+    assert r["beside"]["after"][:2] == ["haneda [PEAK]", "haneda [PLACE]"]
+    assert r["unknown"]["after"][:2] == ["narita [PLACE]", "narita [PEAK]"]
 
 
 scenario("misspelled_city", r"""

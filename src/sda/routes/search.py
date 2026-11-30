@@ -176,6 +176,11 @@ PEAK_LEAD_PROMINENCE_M = 1500.0
 #: and Haneda 0.38, each listed under a hill called the same (Ginza in Angola with 134 m of
 #: prominence, Changi in Gilgit-Baltistan with 222 m); the rows nobody means rate 0.24 or less.
 PLACE_OVER_HILL_IMPORTANCE = 0.35
+# Photon rates nothing, so there its first answer outranks a hill only as one of these: a city,
+# a district of one, a station or an airport (measured: Changi suburb, Ginza and Haneda
+# quarter, Bandra station). A hamlet does not: "vesuvius" is first a hamlet in Virginia.
+PLACE_OVER_HILL_TYPES = frozenset(
+    {"city", "borough", "city_district", "suburb", "quarter", "station", "aerodrome"})
 _AIRPORT_CODE = re.compile(r"^[A-Za-z]{3,4}$")
 
 

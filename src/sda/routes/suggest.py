@@ -18,7 +18,13 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from sda import photon
-from sda.routes.search import MINOR_PLACE_KEYS, airport_code, fold, lead_with_guess, place_tier
+from sda.routes.search import (
+    PLACE_OVER_HILL_TYPES,
+    airport_code,
+    fold,
+    lead_with_guess,
+    place_tier,
+)
 
 router = APIRouter(tags=["Search"])
 
@@ -39,11 +45,11 @@ async def suggest(
         tier = place_tier(row["name"], q, osm_key=row.get("key") or "", osm_type=kind, rank=i)
         code = airport_code(row["name"], q, kind)
         extra = {"type": kind, "rank": i}
-        # Photon's first answer is a place called exactly what was typed. The page ranks a
-        # hill of the same name from its own catalog under it (Photon rates nothing, so
-        # its order is the only sign of which Changi people mean).
-        on_the_map = (row.get("key") or "") not in MINOR_PLACE_KEYS
-        if i == 0 and on_the_map and fold(row["name"]) == fold(q):
+        # Photon's first answer is a city, district, station or airport called exactly what
+        # was typed. The page ranks a hill of the same name from its own catalog under it
+        # (Photon rates nothing, so its order and the kind of place are the only signs of
+        # which Changi people mean).
+        if i == 0 and kind in PLACE_OVER_HILL_TYPES and fold(row["name"]) == fold(q):
             extra["named"] = True
         if row["bbox"]:
             extra["bbox"] = row["bbox"]

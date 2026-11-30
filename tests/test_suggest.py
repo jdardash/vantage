@@ -88,7 +88,7 @@ def test_route_shapes_rows_like_the_search(upstream):
     top = body["results"][0]
     assert body["status"] == "ok" and body["count"] == 2
     assert top["kind"] == "place" and top["tier"] == search.TIER_EXACT
-    assert top["extra"] == {"type": "valley", "rank": 0, "named": True,
+    assert top["extra"] == {"type": "valley", "rank": 0,
                             "bbox": [-119.676, 37.7171, -119.547, 37.7457]}
     assert body["results"][1]["tier"] == search.TIER_OTHER
     assert "bbox" not in body["results"][1]["extra"]
@@ -257,6 +257,14 @@ def test_the_first_answer_of_the_typed_name_is_marked_for_the_page(upstream):
     assert marked("changi", _feature("Changi", "shop", "bakery"), changi) == [False, False]
     village = _feature("Changi Village", "place", "suburb")
     assert marked("changi", village, changi) == [False, False]
+    assert marked("waterloo", _feature("Waterloo", "railway", "station")) == [True]
+    # Photon's first "Vesuvius" is a hamlet in Virginia; the volcano in the page's own
+    # catalog must not rank under that.
+    hamlet = _feature("Vesuvius", "place", "hamlet", country="United States")
+    park = _feature("Vesuvius National Park", "leisure", "nature_reserve")
+    assert marked("vesuvius", hamlet, park) == [False, False]
+    assert marked("everest", _feature("Everest", "place", "town")) == [False]
+    assert marked("yosemite valley", _feature("Yosemite Valley", "natural", "valley")) == [False]
 
 
 def test_a_misspelled_city_is_suggested_on_top_of_photons_rows(upstream):
