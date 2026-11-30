@@ -61,6 +61,7 @@ MAX_JSON_BYTES = 200_000
 MAX_TILES = 16
 MAX_ROWS = 60_000  # held for one box before the caller's limit; the densest tile seen had 6,690
 MAX_LAT = 85.0511
+STRIP = 64 / 4096  # how far past its own edge a tile draws, as a part of a tile
 DEFAULT_HEIGHT_M = 5.0  # what OpenMapTiles itself draws an untagged building at
 
 ATTRIBUTION = (
@@ -359,20 +360,38 @@ def _layer_rows(
 # ---------------------------------------------------------------- which tiles
 
 
+def _tile_xy(lon: float, lat: float, z: int) -> tuple[float, float]:
+    """Where a point is, in tiles and parts of a tile, from the top left of the map."""
+    n = 1 << z
+    lat = max(-MAX_LAT, min(MAX_LAT, lat))
+    x = (lon + 180.0) / 360.0 * n
+    y = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
+    return x, y
+
+
 def tile_of(lon: float, lat: float, z: int = ZOOM) -> tuple[int, int]:
     """The tile a point is in."""
     n = 1 << z
-    lat = max(-MAX_LAT, min(MAX_LAT, lat))
-    x = int(math.floor((lon + 180.0) / 360.0 * n))
-    y = int(math.floor((1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n))
-    return max(0, min(n - 1, x)), max(0, min(n - 1, y))
+    x, y = _tile_xy(lon, lat, z)
+    return max(0, min(n - 1, int(math.floor(x)))), max(0, min(n - 1, int(math.floor(y))))
 
 
 def tiles_for(box: tuple[float, float, float, float], z: int = ZOOM) -> list[tuple[int, int]]:
-    """Every tile a (south, west, north, east) box touches, west to east, north to south."""
+    """Every tile that may own a building touching a (south, west, north, east) box.
+
+    West to east, north to south. That is each tile the box touches, and the next
+    one over wherever the box comes within the strip (``STRIP`` of a tile) of a
+    shared edge: a building there can touch the box with its middle next door, and
+    only the tile its middle is in keeps it.
+    """
     south, west, north, east = box
-    x0, y0 = tile_of(west, north, z)
-    x1, y1 = tile_of(east, south, z)
+    n = 1 << z
+    fx0, fy0 = _tile_xy(west, north, z)
+    fx1, fy1 = _tile_xy(east, south, z)
+    x0 = max(0, min(n - 1, int(math.floor(fx0 - STRIP))))
+    y0 = max(0, min(n - 1, int(math.floor(fy0 - STRIP))))
+    x1 = max(0, min(n - 1, int(math.floor(fx1 + STRIP))))
+    y1 = max(0, min(n - 1, int(math.floor(fy1 + STRIP))))
     return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
 
 

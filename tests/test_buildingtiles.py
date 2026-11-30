@@ -212,6 +212,13 @@ def test_a_box_names_every_tile_it_touches():
         (4823, 6157), (4824, 6157), (4823, 6158), (4824, 6158)]
     # Far north a tile is a sliver of latitude: the count is what fetch() refuses on.
     assert len(bt.tiles_for((84.0, 10.0, 84.02, 10.02))) > 9
+    # Within the strip of a shared edge the next tile is named too, and only on that side.
+    top = bt.lon_lat(14, 4824, 6158, 4096, 3900, 120)
+    low = bt.lon_lat(14, 4824, 6158, 4096, 4080, 400)
+    assert bt.tiles_for((low[1], top[0], top[1], low[0])) == [(4824, 6158), (4825, 6158)]
+    low = bt.lon_lat(14, 4824, 6158, 4096, 4000, 400)
+    assert bt.tiles_for((low[1], top[0], top[1], low[0])) == [(4824, 6158)]
+    assert bt.tiles_for((-85.2, -180.0, 85.2, -179.99), 2) == [(0, y) for y in range(4)]
 
 
 # ---------------------------------------------------------------- fetching
@@ -478,6 +485,21 @@ def test_a_building_on_a_shared_edge_is_kept_from_the_tile_its_middle_is_in():
     kept = [len(mine)] + [len(bt.parse_tile(tile((3, {}, polygon(shape))), 14, 1, 1))
                           for shape in (east, north, corner)]
     assert sum(kept) == 1
+
+
+def test_a_building_at_the_rim_of_the_box_comes_from_the_next_tile_over(web):
+    # The box stops 16 units short of the tile's east edge; the footprint starts 10
+    # units inside the box and has its middle past the edge, in a tile the box misses.
+    here = [(4070, 100), (4130, 100), (4130, 160), (4070, 160)]
+    top = bt.lon_lat(14, 4824, 6158, 4096, 3900, 120)
+    low = bt.lon_lat(14, 4824, 6158, 4096, 4080, 400)
+    answers, asked = web
+    answers[url(4824, 6158)] = tile((3, {"render_height": 30}, polygon(here)))
+    answers[url(4825, 6158)] = tile(
+        (3, {"render_height": 30}, polygon([(x - 4096, y) for x, y in here])))
+    rows, cut = get(box=(low[1], top[0], top[1], low[0]))
+    assert cut is False and [r["id"] for r in rows] == ["tile/14/4825/6158/0.0"]
+    assert asked[1:] == [url(4824, 6158), url(4825, 6158)]
 
 
 def test_reading_stops_at_the_rows_there_is_room_for(web, monkeypatch):
