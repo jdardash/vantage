@@ -98,6 +98,7 @@ Ev.prototype.addEventListener = function (fn) { var f = this.f; f.push(fn);
 function Labels() { this.items = []; }
 Labels.prototype = { add: function (o) { this.items.push(o); return o; },
   get: function (i) { return this.items[i]; }, removeAll: function () { this.items = []; },
+  remove: function (o) { var i = this.items.indexOf(o); if (i >= 0) this.items.splice(i, 1); return i >= 0; },
   get length() { return this.items.length; } };
 var GROUND_HIT = null;
 var D = Math.PI / 180;
@@ -217,6 +218,28 @@ var viewer = { camera: { moveEnd: new Ev(), pitch: -0.5, positionWC: new V(7.75,
   var first = await P.refresh();
   out.overtaken = [first, await second, drawn];
   global.setTimeout = realTimeout;
+  Labels.prototype.removeAll = realRemove;
+  // With frames to count, the letters are drawn ahead: three a frame, hidden, one label at a time.
+  viewer.scene.postRender = new Ev();
+  labels.length = 0;
+  P.init({ viewer: viewer });
+  var frame = function () { viewer.scene.postRender.f.slice().forEach(function (fn) { fn(); }); };
+  var primed = []; var most = 0; var hidden = true; var fonts = {};
+  frame();
+  var early = await P.refresh();                 // the names are drawn in the middle of it
+  var realOnes = labels[0].items.length;
+  for (var k = 0; k < 400 && viewer.scene.postRender.f.length; k++) {
+    frame();
+    var mine = labels[0].items.filter(function (l) { return l.show === false; });
+    most = Math.max(most, mine.length);
+    mine.forEach(function (l) { primed.push(l.text); fonts[l.font] = 1; hidden = hidden && l.sdaSnap === true; });
+  }
+  out.primed = { collections: labels.length, early: early, realKept: labels[0].items.length === realOnes && realOnes === early,
+    letters: primed.join('').length + 3, longest: Math.max.apply(null, primed.map(function (s) { return s.length; })),
+    most: most, snap: hidden, fonts: Object.keys(fonts).sort(), frames: k, listeners: viewer.scene.postRender.f.length,
+    has: ['A', 'z', '9', '\u00fc', '-'].every(function (c) { return (primed.join('') + 'ABC').indexOf(c) >= 0; }) };
+  P.init({ viewer: viewer }); P.init(null);
+  out.primedOff = viewer.scene.postRender.f.length;   // a second init stops the first one's
   console.log(JSON.stringify(out));
   process.exit(0);
 })();
@@ -240,6 +263,20 @@ def ran(tmp_path_factory) -> dict:
         capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout)
+
+
+def test_the_letters_are_drawn_ahead_a_few_a_frame(ran):
+    p = ran["primed"]
+    # The names go in the collection the letters were drawn in (it keeps them), and the
+    # instance left offline earlier in the run does not come back on its retry to add its own.
+    assert p["collections"] == 1
+    assert p["early"] > 0 and p["realKept"] is True
+    assert p["letters"] == 2 * 81 and p["longest"] == 3 and p["most"] == 1 and p["snap"] is True
+    assert p["has"] is True
+    assert p["fonts"] == ["500 24px 'Segoe UI', Roboto, Arial, sans-serif",
+                          "600 32px 'Segoe UI', Roboto, Arial, sans-serif"]
+    assert p["frames"] <= 2 * 27 + 2 and p["listeners"] == 0
+    assert ran["primedOff"] == 1
 
 
 def test_tiles_give_named_points_only(ran):

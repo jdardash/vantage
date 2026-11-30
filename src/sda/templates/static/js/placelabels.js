@@ -22,6 +22,13 @@
   var WAIT_MS = 300;
   // Choosing the names never holds the page longer than this at a stretch.
   var SLICE_MS = 8;
+  // Cesium draws each letter of a label once per weight and keeps it (about 3 ms a letter,
+  // most of it the distance field). These are drawn from the start, a few a frame, so the
+  // first city's names do not bring fifty new letters to one frame: that frame took 145 ms.
+  var PRIME_TEXT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' +
+    " .,'-&()/\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00fc\u00f6\u00e4\u00e7";
+  var PRIME_SIZES = [16, 12];   // one of each weight fontOf() gives
+  var PRIME_STEP = 3;           // letters a frame
   // Without ground.js a height costs about 10 ms, so only this many are asked for.
   var SLOW_HEIGHTS = MAX_LABELS * 4;
   var RETRY_MS = 5000;
@@ -395,21 +402,55 @@
       });
     }
 
+    function fontOf(size) {
+      return (size > 13 ? '600 ' : '500 ') + (size * 2) + "px 'Segoe UI', Roboto, Arial, sans-serif";
+    }
+
+    // Everything but the place, the text and its size is the same for every name, and for
+    // the letters drawn ahead: Cesium keeps a letter by family, weight and vertical origin.
+    function labelOf(pos, text, size, css) {
+      return {
+        position: pos, text: text, font: fontOf(size),
+        scale: 0.5, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4,
+        fillColor: C.Color.fromCssColorString(css), outlineColor: C.Color.fromCssColorString('rgba(0,0,0,0.75)'),
+        horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      };
+    }
+
+    function prime() {
+      var ev = scene.postRender;
+      if (!ev || typeof ev.addEventListener !== 'function') return null;
+      var jobs = [];
+      PRIME_SIZES.forEach(function (size) {
+        for (var k = 0; k < PRIME_TEXT.length; k += PRIME_STEP) jobs.push([size, PRIME_TEXT.substr(k, PRIME_STEP)]);
+      });
+      var last = null;
+      var at = C.Cartesian3.fromDegrees(0, 0, 0);
+      var stop = ev.addEventListener(function () {
+        try {
+          // The one added last frame has been through the collection's update: its letters are kept.
+          if (last && m.labels) m.labels.remove(last);
+          last = null;
+          var job = jobs.shift();
+          if (!job) { stop(); return; }
+          if (!m.labels) m.labels = scene.primitives.add(new C.LabelCollection());
+          var o = labelOf(at, job[1], job[0], '#ffffff');
+          o.show = false;
+          last = m.labels.add(o);
+          last.sdaSnap = true;
+        } catch (e) { jobs.length = 0; }
+      });
+      return stop;
+    }
+
     function draw(points, seq, at) {
       return choose(points, seq, at).then(function (kept) {
         if (!kept || seq !== m.seq) return m.shown;
         if (!m.labels) m.labels = scene.primitives.add(new C.LabelCollection());
         m.labels.removeAll();
         kept.forEach(function (r) {
-          var css = INK[r.p.layer] || '#ffffff';
-          m.labels.add({
-            position: r.pos, text: r.p.name,
-            font: (r.size > 13 ? '600 ' : '500 ') + (r.size * 2) + "px 'Segoe UI', Roboto, Arial, sans-serif",
-            scale: 0.5, style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4,
-            fillColor: C.Color.fromCssColorString(css), outlineColor: C.Color.fromCssColorString('rgba(0,0,0,0.75)'),
-            horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          });
+          m.labels.add(labelOf(r.pos, r.p.name, r.size, INK[r.p.layer] || '#ffffff'));
           // Already on the ground, and not for groundsnap.js to move.
           m.labels.get(m.labels.length - 1).sdaSnap = true;
         });
@@ -422,6 +463,8 @@
 
     function run() {
       m.timer = null;
+      // A retry set before destroy() must not draw names into a scene that has moved on.
+      if (m.dead) return Promise.resolve(0);
       var h = aboveGround();
       var pitch = viewer.camera.pitch * 180 / Math.PI;
       var is3d = !C.SceneMode || scene.mode === C.SceneMode.SCENE3D;
@@ -462,10 +505,12 @@
     listen(viewer.camera.moveEnd, queue);
     // Terrain still arriving changes what is hidden and how high a name sits.
     listen(scene.globe.tileLoadProgressEvent, function (n) { if (!n && m.active) queue(); });
+    off.push(prime());
 
     m.run = run;
     m.clear = clear;
     m.destroy = function () {
+      m.dead = true;
       off.forEach(function (f) { if (typeof f === 'function') f(); });
       if (m.timer) global.clearTimeout(m.timer);
       clear();

@@ -1375,6 +1375,7 @@
 <script src="static/js/groundview.js"></script>
 <script src="static/js/ground.js"></script>
 <script src="static/js/shaderwarm.js"></script>
+<script src="static/js/glyphs.js"></script>
 <script src="static/js/flight.js"></script>
 <script src="static/js/recover.js"></script>
 <script src="static/js/mappicker.js"></script>
@@ -2023,6 +2024,9 @@ function initCesium() {
   // The globe's shader programs are built ahead, off the page's thread, so the map does
   // not stop for each one on the way down (static/js/shaderwarm.js). ?shaders=cesium: off.
   if (window.SDAShaderWarm && !/[?&]shaders=cesium\b/.test(location.search)) SDAShaderWarm.install(viewer.scene);
+  // A label's letters are drawn on canvases kept in memory, so reading them back does not
+  // wait for the graphics card (static/js/glyphs.js). ?glyphs=cesium: off.
+  if (window.SDAGlyphs && !/[?&]glyphs=cesium\b/.test(location.search)) SDAGlyphs.install();
   viewer.imageryLayers.removeAll();
   if (window.SDACredits) SDACredits.start(Cesium, viewer);
   if (window.SDAPhotoRule) SDAPhotoRule.start(Cesium, viewer);
