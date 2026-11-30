@@ -21,8 +21,10 @@ RUN = r"""
 var fs = require('fs'); var vm = require('vm');
 global.window = global;
 var NONE = 0, BITS12 = 1;
+var binds = [];
 function prog(name, at) { return { name: name, _vertexShaderText: 'vs ' + name, _fragmentShaderText: 'fs ' + name,
-  _attributeLocations: at, _program: undefined }; }
+  _attributeLocations: at, _program: undefined, gone: false, isDestroyed: function () { return this.gone; },
+  _bind: function () { if (!this._program) { this._program = { byCesium: true }; binds.push(global.frameNo); } } }; }
 global.Cesium = {
   TerrainQuantization: { NONE: NONE, BITS12: BITS12 },
   DrawCommand: function (o) { this.shaderProgram = o.shaderProgram; },
@@ -83,9 +85,9 @@ function makeScene(parallel) {
     frameState: { useLogDepth: true, mode: 3, frameNumber: 1, cameraUnderground: false, fog: { enabled: true, renderable: true },
       camera: { positionWC: { x: 6.4e6, y: 0, z: 0 } } },
     highDynamicRange: false, frames: frames, gl: gl, set: set };
-  s.frame = function (n) { for (var k = 0; k < (n || 1); k++) { s.frameState.frameNumber++; frames.slice().forEach(function (fn) { fn(); }); } };
+  s.frame = function (n) { for (var k = 0; k < (n || 1); k++) { s.frameState.frameNumber++; global.frameNo = (global.frameNo || 0) + 1; frames.slice().forEach(function (fn) { fn(); }); } };
   // Frames until nothing is queued or building, finishing what is building after each.
-  s.drain = function () { for (var k = 0; k < 2000; k++) { s.frame(); gl.finish(); var st = W.stats(); if (!st.queued && !st.building) break; } s.frame(); };
+  s.drain = function () { for (var k = 0; k < 2000; k++) { s.frame(); gl.finish(); var st = W.stats(); if (!st.queued && !st.building && !st.waiting) break; } s.frame(); };
   return s;
 }
 function ask(s, n, over, q) {
@@ -140,7 +142,13 @@ b.globe.tilesLoaded = false; b.frame(3);
 out.whileLoading = b.gl.building();
 b.globe.tilesLoaded = true; b.frame(3);
 out.settled = b.gl.building();
+var destroyed = ask(b, 7, { perFragmentGroundAtmosphere: true });      // Cesium destroys one before it is handed over
+b.gl.finish(); b.frame(2);
+destroyed.sp.log = destroyed.sp.log || prog(destroyed.name + ' log', destroyed.sp._attributeLocations); destroyed.sp.log.gone = true;
+binds.length = 0;
 b.drain();
+out.handed = { stats: W.stats(), binds: binds.length, onePerFrame: binds.every(function (f, i) { return i === 0 || f > binds[i - 1]; }),
+  destroyedLeftAlone: destroyed.sp.log._program === undefined };
 var texts = b.gl.programs.map(function (p) { return p.texts.join(' | '); });
 out.built = { programs: b.gl.programs.length, distinct: Object.keys(texts.reduce(function (m, t) { m[t] = 1; return m; }, {})).length,
   waited: b.gl.waited, deleted: b.gl.deleted, stats: W.stats(),
@@ -153,7 +161,8 @@ out.built = { programs: b.gl.programs.length, distinct: Object.keys(texts.reduce
 // What the map asks for on the way down is among them: close in, fog on, the other packing.
 b.frameState.fog.enabled = true; b.frameState.camera.positionWC.x = 6.4e6; b.frameState.frameNumber++;
 var down = ask(b, 8, { applySaturation: true }, BITS12);
-out.down = [down.o.enableFog, texts.indexOf('vs ' + down.name + ' log | fs ' + down.name + ' log') >= 0, W.stats().queued];
+out.down = [down.o.enableFog, texts.indexOf('vs ' + down.name + ' log | fs ' + down.name + ' log') >= 0, W.stats().queued,
+  !!(down.sp.log && down.sp.log._program && down.sp.log._program.byCesium)];
 var mid = ask(b, 1, {}); b.frameState.fog.enabled = false; b.frameState.frameNumber++;
 var between = ask(b, 3, {});
 out.between = [between.o.enableFog, texts.indexOf('vs ' + between.name + ' log | fs ' + between.name + ' log') >= 0, W.stats().queued];
@@ -258,10 +267,19 @@ def test_every_count_height_and_packing_is_built_ahead_without_waiting(ran):
 
 
 def test_what_the_map_asks_for_next_is_already_built(ran):
-    fog, built, queued = ran["down"]
+    fog, built, queued, cesium_has_it = ran["down"]
     assert fog is True and built is True and queued == 0   # nothing new to queue either
+    assert cesium_has_it is True                           # and Cesium's own copy is built: no wait at all
     fog, built, queued = ran["between"]
     assert fog is False and built is True and queued == 0
+
+
+def test_finished_programs_go_to_cesium_one_a_frame(ran):
+    handed = ran["handed"]
+    assert handed["stats"]["waiting"] == 0 and handed["stats"]["failed"] == 0
+    assert handed["binds"] >= 3 * 2 * 17 - 6 and handed["onePerFrame"] is True
+    assert handed["stats"]["handed"] >= handed["binds"]
+    assert handed["destroyedLeftAlone"] is True
 
 
 def test_a_new_material_is_built_again(ran):

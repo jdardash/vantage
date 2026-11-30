@@ -18,9 +18,10 @@
  * the other two camera heights (far out, in between, close) and for the other of the two
  * ways a tile's vertices are packed, builds each on the
  * browser's own threads (KHR_parallel_shader_compile; the page keeps drawing) and throws
- * the result away. When a tile then needs one, Cesium's own build finds it in the
- * browser's cache: about 5 to 15 ms instead of 60 to 600 (tools/warmtest.py, warmcap.py:
- * 200 kept, worst frame 21 ms while building).
+ * the result away. Cesium's own build of the same text then finds it in the browser's
+ * cache: about 5 to 15 ms instead of 60 to 600 (tools/warmtest.py, warmcap.py: 200 kept,
+ * worst frame 21 ms while building). That short build is asked for here too, one program
+ * a frame, so a view that needs twenty of them at once does not pay for twenty in one frame.
  *
  * What a tile is drawn with is not the program the shader set hands out but the
  * logarithmic-depth version Cesium derives from it, so that is the one built ahead, made
@@ -228,12 +229,27 @@
           (typeof gl.isContextLost === 'function' && gl.isContextLost());
       } catch (err) { done = true; }
       if (!done) continue;
+      var ok = false;
       try {
-        gl.getProgramParameter(s.flying[i], gl.LINK_STATUS);   // finished: this no longer waits
+        ok = !!gl.getProgramParameter(s.flying[i], gl.LINK_STATUS);   // finished: this no longer waits
         gl.deleteProgram(s.flying[i]);
       } catch (err2) { /* a lost context has nothing to free */ }
+      if (ok && s.flying[i].__sdaFor) s.ready.push(s.flying[i].__sdaFor);
       s.flying.splice(i, 1);
       s.warmed++;
+    }
+    // One finished program a frame is given to Cesium to build for itself, out of the cache.
+    while (s.ready.length) {
+      var next = s.ready.shift();
+      try {
+        if (next._program || typeof next._bind !== 'function' ||
+            (typeof next.isDestroyed === 'function' && next.isDestroyed())) continue;
+        var t0 = now();
+        next._bind();
+        s.handed++;
+        s.handMs = Math.max(s.handMs, now() - t0);
+      } catch (err7) { s.failed++; }
+      break;
     }
     if (!s.queue.length) return;
     // While tiles are loading Cesium is building programs of its own; one at a time beside it.
@@ -247,7 +263,9 @@
         if (!sp || sp._program || s.started.has(sp)) continue;   // stale, built already, or under way
         if (typeof sp._vertexShaderText !== 'string' || typeof sp._fragmentShaderText !== 'string') continue;
         s.started.add(sp);
-        s.flying.push(build(gl, sp));
+        var p = build(gl, sp);
+        p.__sdaFor = sp;
+        s.flying.push(p);
       } catch (err3) { s.failed++; }
     }
   }
@@ -268,7 +286,8 @@
       if (typeof units === 'number' && units > 0) limit = Math.min(MAX_UNITS, units);
     } catch (err4) { /* keep the default */ }
     var s = state = { scene: scene, set: set, gl: gl, ext: ext, own: set.getShaderProgram, maxUnits: limit,
-      seen: new WeakSet(), started: new WeakSet(), families: {}, queue: [], flying: [], warmed: 0, failed: 0,
+      seen: new WeakSet(), started: new WeakSet(), families: {}, queue: [], flying: [], ready: [], warmed: 0, handed: 0,
+      handMs: 0, failed: 0,
       last: null, fogFrame: -1, fogSame: false };
     set.getShaderProgram = function (options) {
       try { level(s, options); } catch (err5) { s.failed++; }
@@ -306,7 +325,8 @@
     var s = state;
     if (!s) return { on: false };
     return { on: true, ahead: !!s.ext, families: Object.keys(s.families).length, queued: s.queue.length,
-      building: s.flying.length, warmed: s.warmed, failed: s.failed };
+      building: s.flying.length, warmed: s.warmed, waiting: s.ready.length, handed: s.handed,
+      worstHandMs: Math.round(s.handMs), failed: s.failed };
   }
 
   var api = { install: install, uninstall: uninstall, stats: stats, pump: pump, COUNTS: COUNTS };
