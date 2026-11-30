@@ -1814,6 +1814,13 @@ function setBasemap(name, quiet, event) {
   // The credit line names what is drawn: static/js/credits.js.
   if (typeof SDACredits !== 'undefined') SDACredits.update();
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
+  // Day / night is the map of the night side. Under "Always daylight" it is drawn exactly
+  // like Satellite, so choosing it by hand turns that off; the DAY button turns it back on.
+  if (name === 'daynight' && !quiet && typeof SDAVisuals !== 'undefined' && SDAVisuals.isDaylight &&
+      SDAVisuals.isDaylight()) {
+    SDAVisuals.setOption('daylight', false);
+    addIntelItem('Always daylight is off so the night side shows; the DAY button turns it back on');
+  }
   setCityMode(!!entry.city);
   if (typeof SDARefLayers !== 'undefined') SDARefLayers.basemapChanged(name, basemapLayers);
   return true;

@@ -153,6 +153,19 @@ names.forEach(function (name) {
   out.swap = { before: before, after: w.snapshot() };
 })();
 
+// Day / night chosen by hand while "Always daylight" is on, then quietly, then with it off.
+out.night = [[true, false], [true, true], [false, false]].map(function (c) {
+  const w = makeWorld();
+  const asked = [];
+  w.box.SDAVisuals = { isDaylight: function () { return c[0]; },
+    setOption: function (n, v) { asked.push([n, v]); } };
+  w.box.setBasemap('daynight', c[1], PERSON);
+  const other = makeWorld();
+  other.box.SDAVisuals = w.box.SDAVisuals;
+  other.box.setBasemap('hires', false, PERSON);
+  return { asked: asked, intel: w.snapshot().intel };
+});
+
 out.wide = [20000000, 900000, 575000, 250000, 4000].map(function (h) {
   const w = makeWorld();
   w.box.viewer.camera = { positionCartographic: { height: 20000000 } };
@@ -356,6 +369,16 @@ def test_esri_basemaps_ride_the_default_grid_with_labels_on_top(run):
     assert "World_Street_Map" in each["streets"]["layers"][0]["url"]
     base, labels = (x["url"] for x in each["dark"]["layers"])
     assert "World_Dark_Gray_Base" in base and "World_Dark_Gray_Reference" in labels
+
+
+def test_choosing_day_night_turns_always_daylight_off(run):
+    by_hand, quiet, already_off = run["night"]
+    # Under "Always daylight" the map was drawn exactly like Satellite: the switch did nothing.
+    assert by_hand["asked"] == [["daylight", False]]
+    assert len(by_hand["intel"]) == 2 and "DAY button" in by_hand["intel"][1]
+    # A share link or a saved view changes no setting, and neither does any other map.
+    assert quiet == {"asked": [], "intel": []}
+    assert already_off["asked"] == [] and len(already_off["intel"]) == 1
 
 
 def test_switching_replaces_the_old_layers_and_can_be_quiet(run):
