@@ -155,7 +155,7 @@ def test_a_start_whose_fetch_was_replaced_does_not_leave_the_flag_up(monkeypatch
 
 # --- the page ---
 
-LIFTED = ("watchCatalogSettling", "sameCatalog", "refreshTLEs")
+LIFTED = ("watchCatalogSettling", "sameCatalog", "refreshTLEs", "switchCatalogGroup")
 # The builder and the frame, for what a rebuilt catalog does while the layer is off.
 BUILDER = ("buildSatCatalog", "postCatalogToWorker", "satEngineFrame", "satOffGapMs")
 
@@ -181,7 +181,8 @@ function world(rows) {
     performance: { now: function () { return w.now; } },
     setInterval: function (fn, ms) { w.ticks.push(fn); w.every = ms; return { n: w.ticks.length }; },
     clearInterval: function (t) { if (t) w.cleared++; },
-    tleEndpoint: function () { return '/api/tles'; },
+    $: function () { return null; },
+    tleEndpoint: function (group) { return group ? '/api/tles?group=' + group : '/api/tles'; },
     addIntelItem: function (text) { w.notes.push(text); },
     updateCatalogStatus: function () {},
     buildSatCatalog: function (list) { w.built.push(list.length); box.satEngine.sats = held(list); },
@@ -194,8 +195,19 @@ function world(rows) {
         if (a.then) return a;
         return Promise.resolve({ ok: a.ok, json: function () { return Promise.resolve(a.body); } });
       }
-      return Promise.resolve({ ok: true, json: function () {
-        return Promise.resolve({ satellites: w.catalog, source: 'catalog' }); } });
+      function answer(rows) {
+        return { ok: true, json: function () {
+          return Promise.resolve({ satellites: rows, source: 'catalog' }); } };
+      }
+      // With w.holding set, each catalog answer waits to be released, in any order.
+      if (w.holding) {
+        return new Promise(function (ok, no) {
+          w.holding.push(function (rows) {
+            if (rows === 'throws') no(new Error('offline')); else ok(answer(rows));
+          });
+        });
+      }
+      return Promise.resolve(answer(w.catalog));
     },
   };
   vm.createContext(box);
@@ -206,7 +218,8 @@ function world(rows) {
   w.state = function () {
     return { timers: w.ticks.length, watching: box.satEngine.settleTimer !== null, cleared: w.cleared,
       status: w.count('/api/tles/status'), catalog: w.count('/api/tles'), built: w.built.slice(),
-      held: box.satEngine.sats.length, notes: w.notes.slice(), every: w.every };
+      held: box.satEngine.sats.length, notes: w.notes.slice(), every: w.every,
+      group: box.satEngine.group, asked: w.asked.slice() };
   };
   return w;
 }
@@ -290,6 +303,44 @@ function settled(flag) { return { ok: true, body: { settling: flag } }; }
   w.box.satEngine.active = false;
   const idle = await w.box.refreshTLEs();
   out.refresh = { kept: kept, changed: changed, idle: idle, state: w.state() };
+
+  // A group is chosen while a refresh of the whole catalog is out, and is answered first.
+  w = world(bundled);
+  w.holding = [];
+  const slow = w.box.refreshTLEs();
+  let pick = w.box.switchCatalogGroup('stations');
+  w.holding[1]([row(7)]);
+  await pick;
+  w.holding[0](whole);
+  out.overtaken = { refreshed: await slow, state: w.state() };
+
+  // The same, with the refresh being the one the watch makes when the download has ended.
+  w = world(bundled);
+  w.box.watchCatalogSettling();
+  w.status = function () { return settled(false); };
+  w.holding = [];
+  const last = w.tick();
+  await new Promise(function (go) { setImmediate(go); });
+  const waiting = w.holding.length;
+  pick = w.box.switchCatalogGroup('stations');
+  w.holding[1]([row(7)]);
+  await pick;
+  w.holding[0](whole);
+  await last;
+  out.overtaken_watch = { waiting: waiting, state: w.state() };
+
+  // Two groups chosen one after the other; the first is answered last, or fails last.
+  for (const [name, late] of [['two_choices', [row(7)]], ['first_choice_fails', 'throws']]) {
+    w = world(bundled);
+    w.holding = [];
+    const one = w.box.switchCatalogGroup('stations');
+    const two = w.box.switchCatalogGroup('gps-ops');
+    w.holding[1]([row(8), row(9)]);
+    await two;
+    w.holding[0](late);
+    await one;
+    out[name] = w.state();
+  }
 
   // The satellites layer is off, as it is when the page opens, and the catalog is replaced.
   out.layer_off = (function () {
@@ -480,6 +531,36 @@ def test_the_regular_refresh_keeps_a_catalog_the_server_has_not_changed(run):
     assert (refresh["kept"], refresh["changed"], refresh["idle"]) == (False, True, False)
     assert refresh["state"]["built"] == [5]  # once, for the changed list
     assert refresh["state"]["catalog"] == 2  # the idle engine asked for nothing
+
+
+def test_a_refresh_answered_after_a_group_was_chosen_does_not_put_the_old_list_back(run):
+    """refreshTLEs read the group when its answer came, not when it asked. A group chosen in
+    between and answered first was then replaced by the whole catalog under its own name."""
+    overtaken = run["overtaken"]
+    assert overtaken["refreshed"] is False
+    assert overtaken["state"]["asked"] == ["/api/tles", "/api/tles?group=stations"]
+    assert overtaken["state"]["built"] == [1]
+    assert (overtaken["state"]["group"], overtaken["state"]["held"]) == ("stations", 1)
+
+
+def test_the_watch_says_nothing_about_a_download_when_a_group_was_chosen_meanwhile(run):
+    watch = run["overtaken_watch"]
+    assert watch["waiting"] == 1  # the watch's own request was out when the group was chosen
+    assert watch["state"]["built"] == [1]
+    assert watch["state"]["watching"] is False
+    assert watch["state"]["notes"] == [
+        "The server is still downloading its catalog: 2 objects so far",
+        "Catalog: 1 objects from catalog",
+    ]
+
+
+@pytest.mark.parametrize("case", ["two_choices", "first_choice_fails"])
+def test_the_later_of_two_group_choices_is_the_one_shown(run, case):
+    state = run[case]
+    assert state["asked"] == ["/api/tles?group=stations", "/api/tles?group=gps-ops"]
+    assert state["built"] == [2]
+    assert (state["group"], state["held"]) == ("gps-ops", 2)
+    assert state["notes"] == ["Catalog: 2 objects from catalog"]
 
 
 def test_a_replaced_catalog_gets_its_first_positions_at_once_with_the_layer_off(run):

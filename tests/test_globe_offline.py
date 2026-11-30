@@ -447,7 +447,7 @@ def test_download_saves_four_at_a_time_then_lists_and_removes(tmp_path):
     API_ROUTES['/passes'] = { body: { passes: [{ satellite_name: 'ISS',
       rise_time: '2026-11-25T18:00:00Z', max_elevation_deg: 60, visible: true }] } };
     API_ROUTES['/api/tles'] = { body: { satellites: [{ norad_id: 25544 }],
-      source: 'celestrak' } };
+      source: 'celestrak', settling: true } };
     var p = SDAOffline.plan(""" + SMALL_BOX + r""", { min: 0, max: 11 },
       ['gibs_bluemarble', 'aws_terrain']);
     var seen = [];
@@ -491,6 +491,9 @@ def test_download_saves_four_at_a_time_then_lists_and_removes(tmp_path):
     assert "name=Mont%20Blanc" in got["forecastUrl"] and "days=16" in got["forecastUrl"]
     assert got["listed"] == ["t1"]
     assert got["cat"]["source"].startswith("offline copy saved ")
+    # Saved in the server's first minute, so the reply said a download was still out. The
+    # globe that opens this copy has no server to wait for and must not be told to.
+    assert got["cat"]["settling"] is False
     assert got["fc"] == "Mont Blanc"
     assert got["after"] == {"list": 0, "caches": []}
 

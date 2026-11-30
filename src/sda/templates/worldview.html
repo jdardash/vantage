@@ -2472,7 +2472,9 @@ function watchCatalogSettling() {
     if (!satEngine.settleTimer) return; // a slower answer to an earlier tick
     clearInterval(satEngine.settleTimer);
     satEngine.settleTimer = null;
-    if (!(await refreshTLEs())) {
+    var group = satEngine.group;
+    // Nothing is said when the group was switched meanwhile: the switch wrote its own note.
+    if (!(await refreshTLEs()) && satEngine.group === group) {
       addIntelItem('The server\'s download brought nothing new: ' + satEngine.sats.length + ' objects');
     }
   }, CATALOG_SETTLE_POLL_MS);
@@ -2566,10 +2568,13 @@ function satrecFor(s) {
 // Resolves true when the globe was given a new catalog, false when it kept the one it had.
 async function refreshTLEs() {
   if (!satEngine.active) return false;
+  var group = satEngine.group;
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
+    var resp = await fetch(tleEndpoint(group));
     if (!resp.ok) return false;
     var data = await resp.json();
+    // The group was switched while this was out: the answer is a list no longer asked for.
+    if (satEngine.group !== group) return false;
     if ((data.satellites || []).length && !sameCatalog(data.satellites)) {
       buildSatCatalog(data.satellites);
       satEngine.source = data.source || satEngine.source;
@@ -2582,19 +2587,21 @@ async function refreshTLEs() {
 }
 
 async function switchCatalogGroup(group) {
-  satEngine.group = group || '';
+  var asked = satEngine.group = group || '';
   var status = $('cat-status');
   if (status) status.textContent = 'SOURCE: FETCHING...';
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
+    var resp = await fetch(tleEndpoint(asked));
     if (!resp.ok) throw new Error('catalog fetch failed');
     var data = await resp.json();
+    if (satEngine.group !== asked) return; // a later choice is on its way and has the say
     if (!(data.satellites || []).length) throw new Error('empty catalog');
     buildSatCatalog(data.satellites);
     satEngine.source = data.source || 'catalog';
     updateCatalogStatus();
     addIntelItem('Catalog: ' + satEngine.sats.length + ' objects from ' + satEngine.source);
   } catch (e) {
+    if (satEngine.group !== asked) return;
     if (status) status.textContent = 'SOURCE: FETCH FAILED, CATALOG UNCHANGED';
     addIntelItem('Catalog switch failed; keeping the current objects');
   }

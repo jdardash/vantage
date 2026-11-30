@@ -407,6 +407,9 @@
     return savedData(r.id, 'catalog').then(function (data) {
       if (!data || !Array.isArray(data.satellites)) return null;
       data.source = 'offline copy saved ' + String(r.created).slice(0, 10);
+      // The reply is kept as the server gave it, and one saved in a server's first minute
+      // says its download is still out. Nothing is on its way to a saved copy.
+      data.settling = false;
       return data;
     });
   }
