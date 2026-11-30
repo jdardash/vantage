@@ -365,3 +365,154 @@ def test_minor_exact_places_drop_a_tier_and_importance_orders(monkeypatch):
     ]
     assert rows[1]["detail"].endswith("Kansas, United States")
     search.clear_place_cache()
+
+
+# --- a misspelled city -----------------------------------------------------------
+
+PHEONIX_AS_NOMINATIM_ANSWERS = {"results": [
+    {"name": "Pheonix Park, Bongpyeong-myeon, Pyeongchang, South Korea", "type": "winter_sports",
+     "lat": 37.58, "lon": 128.32, "importance": 0.25},
+    {"name": "I.P. Pheonix, Chisinau, Moldova", "type": "allotments",
+     "lat": 47.0, "lon": 28.8, "importance": 0.1},
+]}
+
+
+def _guesses(body: dict) -> list[dict]:
+    return [r for r in body["results"] if r["extra"].get("guess")]
+
+
+def test_a_misspelled_city_leads_with_the_city_meant(client, geocoder):
+    geocoder.answer = PHEONIX_AS_NOMINATIM_ANSWERS
+    body = _get(client, q="pheonix")
+    top = body["results"][0]
+    assert (top["kind"], top["id"], top["name"]) == ("place", "place-guess", "Phoenix")
+    assert top["detail"] == "Phoenix, Arizona, United States" and top["tier"] == search.TIER_EXACT
+    assert top["extra"]["guess"] is True and top["extra"]["type"] == "city"
+    assert "GeoNames" in top["extra"]["credit"] and top["extra"]["population"] > 1_000_000
+    assert abs(top["lat"] - 33.45) < 0.1 and abs(top["lon"] + 112.07) < 0.1
+    # What the geocoder did find is still there, under it.
+    assert [r["name"] for r in body["results"][1:3]] == ["Pheonix Park", "I.P. Pheonix"]
+    assert len(_guesses(body)) == 1 and body["sources"]["place"] == "ok"
+
+
+def test_no_guess_while_typing_or_for_other_kinds_only(client, geocoder):
+    geocoder.answer = PHEONIX_AS_NOMINATIM_ANSWERS
+    assert _guesses(_get(client, q="pheonix", places="false")) == []
+    assert _guesses(_get(client, q="pheonix", kinds="satellite,camera,peak")) == []
+    assert geocoder.calls == []
+
+
+def test_no_guess_when_the_geocoder_found_the_city_or_an_exact_answer(client, geocoder):
+    # Nominatim knows Tokio: its first answer is the city, and stands alone.
+    geocoder.answer = {"results": [
+        {"name": "Tokyo, Japan", "type": "province", "lat": 35.68, "lon": 139.76,
+         "importance": 0.82}]}
+    body = _get(client, q="tokio")
+    assert body["results"][0]["name"] == "Tokyo" and _guesses(body) == []
+    # The geocoder leads with something in the city: that is where the search goes.
+    search.clear_place_cache()
+    harbor = {"name": "Sky Harbor, Maricopa County, Arizona, United States", "type": "aerodrome",
+              "lat": 33.43, "lon": -112.01, "importance": 0.4}
+    park = {"name": "Pheonix Park, Pyeongchang, South Korea", "type": "winter_sports",
+            "lat": 37.58, "lon": 128.32, "importance": 0.25}
+    geocoder.answer = {"results": [harbor, park]}
+    body = _get(client, q="pheonix")
+    assert body["results"][0]["name"] == "Sky Harbor" and _guesses(body) == []
+    # Further down it is not the answer: the city leads, the airport stays in the list.
+    search.clear_place_cache()
+    geocoder.answer = {"results": [{**park, "importance": 0.45}, harbor]}
+    body = _get(client, q="pheonix")
+    assert [r["name"] for r in body["results"][:3]] == ["Phoenix", "Pheonix Park", "Sky Harbor"]
+    # A place of note spelled exactly as typed is what was meant.
+    search.clear_place_cache()
+    geocoder.answer = {"results": [
+        {"name": "Pheonix, Somewhere", "type": "city", "lat": 1.0, "lon": 2.0,
+         "importance": 0.7}]}
+    body = _get(client, q="pheonix")
+    assert body["results"][0]["name"] == "Pheonix" and _guesses(body) == []
+
+
+def test_the_guess_still_comes_when_the_geocoders_do_not_answer(client, geocoder, monkeypatch):
+    async def nothing(q, limit=6):
+        return [], "error"
+
+    geocoder.answer = {"results": [], "error": "Nominatim unavailable"}
+    monkeypatch.setattr(search.photon, "suggest", nothing)
+    body = _get(client, q="barcelna")
+    assert body["sources"]["place"] == "error"
+    assert [r["name"] for r in _guesses(body)] == ["Barcelona"]
+    assert body["results"][0]["detail"] == "Barcelona, Catalonia, Spain"
+
+
+def test_no_guess_above_a_satellite_or_a_camera_that_starts_with_it():
+    # SHENZHOU is two letters from Shenzhen; the spacecraft of that name come first.
+    sat = {"kind": "satellite", "name": "SHENZHOU-21 (SZ-21)", "tier": search.TIER_PREFIX}
+    worded = {"kind": "camera", "name": "Lake Barcelna Rd", "tier": search.TIER_WORD}
+    inside = {"kind": "camera", "name": "Xbarcelnax", "tier": search.TIER_SUBSTRING}
+    assert citynames_closest("shenzhou").name == "Shenzhen"
+    assert search.spelling_guess("shenzhou", {"place": [], "satellite": [sat]}) is None
+    assert search.spelling_guess("shenzhou", {"place": []}) is not None
+    assert search.spelling_guess("barcelna", {"place": [], "camera": [worded]}) is None
+    assert search.spelling_guess("barcelna", {"place": [], "camera": [inside]}) is not None
+
+
+def _place(name, kind, tier=search.TIER_PREFIX, importance=None, lat=1.0, lon=2.0):
+    return {"kind": "place", "name": name, "tier": tier, "lat": lat, "lon": lon,
+            "extra": {"type": kind, "importance": importance}}
+
+
+def test_a_street_or_a_hamlet_of_the_misspelled_name_does_not_stop_the_guess():
+    def guessed(*rows):
+        return search.spelling_guess("Barcelna", {"place": list(rows)}) is not None
+
+    # Measured 2026-11-30: "Cincinatti" is three streets in South America (importance 0.05),
+    # "San Fransisco" a hamlet in Ecuador (0.13), "Philadelpia" a clinic in the Netherlands.
+    assert guessed(_place("Barcelna", "residential", importance=0.05))
+    assert guessed(_place("Barcelna", "hamlet", importance=0.13))
+    assert guessed(_place("Barcelna", "clinic", tier=search.TIER_EXACT))
+    assert guessed(_place("Barcelna Street", "town"))
+    # Photon's first answer counts as exact whatever it is; a bakery is not the answer.
+    assert guessed(_place("Angela's Panes", "bakery", tier=search.TIER_EXACT))
+    # A town of that name, a place Nominatim rates, or a city under another name, is.
+    assert not guessed(_place("Barcelna, Somewhere", "village"))
+    assert not guessed(_place("Barcelna", "hamlet", importance=0.31))
+    assert not guessed(_place("Barcelona de Arriba", "city", tier=search.TIER_EXACT))
+    assert not guessed(_place("Barcelna", "locality"), _place("Barcelna", "Town"))
+
+
+def test_the_guess_takes_the_place_of_the_geocoders_row_for_the_same_city():
+    clinic = _place("Philadelpia", "clinic", tier=search.TIER_EXACT, lat=52.7, lon=5.75)
+    city = _place("Philadelphia", "city", tier=search.TIER_OTHER, lat=39.95, lon=-75.16)
+    other = _place("Philadelphia", "locality", tier=search.TIER_OTHER, lat=-26.0, lon=28.0)
+    groups = {"place": [clinic, city, other], "camera": []}
+    assert search.lead_with_guess("philadelpia", groups) is True
+    names = [(r["name"], bool(r["extra"].get("guess"))) for r in groups["place"]]
+    assert names == [("Philadelphia", True), ("Philadelpia", False), ("Philadelphia", False)]
+    assert groups["place"][2] is other
+    # "New York" from the geocoder is the guess's "New York City".
+    york = _place("New York", "city", tier=search.TIER_OTHER, lat=40.71, lon=-74.0)
+    groups = {"place": [_place("New Yrok Deli", "deli"), york]}
+    assert search.lead_with_guess("new yrok", groups) is True
+    assert [r["name"] for r in groups["place"]] == ["New York City", "New Yrok Deli"]
+    # Nothing to guess: the list is left as it was.
+    groups = {"place": [clinic]}
+    assert search.lead_with_guess("zzqxj", groups) is False and groups["place"] == [clinic]
+
+
+def citynames_closest(typed):
+    from sda import citynames
+
+    return citynames.closest(typed)
+
+
+def test_spelling_guess_reads_every_kind_for_an_exact_answer():
+    place = {"kind": "place", "tier": search.TIER_PREFIX, "lat": 39.7, "lon": -95.4}
+    peak = {"kind": "peak", "tier": search.TIER_EXACT, "lat": 27.98, "lon": 86.92}
+    assert search.spelling_guess("barcelna", {"place": [place]})["name"] == "Barcelona"
+    assert search.spelling_guess("barcelna", {"place": [place], "peak": [peak]}) is None
+    assert search.spelling_guess("barcelona", {"place": [place]}) is None
+    assert search.spelling_guess("zzqxj", {"place": []}) is None
+    near = {"kind": "place", "tier": search.TIER_OTHER, "lat": 41.5, "lon": 2.0}
+    assert search.spelling_guess("barcelna", {"place": [near]}) is None
+    no_position = {"kind": "place", "tier": search.TIER_OTHER, "lat": None, "lon": None}
+    assert search.spelling_guess("barcelna", {"place": [no_position]}) is not None

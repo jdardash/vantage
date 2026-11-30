@@ -578,3 +578,76 @@ def test_places_and_summits_are_not_listed_beside_google(ran):
     assert r["nick"] and r["nick"][0] == "HST [SAT]"
     assert r["nick2"] and r["nick2"][0] == "CSS (TIANHE) [SAT]"
     assert "Paris" in r["back"]  # and they come back with the map
+
+
+scenario("misspelled_city", r"""
+  var O = window.SDAOmniSearch;
+  var p = pageBox();
+  var credit = 'City names: GeoNames (CC BY 4.0)';
+  var guess = { kind: 'place', id: 'place-guess', name: 'Phoenix', tier: 0, lat: 33.45, lon: -112.07,
+    alt_m: null, detail: 'Phoenix, Arizona, United States',
+    extra: { type: 'city', guess: true, credit: credit, population: 1608139 } };
+  var park = { kind: 'place', id: 'place-0', name: 'Pheonix Park', tier: 1, lat: 37.58, lon: 128.32,
+    alt_m: null, detail: 'Pheonix Park, Pyeongchang, South Korea', extra: { type: 'resort' } };
+  route('/api/search', function (url) {
+    var rows = String(url).indexOf('places=1') >= 0 ? [guess, park] : [];
+    return { query: 'pheonix', results: rows, count: rows.length, sources: {} };
+  });
+  // The suggest route guesses without seeing the satellites: it offers a city for "iss" too.
+  var wrong = { kind: 'place', id: 'place-guess', name: 'Issy', tier: 0, lat: 48.82, lon: 2.27,
+    alt_m: null, detail: 'Issy, France', extra: { type: 'city', guess: true } };
+  route('/api/suggest', function (url) {
+    return { status: 'ok', results: [String(url).indexOf('q=iss') >= 0 ? wrong : guess] };
+  });
+  var k = makeCtx({ satEngine: engine() });
+  O.init(k.ctx);
+  var input = boxInput();
+  function said() {
+    return p.res.children.map(function (c) {
+      var f = byClass(c, 'sr-full')[0];
+      return byClass(c, 'sr-name')[0].textContent + ' | ' + (f ? f.textContent : '');
+    });
+  }
+  await type(input, 'iss'); await wait(270); await settle();
+  var beside = names(p.res);
+  // Enter before the suggestions come: the full search is asked, and leads with the guess.
+  await type(input, 'pheonix');
+  var typed = names(p.res);
+  await press(input, 'Enter');
+  var listed = said();
+  var d = k.ctx.viewer.camera.flown;
+  k.ctx.viewer.camera.flown = null;
+  // Typed again and left alone: the suggestions bring the same row, and Enter takes it.
+  await type(input, 'pheoni'); await type(input, 'pheonix');
+  await wait(270); await settle();
+  var paused = said();
+  await press(input, 'Enter');
+  var d2 = k.ctx.viewer.camera.flown;
+  return { beside: beside, typed: typed, paused: paused, said: listed,
+    flown: d ? [d.sphere.center.lon, d.sphere.center.lat] : null,
+    again: d2 ? [d2.sphere.center.lon, d2.sphere.center.lat] : null, feed: k.feed,
+    full: requested('/api/search').filter(function (u) { return u.indexOf('places=1') >= 0; }).length,
+    text: [O.guessText(guess), O.guessText(park), O.guessText(null),
+      O.guessText({ detail: 'Paris, France', extra: { guess: true } }),
+      O.guessText({ detail: '', extra: { guess: true, credit: credit } })] };
+""")
+
+
+def test_a_misspelled_city_row_says_did_you_mean_and_enter_goes_there(ran):
+    r = ran["misspelled_city"]
+    credit = "City names: GeoNames (CC BY 4.0)"
+    meant = "Did you mean Phoenix, Arizona, United States? " + credit
+    # Nothing is guessed while typing: the server is asked for places only after the pause.
+    assert not any("Phoenix" in name for name in r["typed"])
+    # After the pause the suggestions bring it, above the offer to search places.
+    assert r["paused"][0] == "Phoenix | " + meant and len(r["paused"]) == 2
+    # A satellite that starts with what was typed is the answer; no city is offered above it.
+    assert r["beside"][0] == "ISS (ZARYA) [SAT]" and not any("Issy" in n for n in r["beside"])
+    # Enter asks the full search, which leads with the same row over what the geocoder found.
+    assert r["said"][0] == "Phoenix | " + meant
+    assert r["said"][1] == "Pheonix Park | Pheonix Park, Pyeongchang, South Korea"
+    assert r["flown"] == [-112.07, 33.45] and r["again"] == [-112.07, 33.45]
+    assert r["feed"] == ["Search: flying to Phoenix"] * 2
+    assert r["full"] == 1                    # the second Enter took the suggested row as it was
+    # The line is only for a row the server marked, and the credit only when one came with it.
+    assert r["text"] == [meant, "", "", "Did you mean Paris, France?", ""]

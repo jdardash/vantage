@@ -241,6 +241,13 @@
     return clampTo(1.12 * Math.max(wide / 2 / tx, tall / 2 / ty), 2e5, 1.5e7);
   }
 
+  // A row the server offers for a misspelled city says so, and whose list it came from.
+  function guessText(row) {
+    var extra = (row && row.extra) || {};
+    if (!extra.guess || !row.detail) return '';
+    return 'Did you mean ' + row.detail + '?' + (extra.credit ? ' ' + extra.credit : '');
+  }
+
   // Where a search row is seen from: metres from the target and degrees of
   // pitch. A village is seen from a slope a few km away, a country from above.
   function placeView(row, aspect) {
@@ -588,7 +595,13 @@
     // Suggestions added to a result list, without one that repeats a row
     // already there (a peak in the local catalog, say).
     function withPlaces(res, places) {
+      // The server guesses at a misspelled city without seeing the satellites, cameras and
+      // summits listed here; one of those that starts with what was typed is the better answer.
+      var matched = res.results.some(function (r) {
+        return r.tier === TIER.EXACT || (r.kind !== 'place' && r.kind !== 'more' && r.tier <= TIER.WORD);
+      });
       var fresh = places.filter(function (p) {
+        if (matched && p.extra && p.extra.guess) return false;
         return !res.results.some(function (r) {
           return (r.kind === 'place' || r.kind === 'peak') && fold(r.name) === fold(p.name) &&
             isNum(r.lat) && isNum(r.lon) && distanceKm(r, p) < 5;
@@ -759,7 +772,7 @@
           row.setAttribute('role', 'option');
           row.appendChild(el('span', 'sr-name', r.name));
           if (r.kind !== 'more') row.appendChild(el('span', 'sr-type', LABELS[r.kind] || r.kind));
-          if (r.detail) row.appendChild(el('span', 'sr-full', r.detail));
+          if (r.detail) row.appendChild(el('span', 'sr-full', guessText(r) || r.detail));
           row.addEventListener('click', function () { choose(i); });
           list.appendChild(row);
         });
@@ -1026,6 +1039,7 @@
     standoffKm: standoffKm,
     bboxKm: bboxKm,
     placeView: placeView,
+    guessText: guessText,
     flightSeconds: flightSeconds,
     flyToTarget: flyToTarget
   };

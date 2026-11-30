@@ -48,8 +48,8 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from sda import cameras as camera_catalog
+from sda import citynames, photon
 from sda import peaks as peak_catalog
-from sda import photon
 from sda.propagator import build_satrec, datetime_to_jd, propagate_at
 from sda.tle_store import TLEStore, decode_catalog_field
 
@@ -68,6 +68,17 @@ TIER_SUBSTRING = 3
 TIER_OTHER = 4
 
 PLACE_TTL_S = 24 * 3600.0
+#: A place row this near (degrees, each way) the city a spelling guess names is that city.
+GUESS_NEAR_DEG = 0.5
+#: A geocoder's row stands against a spelling guess when it is one of these, or Nominatim
+#: rates it this high (0 to 1). OpenStreetMap has a street, a clinic or a hamlet for nearly
+#: every misspelling ("Cincinatti" is three streets, "San Fransisco" a hamlet at 0.13);
+#: a town of the name that was typed is a place somebody means.
+GUESS_REAL_TYPES = frozenset({
+    "city", "town", "village", "municipality", "borough", "county", "district", "state",
+    "province", "region", "country", "island", "archipelago", "administrative",
+})
+GUESS_REAL_IMPORTANCE = 0.2
 PLACE_GAP_S = 1.1
 PLACE_CACHE_MAX = 512
 
@@ -582,6 +593,76 @@ async def search_places(raw: str, limit: int) -> tuple[list[dict[str, Any]], str
     return out, status
 
 
+def spelling_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
+    """The big city a misspelled place name stands for, as a row that leads, or None.
+
+    Left out when:
+
+    - a row that is not a place is what was typed, starts with it or has a word that
+      does (Everest is a mountain before it is Everett misspelled, "shenzhou" a row of
+      spacecraft before it is Shenzhen);
+    - the geocoder returned a place of note that has the typed name (a town called
+      Tianzhou) or that it holds to be the answer under another name (Munich for
+      München). A street, a shop or a hamlet does not count: see ``GUESS_REAL_TYPES``;
+    - the geocoder led with the city itself (it knows Tokio).
+
+    The row carries ``guess`` so the list can say "did you mean".
+    """
+    typed = fold(raw)
+    for kind, rows in groups.items():
+        if kind != "place" and any(row["tier"] <= TIER_WORD for row in rows):
+            return None
+    places = groups.get("place", [])
+    for row in places:
+        if (row["tier"] == TIER_EXACT or _short_name(row) == typed) and _of_note(row):
+            return None
+    city = citynames.closest(raw)
+    if city is None:
+        return None
+    if places and _near(places[0], city.lat, city.lon):
+        return None
+    return _result(
+        "place", "place-guess", city.name, city.full_name, TIER_EXACT,
+        lat=city.lat, lon=city.lon, type="city", rank=-1, guess=True,
+        population=city.population, credit=citynames.ATTRIBUTION,
+    )
+
+
+def lead_with_guess(raw: str, groups: dict[str, list[dict[str, Any]]]) -> bool:
+    """Put the spelling guess, when there is one, first among the places.
+
+    The geocoder's own row for that city, when it found it but ranked it under a clinic
+    of the misspelled name, gives way to the guess: one row for one city.
+    """
+    guess = spelling_guess(raw, groups)
+    if guess is None:
+        return False
+    name = fold(guess["name"])
+    names = {name, name.removesuffix(" city")}
+    groups["place"] = [guess] + [
+        row for row in groups.get("place", [])
+        if not (_short_name(row) in names and _near(row, guess["lat"], guess["lon"]))
+    ]
+    return True
+
+
+def _short_name(row: dict[str, Any]) -> str:
+    return fold(str(row.get("name") or "").split(",")[0])
+
+
+def _of_note(row: dict[str, Any]) -> bool:
+    extra = row.get("extra") or {}
+    importance = _num(extra.get("importance"))
+    return (str(extra.get("type") or "").lower() in GUESS_REAL_TYPES
+            or (importance is not None and importance >= GUESS_REAL_IMPORTANCE))
+
+
+def _near(row: dict[str, Any], lat: float, lon: float) -> bool:
+    here, there = _num(row.get("lat")), _num(row.get("lon"))
+    return (here is not None and there is not None and abs(here - lat) < GUESS_NEAR_DEG
+            and abs(there - lon) < GUESS_NEAR_DEG)
+
+
 # ---------------------------------------------------------------------------
 # Merge
 # ---------------------------------------------------------------------------
@@ -727,6 +808,8 @@ async def universal_search(
 
     if tasks:
         await asyncio.gather(*tasks)
+    if "place" in groups:                     # only a search that asked for places
+        lead_with_guess(raw, groups)
     results = merge(groups, raw, limit)
     return SearchResponse(
         query=raw, results=[SearchResult(**r) for r in results], count=len(results),

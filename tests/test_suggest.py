@@ -241,3 +241,55 @@ def test_nominatim_boxes_and_types():
     assert wv._nominatim_type({"type": "administrative", "addresstype": "town"}) == "town"
     assert wv._nominatim_type({"type": "peak", "addresstype": "natural"}) == "peak"
     assert wv._nominatim_type({}) == "place"
+
+
+def test_a_misspelled_city_is_suggested_with_or_without_photon(upstream):
+    park = _feature("Pheonix Park", "leisure", "resort", country="South Korea")
+    upstream.answer = {"features": [park]}
+    body = TestClient(app).get("/api/suggest", params={"q": "pheonix"}).json()
+    top = body["results"][0]
+    assert (top["id"], top["name"], top["detail"]) == (
+        "place-guess", "Phoenix", "Phoenix, Arizona, United States")
+    assert top["extra"]["guess"] is True and "GeoNames" in top["extra"]["credit"]
+    assert [r["name"] for r in body["results"][1:]] == ["Pheonix Park"]
+    assert body["status"] == "ok" and body["count"] == 2
+    # Photon down: the guess needs no upstream, and is an answer.
+    photon.reset()
+    FakeClient.status = 500
+    body = TestClient(app).get("/api/suggest", params={"q": "barcelna"}).json()
+    assert [r["name"] for r in body["results"]] == ["Barcelona"] and body["status"] == "ok"
+    # Nothing to guess: the failure is reported as before.
+    assert TestClient(app).get("/api/suggest", params={"q": "zzqxj"}).json()["status"] == "error"
+
+
+def test_no_guess_is_suggested_when_photon_has_the_city_or_the_name(upstream):
+    def guesses(q, features):
+        photon.reset()
+        upstream.answer = {"features": features}
+        rows = TestClient(app).get("/api/suggest", params={"q": q}).json()["results"]
+        return [r["name"] for r in rows if r["extra"].get("guess")]
+
+    tokyo = {"geometry": {"coordinates": [139.76, 35.68]},
+             "properties": {"name": "Tokyo", "osm_key": "place", "osm_value": "city"}}
+    assert guesses("tokio", [tokyo]) == []
+    assert guesses("tokio", []) == ["Tokyo"]
+    # Everest is a village in Kansas before it is Everett misspelled.
+    assert guesses("everest", [_feature("Everest", "place", "village", state="Kansas")]) == []
+    assert guesses("phoenix", []) == [] and guesses("pho", []) == []
+
+
+def test_a_clinic_of_the_misspelled_name_does_not_hide_the_city(upstream):
+    # What Photon answered for "philadelpia" on 2026-11-30: a clinic first, the city third.
+    def at(name, key, value, lon, lat):
+        return {"geometry": {"coordinates": [lon, lat]},
+                "properties": {"name": name, "osm_key": key, "osm_value": value}}
+
+    upstream.answer = {"features": [
+        at("Philadelpia", "amenity", "clinic", 5.75, 52.7),
+        at("Philadelpia Penthacosth Church", "amenity", "place_of_worship", -0.2, 5.6),
+        at("Philadelphia", "place", "city", -75.16, 39.95),
+    ]}
+    rows = TestClient(app).get("/api/suggest", params={"q": "philadelpia"}).json()["results"]
+    assert [(r["name"], bool(r["extra"].get("guess"))) for r in rows] == [
+        ("Philadelphia", True), ("Philadelpia", False),
+        ("Philadelpia Penthacosth Church", False)]
