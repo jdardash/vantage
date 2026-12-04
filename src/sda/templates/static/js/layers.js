@@ -71,16 +71,19 @@
       source: 'Smithsonian Global Volcanism Program', refreshS: 0
     },
     {
-      key: 'weatheralerts', label: 'Weather alerts (US)', endpoint: '/api/weather-alerts',
+      // One point and one outline per warning area; Europe alone can hold a
+      // thousand areas on a stormy day, so this feed keeps more than the default.
+      key: 'weatheralerts', label: 'Weather warnings', endpoint: '/api/weather-alerts',
       kind: 'points', listKey: 'alerts', type: 'weather alert', params: 'none',
-      select: 'rank', color: '#ffd24e', size: 8, cap: DEFAULT_CAP, keyEnv: '', keyHint: '',
-      source: 'NOAA National Weather Service', refreshS: 300
+      select: 'rank', color: '#ffd24e', size: 8, cap: 3000, keyEnv: '', keyHint: '',
+      source: 'NOAA NWS (US), MeteoAlarm (38 European countries and Israel, CC BY 4.0), Environment and ' +
+        'Climate Change Canada, Japan Meteorological Agency', refreshS: 300
     },
     {
       key: 'gdelt', label: 'News mentions', endpoint: '/api/gdelt', kind: 'points',
       listKey: 'events', type: 'news event', params: 'none', select: 'rank',
       color: '#c58bff', size: 6, cap: DEFAULT_CAP, keyEnv: '', keyHint: '',
-      source: 'GDELT Project GEO 2.1 (query: satellite)', refreshS: 600
+      source: 'GDELT Project 2.0 events, last hour, grouped by place', refreshS: 300
     },
     {
       key: 'radio', label: 'Radio stations', endpoint: '/api/radio', kind: 'points',
@@ -390,6 +393,25 @@
     if (v !== '') rows.push([label, v]);
   }
 
+  // A warning area's outer rings as flat lon/lat lists of usable vertices,
+  // at most four rings; the layer draws them as outlines round the point.
+  function ringOutlines(rings) {
+    var out = [];
+    if (!Array.isArray(rings)) return out;
+    for (var r = 0; r < rings.length && out.length < 4; r++) {
+      var flat = rings[r];
+      if (!Array.isArray(flat)) continue;
+      var clean = [];
+      for (var i = 0; i + 1 < flat.length; i += 2) {
+        var lon = toCoord(flat[i], 180);
+        var lat = toCoord(flat[i + 1], 90);
+        if (lon !== null && lat !== null) clean.push(lon, lat);
+      }
+      if (clean.length >= 6) out.push(clean);
+    }
+    return out;
+  }
+
   function makePoint(name, lat, lon, rank, rows, color) {
     var la = toCoord(lat, 90);
     var lo = toCoord(lon, 180);
@@ -449,15 +471,37 @@
       addRow(rows, 'AREA', r.area);
       addRow(rows, 'EXPIRES', r.expires);
       addRow(rows, 'HEADLINE', r.headline, 240);
+      // Fields the non-US sources add (sda.warnings); an NWS row has only some.
+      addRow(rows, 'LEVEL', r.level, 80);
+      addRow(rows, 'NATIONAL NAME', r.national_event, 120);
+      addRow(rows, 'FROM', r.onset, 40);
+      addRow(rows, 'DETAILS', r.description, 600);
+      addRow(rows, 'ISSUED BY', r.sender, 120);
+      addRow(rows, 'MORE', r.web, 200);
+      addRow(rows, 'SOURCE', r.source, 80);
       var color = (typeof r.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(r.color)) ? r.color : null;
       var rank = SEVERITY_RANK[r.severity] || 0;
-      return makePoint(cleanText(r.event, 120) || 'Weather alert', c.lat, c.lon, rank, rows, color);
+      var pt = makePoint(cleanText(r.event, 120) || 'Weather alert', c.lat, c.lon, rank, rows, color);
+      if (pt) pt.outline = ringOutlines(r.rings);
+      return pt;
     },
 
     gdelt: function (r) {
       var count = finiteOrNull(typeof r.count === 'string' ? Number(r.count) : r.count);
       var rows = [];
       if (count !== null) rows.push(['ARTICLES', String(Math.round(count))]);
+      var events = finiteOrNull(r.events);
+      if (events !== null) rows.push(['EVENTS', String(Math.round(events))]);
+      addRow(rows, 'TOP EVENT', r.event, 80);
+      var conflict = finiteOrNull(r.conflict);
+      if (conflict !== null && conflict > 0) rows.push(['CONFLICT EVENTS', String(Math.round(conflict))]);
+      var tone = finiteOrNull(r.tone);
+      if (tone !== null) rows.push(['TONE', tone.toFixed(1)]);
+      addRow(rows, 'LATEST (UTC)', r.date, 40);
+      // Shown as text only; the page never turns a feed value into a link.
+      if (typeof r.source_url === 'string' && /^https?:\/\//i.test(r.source_url)) {
+        addRow(rows, 'ARTICLE', r.source_url, 200);
+      }
       return makePoint(cleanText(r.name, 120) || 'Unnamed place', r.lat, r.lon, count, rows);
     },
 
@@ -621,6 +665,10 @@
     res.state = 'ok';
     res.total = res.points.length;
     if (hasError) res.note = cleanText(data.error, 120);
+    if (Array.isArray(data.notes) && data.notes.length) {
+      var notes = cleanText(data.notes.join('; '), 300);
+      if (notes) res.note = res.note ? res.note + '; ' + notes : notes;
+    }
     if (key === 'ais' && list.length === 0 && data.connected === false && !hasError) {
       res.note = 'connecting to AISStream; vessels appear over the next few minutes';
     }
@@ -633,12 +681,12 @@
 
   var STYLE_TEXT = [
     '.sdalayers-status { font-size: 9px; line-height: 1.4; padding: 0 0 4px 20px;',
-    '  color: var(--hud-dim, #7a5500); word-break: break-word; }',
+    '  color: var(--hud-dim, #a5abb3); word-break: break-word; }',
     '.sdalayers-refresh { margin: 0 0 6px 20px; }',
     '.sdalayers-refresh:disabled { opacity: 0.4; cursor: default; }',
     '.sdalayers-detail { font-size: 10px; line-height: 1.5; padding: 2px 0 6px 20px; }',
     '.sdalayers-line { display: flex; gap: 8px; }',
-    '.sdalayers-key { color: var(--hud-dim, #7a5500); min-width: 64px; }',
+    '.sdalayers-key { color: var(--hud-dim, #a5abb3); min-width: 64px; }',
     '.sdalayers-note { font-size: 10px; line-height: 1.5; opacity: 0.85; }'
   ].join('\n');
 
@@ -693,12 +741,6 @@
     panel.appendChild(body);
     mount.appendChild(panel);
 
-    // The page collapses every ".panel h3" it finds at load. Handling the click
-    // here and stopping it keeps this panel to one toggle whatever the init order.
-    heading.addEventListener('click', function (evt) {
-      if (evt && evt.stopImmediatePropagation) evt.stopImmediatePropagation();
-      panel.classList.toggle('collapsed');
-    });
 
     if (ctx.isStatic) {
       body.appendChild(el(doc, 'div', 'sdalayers-note',
@@ -770,6 +812,26 @@
             },
             properties: { type: st.feed.type, feed: st.feed.key, detail_rows: p.rows }
           });
+          // The area itself, so a warning reads as a region, not a pin; a click
+          // on the outline opens the same card as the point. Plain geodesic lines,
+          // not clampToGround: ground polylines are built asynchronously, and the
+          // redraw as more countries arrive can leave Cesium's ground batch stuck
+          // with every outline hidden (see areasearch.js). The depth-fail material
+          // keeps a line visible where terrain rises above it.
+          for (var o = 0; p.outline && o < p.outline.length; o++) {
+            entities.add({
+              id: 'sdalayers:' + st.feed.key + ':' + i + ':area' + o,
+              name: p.name,
+              polyline: {
+                positions: Cesium.Cartesian3.fromDegreesArray(p.outline[o]),
+                width: 2,
+                arcType: Cesium.ArcType ? Cesium.ArcType.GEODESIC : undefined,
+                material: color.withAlpha(0.9),
+                depthFailMaterial: color.withAlpha(0.6)
+              },
+              properties: { type: st.feed.type, feed: st.feed.key, detail_rows: p.rows }
+            });
+          }
         }
       } finally {
         if (entities.resumeEvents) entities.resumeEvents();

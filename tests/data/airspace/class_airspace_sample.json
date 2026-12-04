@@ -1,0 +1,342 @@
+{
+ "type": "FeatureCollection",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "EPSG:4326"
+  }
+ },
+ "properties": {
+  "exceededTransferLimit": true
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "id": 33,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.372999570227,
+       37.1185035347905
+      ],
+      [
+       -122.612260521885,
+       37.1555979810425
+      ],
+      [
+       -122.816147190848,
+       37.2627158364687
+      ],
+      [
+       -122.953965152145,
+       37.4238333807879
+      ],
+      [
+       -123.004534927276,
+       37.6147303555646
+      ],
+      [
+       -122.959542545856,
+       37.806521833238
+      ],
+      [
+       -122.825166020255,
+       37.9699777252266
+      ],
+      [
+       -122.621525886144,
+       38.0800168701692
+      ],
+      [
+       -122.379809422795,
+       38.119665039357
+      ],
+      [
+       -122.137386836939,
+       38.0827883923387
+      ],
+      [
+       -121.931743664061,
+       37.9750923055839
+      ],
+      [
+       -121.794390680249,
+       37.8131921210176
+      ],
+      [
+       -121.745919240862,
+       37.6219359192568
+      ],
+      [
+       -121.793042978384,
+       37.4304798834696
+      ],
+      [
+       -121.927963179739,
+       37.267801034911
+      ],
+      [
+       -122.129922147165,
+       37.1583596262846
+      ],
+      [
+       -122.368500332558,
+       37.1185292951092
+      ],
+      [
+       -122.372999570227,
+       37.1185035347905
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 33,
+    "GLOBAL_ID": "9DF31888-1F75-440F-AD97-7BAE89D12EA2",
+    "IDENT": "SFO",
+    "ICAO_ID": "KSFO",
+    "NAME": "SAN FRANCISCO INTERNATIONAL MODE C",
+    "UPPER_DESC": "TNI",
+    "UPPER_VAL": 10000,
+    "UPPER_UOM": "FT",
+    "UPPER_CODE": "MSL",
+    "LOWER_DESC": null,
+    "LOWER_VAL": 0,
+    "LOWER_UOM": "FT",
+    "LOWER_CODE": "SFC",
+    "TYPE_CODE": "MODE-C",
+    "LOCAL_TYPE": "MODE C",
+    "CLASS": null,
+    "MIL_CODE": "CIV",
+    "COMM_NAME": null,
+    "LEVEL_": "L",
+    "SECTOR": null,
+    "ONSHORE": "1",
+    "EXCLUSION": "0",
+    "WKHR_CODE": "H24",
+    "WKHR_RMK": null,
+    "DST": null,
+    "GMTOFFSET": null,
+    "CONT_AGENT": null,
+    "CITY": "SAN FRANCISCO",
+    "STATE": "CA",
+    "COUNTRY": "",
+    "ADHP_ID": "AF8BC34D-2D11-4CDB-9E87-33A0D430C055",
+    "US_HIGH": 0,
+    "AK_HIGH": 0,
+    "AK_LOW": 0,
+    "US_LOW": 1,
+    "US_AREA": 1,
+    "PACIFIC": 0,
+    "Shape__Area": 0.9897150970941766,
+    "Shape__Length": 3.5612849579390913
+   }
+  },
+  {
+   "type": "Feature",
+   "id": 294,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.246957609221,
+       37.5647271612759
+      ],
+      [
+       -122.281957614031,
+       37.5608382694269
+      ],
+      [
+       -122.340290955445,
+       37.5491715982479
+      ],
+      [
+       -122.376679850236,
+       37.5522271508787
+      ],
+      [
+       -122.38862429754,
+       37.5655604851252
+      ],
+      [
+       -122.397235410491,
+       37.5713938179881
+      ],
+      [
+       -122.404735412974,
+       37.5833382624376
+      ],
+      [
+       -122.428346530101,
+       37.6061160406183
+      ],
+      [
+       -122.494735432945,
+       37.6405604836551
+      ],
+      [
+       -122.495568771088,
+       37.6755604864776
+      ],
+      [
+       -122.486402104896,
+       37.6944493766986
+      ],
+      [
+       -122.451402102494,
+       37.718893826258
+      ],
+      [
+       -122.417790987886,
+       37.7311160517133
+      ],
+      [
+       -122.384179872439,
+       37.7361160545745
+      ],
+      [
+       -122.345290977393,
+       37.7341716132467
+      ],
+      [
+       -122.316402083231,
+       37.726949391752
+      ],
+      [
+       -122.236679842997,
+       37.6725049490196
+      ],
+      [
+       -122.246957609221,
+       37.5647271612759
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 294,
+    "GLOBAL_ID": "4C54FF39-51D8-49CE-994E-E619139BE792",
+    "IDENT": "SFO",
+    "ICAO_ID": "KSFO",
+    "NAME": "SAN FRANCISCO CLASS B",
+    "UPPER_DESC": "TI",
+    "UPPER_VAL": 10000,
+    "UPPER_UOM": "FT",
+    "UPPER_CODE": "MSL",
+    "LOWER_DESC": null,
+    "LOWER_VAL": 0,
+    "LOWER_UOM": "FT",
+    "LOWER_CODE": "SFC",
+    "TYPE_CODE": "CLASS",
+    "LOCAL_TYPE": "CLASS_B",
+    "CLASS": "B",
+    "MIL_CODE": "CIV",
+    "COMM_NAME": null,
+    "LEVEL_": "L",
+    "SECTOR": "AREA A",
+    "ONSHORE": "1",
+    "EXCLUSION": "0",
+    "WKHR_CODE": "H24",
+    "WKHR_RMK": null,
+    "DST": null,
+    "GMTOFFSET": null,
+    "CONT_AGENT": null,
+    "CITY": "SAN FRANCISCO",
+    "STATE": "CA",
+    "COUNTRY": "",
+    "ADHP_ID": "AF8BC34D-2D11-4CDB-9E87-33A0D430C055",
+    "US_HIGH": 0,
+    "AK_HIGH": 0,
+    "AK_LOW": 0,
+    "US_LOW": 1,
+    "US_AREA": 1,
+    "PACIFIC": 1,
+    "Shape__Area": 0.03624139653538805,
+    "Shape__Length": 0.747079665860398
+   }
+  },
+  {
+   "type": "Feature",
+   "id": 295,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -122.204179823771,
+       37.5469493848699
+      ],
+      [
+       -122.218902045461,
+       37.5247271599462
+      ],
+      [
+       -122.256679832006,
+       37.5500049373436
+      ],
+      [
+       -122.246957609221,
+       37.5647271612759
+      ],
+      [
+       -122.23501316656,
+       37.5922271644377
+      ],
+      [
+       -122.186957602669,
+       37.586393834419
+      ],
+      [
+       -122.204179823771,
+       37.5469493848699
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 295,
+    "GLOBAL_ID": "40D0D855-E9B1-47C0-9698-B80A0A380EA5",
+    "IDENT": "SFO",
+    "ICAO_ID": "KSFO",
+    "NAME": "SAN FRANCISCO CLASS B",
+    "UPPER_DESC": "TI",
+    "UPPER_VAL": 10000,
+    "UPPER_UOM": "FT",
+    "UPPER_CODE": "MSL",
+    "LOWER_DESC": null,
+    "LOWER_VAL": 1500,
+    "LOWER_UOM": "FT",
+    "LOWER_CODE": "MSL",
+    "TYPE_CODE": "CLASS",
+    "LOCAL_TYPE": "CLASS_B",
+    "CLASS": "B",
+    "MIL_CODE": "CIV",
+    "COMM_NAME": null,
+    "LEVEL_": "L",
+    "SECTOR": "AREA B",
+    "ONSHORE": "1",
+    "EXCLUSION": "0",
+    "WKHR_CODE": "H24",
+    "WKHR_RMK": null,
+    "DST": null,
+    "GMTOFFSET": null,
+    "CONT_AGENT": null,
+    "CITY": "SAN FRANCISCO",
+    "STATE": "CA",
+    "COUNTRY": "",
+    "ADHP_ID": "AF8BC34D-2D11-4CDB-9E87-33A0D430C055",
+    "US_HIGH": 0,
+    "AK_HIGH": 0,
+    "AK_LOW": 0,
+    "US_LOW": 1,
+    "US_AREA": 1,
+    "PACIFIC": 1,
+    "Shape__Area": 0.002699498459151073,
+    "Shape__Length": 0.2111845370154325
+   }
+  }
+ ]
+}

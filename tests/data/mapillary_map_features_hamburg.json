@@ -1,0 +1,246 @@
+{
+ "data": [
+  {
+   "id": "2948122735469911",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9928792,
+     53.5527013
+    ]
+   },
+   "first_seen_at": "2019-05-02T10:11:12+0000",
+   "last_seen_at": "2023-08-14T07:42:05+0000"
+  },
+  {
+   "id": "1180424469390572",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.99284,
+     53.55265
+    ]
+   },
+   "first_seen_at": "2017-06-20T15:01:44+0000",
+   "last_seen_at": "2021-03-09T12:30:00+0000"
+  },
+  {
+   "id": "511870373499117",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.992,
+     53.552
+    ]
+   },
+   "first_seen_at": "2022-04-11T09:00:31+0000",
+   "last_seen_at": "2024-09-30T16:20:10+0000"
+  },
+  {
+   "id": "853220146276630",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9934494,
+     53.552535
+    ]
+   },
+   "first_seen_at": "2020-10-01T08:15:00+0000",
+   "last_seen_at": "2020-10-01T08:15:00+0000"
+  },
+  {
+   "id": "329957068693457",
+   "object_value": "object--street-light",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.99323,
+     53.55043
+    ]
+   },
+   "first_seen_at": "2018-07-12T11:45:20+0000",
+   "last_seen_at": "2024-02-02T10:05:43+0000"
+  },
+  {
+   "id": "773044193553614",
+   "object_value": "object--street-light",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.994,
+     53.5509
+    ]
+   },
+   "first_seen_at": "2021-12-23T03:24:54+0000",
+   "last_seen_at": "2021-12-23T03:24:54+0000"
+  },
+  {
+   "id": "1430985660678845",
+   "object_value": "object--traffic-light--general-upright",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9946,
+     53.55188
+    ]
+   },
+   "first_seen_at": "2016-09-15T22:30:01+0000",
+   "last_seen_at": "2024-05-18T14:02:09+0000",
+   "aligned_direction": 271.5
+  },
+  {
+   "id": "6187309234629811",
+   "object_value": "regulatory--stop--g1",
+   "object_type": "traffic_sign",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9925,
+     53.551
+    ]
+   },
+   "first_seen_at": "2019-11-03T13:12:11+0000",
+   "last_seen_at": "2023-01-21T09:55:00+0000",
+   "aligned_direction": 182.0
+  },
+  {
+   "id": "478320947195530",
+   "object_value": "regulatory--maximum-speed-limit-50--g1",
+   "object_type": "traffic_sign",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.995,
+     53.5507
+    ]
+   },
+   "first_seen_at": "2020-03-03T07:07:07+0000",
+   "last_seen_at": "2024-07-07T17:17:17+0000",
+   "aligned_direction": 90.0
+  },
+  {
+   "id": "901827364510299",
+   "object_value": "regulatory--yield--g1",
+   "object_type": "traffic_sign",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9913,
+     53.55
+    ]
+   },
+   "first_seen_at": "2022-02-22T22:22:22+0000",
+   "last_seen_at": "2022-02-22T22:22:22+0000"
+  },
+  {
+   "id": "220099887766554",
+   "object_value": "object--manhole",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.993,
+     53.5515
+    ]
+   },
+   "first_seen_at": "2021-06-01T06:00:00+0000",
+   "last_seen_at": "2024-06-01T06:00:00+0000"
+  },
+  {
+   "id": "330011223344556",
+   "object_value": "object--catch-basin",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9931,
+     53.5516
+    ]
+   },
+   "first_seen_at": "2021-06-01T06:00:00+0000",
+   "last_seen_at": "2023-06-01T06:00:00+0000"
+  },
+  {
+   "id": "440022334455667",
+   "object_value": "object--bench",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9932,
+     53.5517
+    ]
+   },
+   "first_seen_at": "2021-06-01T06:00:00+0000",
+   "last_seen_at": "2023-06-01T06:00:00+0000"
+  },
+  {
+   "id": "550033445566778",
+   "object_value": "object--support--utility-pole",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9933,
+     53.5518
+    ]
+   },
+   "first_seen_at": "2021-06-01T06:00:00+0000",
+   "last_seen_at": "2023-06-01T06:00:00+0000"
+  },
+  {
+   "id": "660044556677889",
+   "object_value": "regulatory--no-entry--g1",
+   "object_type": "traffic_sign",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9934,
+     53.5519
+    ]
+   },
+   "first_seen_at": "2021-06-01T06:00:00+0000",
+   "last_seen_at": "2023-06-01T06:00:00+0000"
+  },
+  {
+   "id": "770055667788990",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point"
+  },
+  {
+   "object_value": "object--street-light",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.99,
+     53.55
+    ]
+   }
+  },
+  {
+   "id": "2948122735469911",
+   "object_value": "object--fire-hydrant",
+   "object_type": "point",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.9928792,
+     53.5527013
+    ]
+   },
+   "first_seen_at": "2019-05-02T10:11:12+0000",
+   "last_seen_at": "2023-08-14T07:42:05+0000"
+  }
+ ]
+}

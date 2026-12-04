@@ -140,41 +140,41 @@
     '.mode-btn.isscam-open { flex: 1; min-width: 0; padding: 5px 8px; text-align: left; }',
     '.isscam-name { display: block; font-weight: 700; letter-spacing: 2px; }',
     '.isscam-detail { display: block; margin-top: 1px; font-size: 9px; font-weight: 400;',
-    '  letter-spacing: 0.5px; color: var(--hud-dim, #7a5500); }',
+    '  letter-spacing: 0.5px; color: var(--hud-dim, #a5abb3); }',
     '.isscam-link { flex: 0 0 auto; align-self: center; padding: 0 2px; font-size: 9px;',
-    '  color: var(--hud-dim, #7a5500); text-decoration: underline; }',
-    '.isscam-link:hover { color: var(--hud-color, #ffb000); }',
+    '  color: var(--hud-dim, #a5abb3); text-decoration: underline; }',
+    '.isscam-link:hover { color: var(--hud-color, #8ab4f8); }',
     '.mode-btn.isscam-find { width: 100%; margin-top: 4px; padding: 6px 0; }',
     '.isscam-status, .isscam-note { margin-top: 6px; font-size: 9px; letter-spacing: 1px;',
-    '  color: var(--hud-dim, #7a5500); }',
+    '  color: var(--hud-dim, #a5abb3); }',
     '.isscam-status:empty { display: none; }',
     '.isscam-frame { position: fixed; left: ' + px(LAYOUT.left) + '; top: ' +
       px(LAYOUT.top) + ';',
     '  z-index: 45; box-sizing: border-box; width: ' + frameWidth(480) + '; min-width: 240px;',
-    '  background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #ffb000);',
+    '  background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #8ab4f8);',
     '  border-radius: 4px; overflow: hidden; font-size: 10px; letter-spacing: 1px;',
-    '  color: var(--hud-color, #ffb000); }',
+    '  color: var(--hud-color, #8ab4f8); }',
     '.isscam-frame.isscam-big { width: ' + frameWidth(960) + '; }',
     '.isscam-head { display: flex; align-items: center; gap: 6px; height: 28px;',
     '  box-sizing: border-box; padding: 0 8px; background: rgba(0,0,0,0.6);',
-    '  border-bottom: 1px solid rgba(255,176,0,0.15); }',
+    '  border-bottom: 1px solid rgba(138,180,248,0.15); }',
     '.isscam-label { flex: 0 0 auto; font-weight: 700; letter-spacing: 2px;',
     '  white-space: nowrap; }',
     '.isscam-source { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;',
-    '  white-space: nowrap; color: var(--hud-dim, #7a5500); }',
-    '.isscam-btn { flex: 0 0 auto; background: none; border: 1px solid rgba(255,176,0,0.3);',
-    '  color: var(--hud-color, #ffb000); padding: 2px 8px; font-size: 9px; font-family: inherit;',
+    '  white-space: nowrap; color: var(--hud-dim, #a5abb3); }',
+    '.isscam-btn { flex: 0 0 auto; background: none; border: 1px solid rgba(138,180,248,0.3);',
+    '  color: var(--hud-color, #8ab4f8); padding: 2px 8px; font-size: 9px; font-family: inherit;',
     '  cursor: pointer; border-radius: 2px; }',
-    '.isscam-btn:hover { border-color: var(--hud-color, #ffb000); }',
+    '.isscam-btn:hover { border-color: var(--hud-color, #8ab4f8); }',
     '.isscam-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }',
     '.isscam-video iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%;',
     '  border: 0; }',
     '.isscam-foot { display: flex; align-items: center; gap: 8px; height: 26px;',
     '  box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap;',
-    '  border-top: 1px solid rgba(255,176,0,0.15); }',
+    '  border-top: 1px solid rgba(138,180,248,0.15); }',
     '.isscam-caption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;',
-    '  color: var(--hud-dim, #7a5500); }',
-    '.isscam-fallback { flex: 0 0 auto; color: var(--hud-color, #ffb000); }'
+    '  color: var(--hud-dim, #a5abb3); }',
+    '.isscam-fallback { flex: 0 0 auto; color: var(--hud-color, #8ab4f8); }'
   ].join('\n');
 
   function injectStyle() {
@@ -239,13 +239,6 @@
     body.appendChild(ui.status);
     body.appendChild(note);
 
-    // The page binds a collapse toggle to every .panel h3 once at start-up.
-    // Taking the click here first (and stopping it) gives one toggle whether
-    // init runs before or after that binding.
-    head.addEventListener('click', function (e) {
-      try { e.stopImmediatePropagation(); } catch (err) { /* keep going */ }
-      ui.root.classList.toggle('collapsed');
-    });
 
     ui.setStatus = function (message) { ui.status.textContent = message; };
 

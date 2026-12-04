@@ -1,0 +1,19 @@
+{
+ "displayFieldName": "NICE_NAME",
+ "features": [
+  {
+   "attributes": {
+    "SRC_DATE": 20130204,
+    "SRC_DATE2": 1359936000000,
+    "SRC_RES": 0.5,
+    "SRC_ACC": 10,
+    "SRC_DESC": "Pleiades",
+    "NICE_NAME": "",
+    "NICE_DESC": "CNES/Airbus DS",
+    "MinMapLevel": 18,
+    "MaxMapLevel": 19,
+    "DrawOrder": 95
+   }
+  }
+ ]
+}

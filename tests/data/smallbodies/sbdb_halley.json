@@ -1,0 +1,1 @@
+{"count":2,"message":"specified query matched more than one object","signature":{"version":"1.3","source":"NASA/JPL Small-Body Database (SBDB) API"},"code":"300","list":[{"name":"2688 Halley (1982 HG1)","pdes":"2688"},{"pdes":"1P","name":"1P/Halley"}]}

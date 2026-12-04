@@ -21,9 +21,11 @@ from sda.passes import (
     DEFAULT_COARSE_STEP_S,
     DEFAULT_MIN_ELEVATION_DEG,
     DEFAULT_SAMPLE_STEP_S,
+    RANGE_RATE_STEP_S,
     Observer,
     look_angles_for_tle,
     predict_passes_multi,
+    range_rate_track,
 )
 from sda.propagator import build_satrec, datetime_to_jd
 from sda.sensors import (
@@ -41,6 +43,9 @@ router = APIRouter(tags=["Passes"])
 
 MAX_WINDOW_HOURS = 168.0
 MAX_OBJECTS_PER_REQUEST = 50
+# Doppler tracks are drawn for at most this many passes per request; later
+# passes come back without ``range_rate_samples``.
+MAX_RANGE_RATE_PASSES = 40
 
 
 def _store() -> TLEStore:
@@ -84,6 +89,12 @@ class PassRequest(BaseModel):
     coarse_step_s: float = Field(default=DEFAULT_COARSE_STEP_S, gt=0.0, le=600.0)
     sample_step_s: float = Field(default=DEFAULT_SAMPLE_STEP_S, gt=0.0, le=600.0)
     include_samples: bool = False
+    # Radio satellites: every pass also carries ``range_rate_samples``, one
+    # every ``range_rate_step_s`` (10 s, wider only for a pass too long for
+    # the sample cap) from rise to set, with the range rate computed in ECI
+    # from the SGP4 state, and ``range_rate_skipped``, the instants SGP4
+    # refused, for the Doppler-corrected downlink on the pass card.
+    with_range_rate: bool = False
 
     def requested_ids(self) -> list[int]:
         ids = list(self.norad_ids)
@@ -157,7 +168,8 @@ def predict_pass_window(request: PassRequest) -> dict[str, Any]:
         include_samples=request.include_samples,
     )
 
-    return {
+    passes = [item.model_dump(mode="json") for item in found]
+    body: dict[str, Any] = {
         "observer": request.observer.model_dump(mode="json"),
         "start": start.isoformat(),
         "hours": request.hours,
@@ -165,8 +177,19 @@ def predict_pass_window(request: PassRequest) -> dict[str, Any]:
         "norad_ids": norad_ids,
         "count": len(found),
         "visible_count": sum(1 for item in found if item.visible),
-        "passes": [item.model_dump(mode="json") for item in found],
+        "passes": passes,
     }
+    if request.with_range_rate:
+        by_id = {tle.norad_id: tle for tle in tles}
+        for item, payload in list(zip(found, passes, strict=True))[:MAX_RANGE_RATE_PASSES]:
+            track = range_rate_track(
+                by_id[item.norad_id], request.observer, item.rise_time, item.set_time
+            )
+            payload["range_rate_samples"] = [s.model_dump(mode="json") for s in track.samples]
+            payload["range_rate_step_s"] = track.step_s
+            payload["range_rate_skipped"] = track.skipped
+        body["range_rate_requested_step_s"] = RANGE_RATE_STEP_S
+    return body
 
 
 @router.post(

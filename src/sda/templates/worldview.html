@@ -3,22 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WorldView: SDA Intelligence Dashboard</title>
+<title>Vantage | Space-domain awareness globe</title>
+<meta name="description" content="Open-source space-domain awareness on a live 3D globe: the full satellite catalog, conjunction screening with NASA-checked collision probability, space weather, aurora, a sky view, public cameras and world peaks with summit conditions.">
+<meta property="og:title" content="Vantage: space-domain awareness globe">
+<meta property="og:description" content="The full satellite catalog, collision probability checked against NASA CARA, live OSINT layers, aurora, sky view and summit conditions, free and open source.">
+<meta property="og:image" content="https://raw.githubusercontent.com/jdardash/vantage/main/docs/showcase-worldview.png">
+<meta name="theme-color" content="#14161a">
 <!-- Inline so the page never requests a favicon that is not there. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2300d4ff' stroke-width='2'/%3E%3Cellipse cx='16' cy='16' rx='15' ry='6' fill='none' stroke='%2300d4ff' stroke-width='1.5' transform='rotate(-30 16 16)'/%3E%3Ccircle cx='28' cy='10' r='2.5' fill='%23ff9500'/%3E%3C/svg%3E">
+<script src="static/js/iongate.js"></script>
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
-<script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js" integrity="sha384-N4idLd6+vStyaOmPvzdeBLB/s3TY1Q17pMYKWRj+L5WuTq/2xY8namucn3yOVswy" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js" integrity="sha384-e6V1JVpc+kVNTxT0gEOla7yL4c92Romsw7itPoipfzHbEjzUwPhTv6oeVDMHHzqT" crossorigin="anonymous"></script>
-<link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous">
+<!-- The chart library is not here: only the conjunction detail panel draws with it, so chartLibrary() asks for it at the first chart. -->
 <style>
   /* ===== RESET & BASE ===== */
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
   body {
-    font-family: 'JetBrains Mono', 'Courier New', monospace;
-    color: #ffb000;
+    font-family: Roboto, 'Segoe UI', system-ui, sans-serif;
+    color: #8ab4f8;
     font-size: 12px;
   }
 
@@ -29,7 +34,12 @@
   }
   #cesiumContainer canvas { display: block; }
   .cesium-viewer-bottom { display: none !important; }
-  .cesium-widget-credits { display: none !important; }
+  /* Cesium's credit box, with the ion and Google logos: static/js/credits.js shows it when a contract asks. */
+  #cesium-credits { display: none; position: fixed; z-index: 9998; left: 8px; bottom: 8px; max-width: 70%; padding: 3px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font: 11px/1.3 system-ui, sans-serif; pointer-events: none; }
+  #cesium-credits :is(a, .cesium-credit-expand-link) { pointer-events: auto; }
+  body.sda-logos #cesium-credits { display: block; }
+  @media print { body.sda-google #cesiumContainer { display: none !important; } }
+  #cesium-credits .cesium-widget-credits { position: static; }
 
   /* ===== VIEW MODE FILTERS ===== */
   body.mode-crt #cesiumContainer canvas {
@@ -45,7 +55,7 @@
   body.mode-flir #cesiumContainer canvas {
     filter: saturate(150%) hue-rotate(190deg) brightness(0.85) contrast(1.4);
   }
-  body.mode-flir { --hud-color: #ff6600; --hud-dim: #993d00; --hud-glow: rgba(255,102,0,0.3); }
+  body.mode-flir { --hud-color: #c2d7fb; --hud-dim: #993d00; --hud-glow: rgba(255,102,0,0.3); }
 
   body.mode-noir #cesiumContainer canvas {
     filter: grayscale(100%) contrast(1.35) brightness(0.9);
@@ -57,8 +67,13 @@
   }
   body.mode-snow { --hud-color: #b8d8ff; --hud-dim: #4a6a8a; --hud-glow: rgba(184,216,255,0.25); }
 
-  /* --hud-dim carries the 9px labels: #9a6c00 is 4.5:1 on black, #7a5500 was 3.1:1. */
-  body.mode-normal { --hud-color: #ffb000; --hud-dim: #9a6c00; --hud-glow: rgba(255,176,0,0.2); }
+  body.mode-cel #cesiumContainer canvas {
+    filter: saturate(170%) contrast(1.35) brightness(1.05);
+  }
+  body.mode-cel { --hud-color: #ffd36e; --hud-dim: #a07a1e; --hud-glow: rgba(255,211,110,0.25); }
+
+  /* --hud-dim carries the 9px labels: #9a6c00 is 4.5:1 on black, #a5abb3 was 3.1:1. */
+  body.mode-normal { --hud-color: #8ab4f8; --hud-dim: #a5abb3; --hud-glow: rgba(138,180,248,0.2); }
 
   /* GLSL post-processing is live: the CSS emulation stands down so the two
      do not stack. The HUD palette above still applies. */
@@ -102,8 +117,8 @@
   /* ===== HUD ELEMENTS ===== */
   .hud {
     position: fixed; z-index: 10;
-    color: var(--hud-color, #ffb000);
-    text-shadow: 0 0 6px var(--hud-glow, rgba(255,176,0,0.2));
+    color: var(--hud-color, #8ab4f8);
+    text-shadow: 0 0 6px var(--hud-glow, rgba(138,180,248,0.2));
   }
   .hud-interactive { pointer-events: auto; }
 
@@ -111,19 +126,19 @@
   #header {
     top: 0; left: 0; width: 100%; height: 42px;
     background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 80%, transparent 100%);
-    border-bottom: 1px solid rgba(255,176,0,0.15);
+    border-bottom: 1px solid rgba(138,180,248,0.15);
     display: flex; align-items: center; justify-content: space-between;
     padding: 0 20px; font-size: 11px;
   }
   .header-left { display: flex; align-items: center; gap: 16px; }
   .logo {
     font-size: 16px; font-weight: 700; letter-spacing: 4px;
-    background: linear-gradient(90deg, var(--hud-color, #ffb000), #ff6600);
+    background: linear-gradient(90deg, var(--hud-color, #8ab4f8), #c2d7fb);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
   }
   .classification {
-    font-size: 9px; letter-spacing: 2px; color: var(--hud-dim, #7a5500);
-    border: 1px solid var(--hud-dim, #7a5500); padding: 2px 8px; text-transform: uppercase;
+    font-size: 9px; letter-spacing: 2px; color: var(--hud-dim, #a5abb3);
+    border: 1px solid var(--hud-dim, #a5abb3); padding: 2px 8px; text-transform: uppercase;
   }
   .header-center { font-size: 13px; font-weight: 600; letter-spacing: 2px; }
   .header-right { display: flex; gap: 16px; font-size: 10px; letter-spacing: 1px; }
@@ -134,11 +149,11 @@
     top: 52px; left: 10px; width: 240px;
     /* 52 px of header above, the 64 px time bar below, 8 px of air. */
     max-height: calc(100vh - 124px); overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   .orbit-legend {
     display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
-    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,176,0,0.12);
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(138,180,248,0.12);
     border-radius: 4px; margin-bottom: 8px; padding: 8px 12px;
     font-size: 9px; letter-spacing: 1px; text-transform: uppercase;
   }
@@ -146,33 +161,33 @@
     display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px;
   }
   .panel {
-    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,176,0,0.12);
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(138,180,248,0.12);
     border-radius: 4px; margin-bottom: 8px; padding: 10px 12px; backdrop-filter: blur(8px);
     transition: border-color 0.18s ease, background-color 0.18s ease;
   }
-  .panel:hover { border-color: rgba(255,176,0,0.28); }
+  .panel:hover { border-color: rgba(138,180,248,0.28); }
   .panel h3 {
-    font-size: 9px; letter-spacing: 3px; font-weight: 600; color: var(--hud-dim, #7a5500);
+    font-size: 9px; letter-spacing: 3px; font-weight: 600; color: var(--hud-dim, #a5abb3);
     margin-bottom: 8px; text-transform: uppercase;
-    border-bottom: 1px solid rgba(255,176,0,0.08); padding-bottom: 4px;
+    border-bottom: 1px solid rgba(138,180,248,0.08); padding-bottom: 4px;
     cursor: pointer; user-select: none;
     transition: color 0.18s ease;
   }
-  .panel h3:hover { color: var(--hud-color, #ffb000); }
+  .panel h3:hover { color: var(--hud-color, #8ab4f8); }
   .panel h3::after { content: '\2212'; float: right; opacity: 0.7; }
   .panel.collapsed h3::after { content: '+'; }
   .panel.collapsed h3 { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
   .panel.collapsed .panel-body { display: none; }
   .mode-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .mode-btn {
-    background: rgba(255,176,0,0.05); border: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-color, #ffb000); padding: 6px 0; font-size: 10px; font-weight: 600;
+    background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.15);
+    color: var(--hud-color, #8ab4f8); padding: 6px 0; font-size: 10px; font-weight: 600;
     letter-spacing: 1px; cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s;
   }
-  .mode-btn:hover { background: rgba(255,176,0,0.12); border-color: rgba(255,176,0,0.4); }
+  .mode-btn:hover { background: rgba(138,180,248,0.12); border-color: rgba(138,180,248,0.4); }
   .mode-btn.active {
-    background: rgba(255,176,0,0.2); border-color: var(--hud-color, #ffb000);
-    box-shadow: 0 0 8px var(--hud-glow, rgba(255,176,0,0.2));
+    background: rgba(138,180,248,0.2); border-color: var(--hud-color, #8ab4f8);
+    box-shadow: 0 0 8px var(--hud-glow, rgba(138,180,248,0.2));
   }
   .layer-toggle {
     display: flex; align-items: center; gap: 8px;
@@ -180,27 +195,27 @@
     transition: opacity 0.15s ease;
   }
   .layer-toggle:hover { opacity: 1; }
-  .layer-toggle input[type="checkbox"] { accent-color: var(--hud-color, #ffb000); width: 12px; height: 12px; }
-  .layer-toggle .count { margin-left: auto; font-size: 9px; color: var(--hud-dim, #7a5500); }
+  .layer-toggle input[type="checkbox"] { accent-color: var(--hud-color, #8ab4f8); width: 12px; height: 12px; }
+  .layer-toggle .count { margin-left: auto; font-size: 9px; color: var(--hud-dim, #a5abb3); }
   .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
   .preset-btn {
-    background: rgba(255,176,0,0.04); border: 1px solid rgba(255,176,0,0.1);
-    color: var(--hud-color, #ffb000); padding: 5px 4px; font-size: 9px;
+    background: rgba(138,180,248,0.04); border: 1px solid rgba(138,180,248,0.1);
+    color: var(--hud-color, #8ab4f8); padding: 5px 4px; font-size: 9px;
     cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s; letter-spacing: 0.5px;
   }
-  .preset-btn:hover { background: rgba(255,176,0,0.12); border-color: rgba(255,176,0,0.4); }
+  .preset-btn:hover { background: rgba(138,180,248,0.12); border-color: rgba(138,180,248,0.4); }
   .btn-action {
     width: 100%;
-    background: linear-gradient(135deg, rgba(255,176,0,0.15), rgba(255,100,0,0.15));
-    border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color, #ffb000);
+    background: linear-gradient(135deg, rgba(138,180,248,0.15), rgba(138,180,248,0.15));
+    border: 1px solid rgba(138,180,248,0.3); color: var(--hud-color, #8ab4f8);
     padding: 8px; font-size: 10px; font-weight: 700; letter-spacing: 2px;
     cursor: pointer; font-family: inherit; border-radius: 2px; transition: all 0.2s;
   }
   .btn-action:hover {
-    background: linear-gradient(135deg, rgba(255,176,0,0.25), rgba(255,100,0,0.25));
-    box-shadow: 0 0 12px var(--hud-glow, rgba(255,176,0,0.2));
+    background: linear-gradient(135deg, rgba(138,180,248,0.25), rgba(138,180,248,0.25));
+    box-shadow: 0 0 12px var(--hud-glow, rgba(138,180,248,0.2));
   }
-  .conj-item { padding: 6px 0; border-bottom: 1px solid rgba(255,176,0,0.06); font-size: 10px; }
+  .conj-item { padding: 6px 0; border-bottom: 1px solid rgba(138,180,248,0.06); font-size: 10px; }
   .risk-tag {
     display: inline-block; padding: 1px 5px; border-radius: 2px;
     font-size: 8px; font-weight: 700; letter-spacing: 1px;
@@ -218,11 +233,11 @@
   .slider-row label { flex: 0 0 70px; font-size: 9px; color: var(--hud-dim); letter-spacing: 1px; }
   .slider-row input[type="range"] {
     flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
-    background: rgba(255,176,0,0.15); border-radius: 2px; outline: none;
+    background: rgba(138,180,248,0.15); border-radius: 2px; outline: none;
   }
   .slider-row input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--hud-color, #ffb000); cursor: pointer;
+    background: var(--hud-color, #8ab4f8); cursor: pointer;
   }
   .slider-row .val { flex: 0 0 30px; text-align: right; font-size: 9px; font-weight: 600; }
 
@@ -230,77 +245,54 @@
   #search-box {
     display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     z-index: 100; width: 500px;
-    background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #ffb000);
+    background: rgba(0,0,0,0.92); border: 1px solid var(--hud-color, #8ab4f8);
     border-radius: 6px; padding: 0; backdrop-filter: blur(12px);
-    box-shadow: 0 0 40px rgba(255,176,0,0.15);
+    box-shadow: 0 0 40px rgba(138,180,248,0.15);
   }
   #search-box.visible { display: block; }
   #search-input {
-    width: 100%; background: transparent; border: none; border-bottom: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-color, #ffb000); padding: 16px 20px; font-size: 16px;
+    width: 100%; background: transparent; border: none; border-bottom: 1px solid rgba(138,180,248,0.15);
+    color: var(--hud-color, #8ab4f8); padding: 16px 20px; font-size: 16px;
     font-family: inherit; outline: none; letter-spacing: 1px;
   }
-  #search-input::placeholder { color: var(--hud-dim, #7a5500); }
+  #search-input::placeholder { color: var(--hud-dim, #a5abb3); }
   #search-results {
     max-height: 300px; overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   .search-result {
-    padding: 10px 20px; cursor: pointer; font-size: 12px; border-bottom: 1px solid rgba(255,176,0,0.06);
+    padding: 10px 20px; cursor: pointer; font-size: 12px; border-bottom: 1px solid rgba(138,180,248,0.06);
     transition: background 0.15s;
   }
-  .search-result:hover { background: rgba(255,176,0,0.1); }
+  .search-result:hover { background: rgba(138,180,248,0.1); }
   .search-result .sr-name { font-weight: 600; }
   .search-result .sr-type { font-size: 9px; color: var(--hud-dim); margin-left: 8px; letter-spacing: 1px; }
   .search-result .sr-full { font-size: 9px; color: var(--hud-dim); display: block; margin-top: 2px; }
 
-  /* ===== CCTV PANEL ===== */
-  #cctv-viewer {
-    display: none; position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
-    z-index: 50; width: 480px; height: 320px;
-    background: rgba(0,0,0,0.9); border: 1px solid var(--hud-color, #ffb000);
-    border-radius: 4px; overflow: hidden;
-  }
-  #cctv-viewer.visible { display: block; }
-  #cctv-viewer .cctv-header {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 6px 12px; background: rgba(0,0,0,0.6);
-    border-bottom: 1px solid rgba(255,176,0,0.15);
-    font-size: 10px; letter-spacing: 2px;
-  }
-  #cctv-viewer .cctv-close {
-    background: none; border: 1px solid rgba(255,176,0,0.3); color: var(--hud-color);
-    padding: 2px 8px; cursor: pointer; font-family: inherit; font-size: 9px;
-    border-radius: 2px;
-  }
-  #cctv-viewer img {
-    width: 100%; height: calc(100% - 32px); object-fit: contain; background: #111;
-  }
-
   /* ===== RIGHT INFO PANEL ===== */
   #info-panel {
     top: 52px; right: 10px; width: 280px;
-    background: rgba(0,0,0,0.8); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(0,0,0,0.8); border: 1px solid rgba(138,180,248,0.15);
     border-radius: 4px; padding: 12px; backdrop-filter: blur(8px);
     transition: transform 0.3s, opacity 0.3s;
   }
   #info-panel.hidden { transform: translateX(300px); opacity: 0; pointer-events: none; }
   #info-panel h3 {
-    font-size: 9px; letter-spacing: 3px; color: var(--hud-dim, #7a5500);
+    font-size: 9px; letter-spacing: 3px; color: var(--hud-dim, #a5abb3);
     margin-bottom: 8px; text-transform: uppercase;
   }
   .info-row {
     display: flex; justify-content: space-between; padding: 3px 0;
-    font-size: 10px; border-bottom: 1px solid rgba(255,176,0,0.05);
+    font-size: 10px; border-bottom: 1px solid rgba(138,180,248,0.05);
   }
-  .info-label { color: var(--hud-dim, #7a5500); }
+  .info-label { color: var(--hud-dim, #a5abb3); }
   .info-value { font-weight: 600; }
   .btn-dismiss {
-    margin-top: 8px; width: 100%; background: none; border: 1px solid rgba(255,176,0,0.15);
-    color: var(--hud-dim, #7a5500); padding: 5px; font-size: 9px;
+    margin-top: 8px; width: 100%; background: none; border: 1px solid rgba(138,180,248,0.15);
+    color: var(--hud-dim, #a5abb3); padding: 5px; font-size: 9px;
     cursor: pointer; font-family: inherit; letter-spacing: 2px; border-radius: 2px;
   }
-  .btn-dismiss:hover { border-color: var(--hud-color, #ffb000); color: var(--hud-color, #ffb000); }
+  .btn-dismiss:hover { border-color: var(--hud-color, #8ab4f8); color: var(--hud-color, #8ab4f8); }
 
   /* ===== DETECTION MODE ===== */
   body.detection-mode #crosshair { opacity: 0.8; }
@@ -324,9 +316,9 @@
   #status-bar {
     bottom: 0; left: 0; width: 100%; height: 28px;
     background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 80%, transparent 100%);
-    border-top: 1px solid rgba(255,176,0,0.1);
+    border-top: 1px solid rgba(138,180,248,0.1);
     display: flex; align-items: center; justify-content: space-between;
-    padding: 0 20px; font-size: 10px; letter-spacing: 1px; color: var(--hud-dim, #7a5500);
+    padding: 0 20px; font-size: 10px; letter-spacing: 1px; color: var(--hud-dim, #a5abb3);
   }
   #status-bar span { min-width: 100px; }
   #status-bar .right { text-align: right; }
@@ -336,22 +328,22 @@
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 40px; height: 40px; z-index: 5; pointer-events: none; opacity: 0.3;
   }
-  #crosshair .ch-h, #crosshair .ch-v { position: absolute; background: var(--hud-color, #ffb000); }
+  #crosshair .ch-h, #crosshair .ch-v { position: absolute; background: var(--hud-color, #8ab4f8); }
   #crosshair .ch-h { width: 100%; height: 1px; top: 50%; left: 0; }
   #crosshair .ch-v { width: 1px; height: 100%; top: 0; left: 50%; }
 
   /* ===== INTEL FEED ===== */
   #intel-feed {
     bottom: 72px; right: 10px; width: 300px; max-height: 200px; overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.2) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.2) transparent;
   }
   .feed-item {
-    background: rgba(0,0,0,0.7); border: 1px solid rgba(255,176,0,0.08);
+    background: rgba(0,0,0,0.7); border: 1px solid rgba(138,180,248,0.08);
     border-radius: 2px; padding: 6px 8px; margin-bottom: 3px;
     font-size: 9px; line-height: 1.4; backdrop-filter: blur(4px);
     animation: feedSlide 0.3s ease-out;
   }
-  .feed-time { color: var(--hud-dim, #7a5500); font-size: 8px; }
+  .feed-time { color: var(--hud-dim, #a5abb3); font-size: 8px; }
   @keyframes feedSlide {
     from { transform: translateX(20px); opacity: 0; }
     to { transform: translateX(0); opacity: 1; }
@@ -361,13 +353,13 @@
   #keyboard-help {
     display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     z-index: 100; width: 440px; max-height: 80vh; overflow-y: auto;
-    background: rgba(0,0,0,0.94); border: 1px solid var(--hud-color, #ffb000);
+    background: rgba(0,0,0,0.94); border: 1px solid var(--hud-color, #8ab4f8);
     border-radius: 6px; padding: 24px; backdrop-filter: blur(12px);
   }
   #keyboard-help.visible { display: block; }
   #keyboard-help h2 {
     font-size: 12px; letter-spacing: 4px; color: var(--hud-color);
-    margin-bottom: 16px; border-bottom: 1px solid rgba(255,176,0,0.15); padding-bottom: 8px;
+    margin-bottom: 16px; border-bottom: 1px solid rgba(138,180,248,0.15); padding-bottom: 8px;
   }
   .key-group { margin-bottom: 14px; }
   .key-group h4 { font-size: 9px; color: var(--hud-dim); letter-spacing: 2px; margin-bottom: 6px; }
@@ -376,7 +368,7 @@
   }
   .key-row kbd {
     display: inline-block; min-width: 28px; text-align: center;
-    background: rgba(255,176,0,0.1); border: 1px solid rgba(255,176,0,0.3);
+    background: rgba(138,180,248,0.1); border: 1px solid rgba(138,180,248,0.3);
     border-radius: 3px; padding: 2px 6px; font-size: 10px; font-family: inherit;
     color: var(--hud-color);
   }
@@ -390,40 +382,40 @@
     transition: opacity 0.8s;
   }
   #loading-overlay.fade-out { opacity: 0; pointer-events: none; }
-  .loading-logo { font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #ffb000; margin-bottom: 20px; }
-  .loading-bar { width: 200px; height: 2px; background: rgba(255,176,0,0.15); border-radius: 1px; overflow: hidden; }
-  .loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ffb000, #ff6600); transition: width 0.4s; }
-  .loading-status { margin-top: 12px; font-size: 10px; color: #7a5500; letter-spacing: 2px; }
+  .loading-logo { font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #8ab4f8; margin-bottom: 20px; }
+  .loading-bar { width: 200px; height: 2px; background: rgba(138,180,248,0.15); border-radius: 1px; overflow: hidden; }
+  .loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #8ab4f8, #c2d7fb); transition: width 0.4s; }
+  .loading-status { margin-top: 12px; font-size: 10px; color: #a5abb3; letter-spacing: 2px; }
 
   /* ===== TIME CONTROL BAR ===== */
   #time-control {
     bottom: 28px; left: 0; width: 100%; height: 36px;
     background: linear-gradient(0deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.5) 80%, transparent 100%);
-    border-top: 1px solid rgba(255,176,0,0.1);
+    border-top: 1px solid rgba(138,180,248,0.1);
     display: flex; align-items: center; gap: 8px;
     padding: 0 20px; font-size: 10px;
   }
   .time-btn {
-    background: rgba(255,176,0,0.08); border: 1px solid rgba(255,176,0,0.2);
-    color: var(--hud-color, #ffb000); width: 28px; height: 24px;
+    background: rgba(138,180,248,0.08); border: 1px solid rgba(138,180,248,0.2);
+    color: var(--hud-color, #8ab4f8); width: 28px; height: 24px;
     font-size: 12px; cursor: pointer; font-family: inherit; border-radius: 2px;
     display: flex; align-items: center; justify-content: center; transition: all 0.2s;
   }
-  .time-btn:hover { background: rgba(255,176,0,0.2); border-color: var(--hud-color); }
-  .time-btn.active { background: rgba(255,176,0,0.25); border-color: var(--hud-color);
+  .time-btn:hover { background: rgba(138,180,248,0.2); border-color: var(--hud-color); }
+  .time-btn.active { background: rgba(138,180,248,0.25); border-color: var(--hud-color);
     box-shadow: 0 0 6px var(--hud-glow); }
   .time-speed {
-    background: rgba(255,176,0,0.05); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.15);
     color: var(--hud-color); padding: 3px 6px; font-family: inherit; font-size: 9px;
     border-radius: 2px; cursor: pointer;
   }
   #time-slider {
     flex: 1; height: 4px; -webkit-appearance: none; appearance: none;
-    background: rgba(255,176,0,0.15); border-radius: 2px; outline: none; cursor: pointer;
+    background: rgba(138,180,248,0.15); border-radius: 2px; outline: none; cursor: pointer;
   }
   #time-slider::-webkit-slider-thumb {
     -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
-    background: var(--hud-color, #ffb000); cursor: pointer;
+    background: var(--hud-color, #8ab4f8); cursor: pointer;
     box-shadow: 0 0 6px var(--hud-glow);
   }
   #time-display {
@@ -434,13 +426,18 @@
     color: #00ff88; padding: 2px 8px; font-size: 8px; font-weight: 700;
     letter-spacing: 2px; border-radius: 2px; cursor: pointer;
   }
-  .time-live-badge.inactive { background: rgba(255,176,0,0.1);
-    border-color: rgba(255,176,0,0.3); color: var(--hud-dim); }
+  .time-live-badge.inactive { background: rgba(138,180,248,0.1);
+    border-color: rgba(138,180,248,0.3); color: var(--hud-dim); }
+  /* Always daylight (visuals.js): lit when on, so night never hides the view. */
+  .time-btn.time-day { width: auto; padding: 0 9px; font-size: 9px; font-weight: 700;
+    letter-spacing: 2px; border-color: rgba(255,214,90,0.55); color: #ffd65a; }
+  .time-btn.time-day[aria-pressed="true"] { background: #ffd65a; color: #1a1200;
+    border-color: #ffd65a; box-shadow: 0 0 8px rgba(255,214,90,0.7); }
 
   /* ===== TIMELINE STRIP ===== */
   #timeline-strip {
     bottom: 64px; left: 260px; right: 320px; height: 32px;
-    background: rgba(0,0,0,0.7); border: 1px solid rgba(255,176,0,0.1);
+    background: rgba(0,0,0,0.7); border: 1px solid rgba(138,180,248,0.1);
     border-radius: 3px; display: none; align-items: center;
     padding: 0 12px; backdrop-filter: blur(4px);
   }
@@ -451,7 +448,7 @@
   }
   .tl-track {
     flex: 1; height: 16px; position: relative;
-    background: rgba(255,176,0,0.03); border-radius: 2px; overflow: visible;
+    background: rgba(138,180,248,0.03); border-radius: 2px; overflow: visible;
   }
   .tl-marker {
     position: absolute; top: 50%; transform: translate(-50%, -50%);
@@ -483,18 +480,18 @@
   #conj-detail {
     display: none; position: fixed; top: 52px; right: 300px; width: 480px;
     max-height: calc(100vh - 120px); overflow-y: auto;
-    background: rgba(0,0,0,0.9); border: 1px solid rgba(255,176,0,0.2);
+    background: rgba(0,0,0,0.9); border: 1px solid rgba(138,180,248,0.2);
     border-radius: 4px; z-index: 30; backdrop-filter: blur(10px);
-    scrollbar-width: thin; scrollbar-color: rgba(255,176,0,0.3) transparent;
+    scrollbar-width: thin; scrollbar-color: rgba(138,180,248,0.3) transparent;
   }
   #conj-detail.visible { display: block; }
   .cd-header {
     display: flex; justify-content: space-between; align-items: center;
-    padding: 10px 14px; border-bottom: 1px solid rgba(255,176,0,0.1);
+    padding: 10px 14px; border-bottom: 1px solid rgba(138,180,248,0.1);
   }
   .cd-title { font-size: 10px; font-weight: 700; letter-spacing: 2px; color: var(--hud-color); }
   .cd-close {
-    background: none; border: 1px solid rgba(255,176,0,0.2); color: var(--hud-dim);
+    background: none; border: 1px solid rgba(138,180,248,0.2); color: var(--hud-dim);
     padding: 2px 8px; font-size: 9px; cursor: pointer; font-family: inherit; border-radius: 2px;
   }
   .cd-close:hover { border-color: var(--hud-color); color: var(--hud-color); }
@@ -503,11 +500,11 @@
   .cd-section-title {
     font-size: 8px; letter-spacing: 3px; color: var(--hud-dim);
     margin-bottom: 6px; text-transform: uppercase;
-    border-bottom: 1px solid rgba(255,176,0,0.06); padding-bottom: 3px;
+    border-bottom: 1px solid rgba(138,180,248,0.06); padding-bottom: 3px;
   }
   .cd-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .cd-stat-box {
-    background: rgba(255,176,0,0.04); border: 1px solid rgba(255,176,0,0.08);
+    background: rgba(138,180,248,0.04); border: 1px solid rgba(138,180,248,0.08);
     border-radius: 3px; padding: 6px 8px; text-align: center;
   }
   .cd-stat-label { font-size: 7px; color: var(--hud-dim); letter-spacing: 1px; margin-bottom: 2px; }
@@ -517,12 +514,12 @@
   /* ===== RISK MATRIX ===== */
   #risk-matrix {
     display: none; position: fixed; bottom: 100px; left: 260px; width: 320px;
-    background: rgba(0,0,0,0.9); border: 1px solid rgba(255,176,0,0.15);
+    background: rgba(0,0,0,0.9); border: 1px solid rgba(138,180,248,0.15);
     border-radius: 4px; z-index: 25; backdrop-filter: blur(8px);
   }
   #risk-matrix.visible { display: block; }
   .rm-header {
-    padding: 8px 12px; border-bottom: 1px solid rgba(255,176,0,0.08);
+    padding: 8px 12px; border-bottom: 1px solid rgba(138,180,248,0.08);
     display: flex; justify-content: space-between; align-items: center;
   }
   .rm-title { font-size: 9px; letter-spacing: 2px; color: var(--hud-dim); }
@@ -561,18 +558,20 @@
     #risk-matrix { left: 10px; }
   }
 </style>
+<link href="static/css/earthui.css" rel="stylesheet">
 </head>
 <body class="mode-normal">
 
 <!-- Loading Screen -->
 <div id="loading-overlay">
-  <div class="loading-logo">WORLDVIEW</div>
+  <div class="loading-logo">VANTAGE</div>
   <div class="loading-bar"><div class="loading-bar-fill" id="loading-fill"></div></div>
   <div class="loading-status" id="loading-status">INITIALIZING SYSTEMS...</div>
 </div>
 
 <!-- CesiumJS Globe -->
 <div id="cesiumContainer"></div>
+<div id="cesium-credits"></div>
 
 <!-- Filter Overlays -->
 <div id="scanlines" class="filter-overlay"></div>
@@ -586,7 +585,7 @@
 <!-- Top Header -->
 <header id="header" class="hud">
   <div class="header-left">
-    <span class="logo">WORLDVIEW</span>
+    <span class="logo">VANTAGE</span>
     <span class="classification">UNCLASSIFIED // SDA DEMONSTRATION</span>
   </div>
   <div class="header-center" id="utc-clock">--:--:-- UTC</div>
@@ -602,38 +601,58 @@
 <!-- Left Control Panel -->
 <aside id="controls" class="hud hud-interactive">
   <!-- View Modes -->
-  <div class="panel">
-    <h3>View Mode [1-6]</h3>
+  <div class="panel" data-eu="view-mode">
+    <h3>View Mode [1-6, -]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
-        <button class="mode-btn active" data-mode="normal" title="True colour">1 NORMAL</button>
-        <button class="mode-btn" data-mode="crt" title="Old monitor look, with scan lines">2 CRT</button>
-        <button class="mode-btn" data-mode="nvg" title="Night vision goggles, green">3 NVG</button>
-        <button class="mode-btn" data-mode="flir" title="Thermal camera look">4 FLIR</button>
-        <button class="mode-btn" data-mode="noir" title="Black and white film">5 NOIR</button>
-        <button class="mode-btn" data-mode="snow" title="Analogue TV static">6 SNOW</button>
+        <button class="mode-btn active" data-mode="normal" title="True colour">Normal</button>
+        <button class="mode-btn" data-mode="crt" title="Old monitor look, with scan lines">Old monitor</button>
+        <button class="mode-btn" data-mode="nvg" title="Night vision goggles, green">Night vision</button>
+        <button class="mode-btn" data-mode="flir" title="Thermal camera look">Thermal</button>
+        <button class="mode-btn" data-mode="noir" title="Black and white film">Black and white</button>
+        <button class="mode-btn" data-mode="snow" title="Analogue TV static">TV static</button>
+        <button class="mode-btn" data-mode="cel" title="Cel-shaded cartoon look: five colour bands, ink outlines on buildings and the Earth's edge">Cartoon</button>
       </div>
       <label class="layer-toggle" style="padding:3px 0;">
         <input type="checkbox" id="fx-hotpolarity">
-        <span>FLIR Black-Hot [H]</span>
+        <span>Thermal: hot is black [H]</span>
       </label>
-      <div id="style-engine" style="font-size:9px; color: var(--hud-dim,#7a5500); letter-spacing:1px;">FX: CSS</div>
+      <div id="style-engine" style="font-size:9px; color: var(--hud-dim,#a5abb3); letter-spacing:1px;">FX: CSS</div>
     </div>
   </div>
 
   <!-- Basemap -->
-  <div class="panel">
+  <div class="panel" data-eu="basemap">
     <h3>Basemap [I]</h3>
     <div class="panel-body">
       <div class="mode-buttons" style="grid-template-columns: 1fr 1fr;">
-        <button class="mode-btn active" data-basemap="earth">EARTH</button>
-        <button class="mode-btn" data-basemap="daynight">DAY / NIGHT</button>
-        <button class="mode-btn" data-basemap="night">NIGHT</button>
-        <button class="mode-btn" data-basemap="hires">HI-RES</button>
+        <button class="mode-btn active" data-basemap="earth">Satellite</button>
+        <button class="mode-btn" data-basemap="daynight">Day / night</button>
+        <button class="mode-btn" data-basemap="night">Night lights</button>
+        <button class="mode-btn" data-basemap="hires">Hi-res</button>
+        <button class="mode-btn" data-basemap="hybrid">Hybrid</button>
+        <button class="mode-btn" data-basemap="streets">Streets</button>
+        <button class="mode-btn" data-basemap="topo">Terrain</button>
+        <button class="mode-btn" data-basemap="dark">Dark</button>
+        <button class="mode-btn" data-basemap="photoreal" style="grid-column: span 2;" title="Photorealistic 3D cities: Google's tiles with a free Cesium ion token, OpenStreetMap buildings without one">3D cities</button>
       </div>
       <div id="basemap-credit" style="margin-top: 6px; font-size: 9px; opacity: 0.6; min-height: 2.6em;"></div>
+      <!-- Map style: roads, borders and place names over the imagery (static/js/reflayers.js) -->
+      <div id="ext-reflayers"></div>
     </div>
   </div>
+
+  <!-- 3D city: Google Photorealistic 3D Tiles or OpenStreetMap buildings (static/js/buildings3d.js) -->
+  <div id="ext-buildings3d"></div>
+
+  <!-- Explore nearby: places with hours, phone and website from OpenStreetMap (static/js/places.js) -->
+  <div id="ext-places"></div>
+  <!-- Street-level imagery: Panoramax, Mapillary with a free token, 360 viewer (static/js/streetlevel.js) -->
+  <div id="ext-streetlevel"></div>
+  <!-- Solar site check: roof yield from PVGIS (static/js/solar.js) -->
+  <div id="ext-solar"></div>
+  <!-- Classify land from your own example points: Sentinel-2 random forest (static/js/landclassify.js) -->
+  <div id="ext-landclassify"></div>
 
   <!-- Satellite search (static/js/satsearch.js) -->
   <div id="ext-satsearch"></div>
@@ -648,12 +667,23 @@
 
   <!-- Constellation filter (static/js/categories.js) -->
   <div id="ext-categories"></div>
+  <!-- Object dossier: owner, launch, size and mass from the public SATCAT (static/js/dossier.js) -->
+  <div id="ext-dossier"></div>
+  <!-- Relative motion in RIC, CW burn tradespace and neighbours (static/js/relmotion.js) -->
+  <div id="ext-relmotion"></div>
 
   <!-- Live video from the ISS (static/js/isscam.js) -->
   <div id="ext-isscam"></div>
 
+  <!-- Look up from any point on Earth (static/js/skyview.js) -->
+  <div id="ext-skyview"></div>
+  <div id="ext-skyevents"></div>
+
+  <!-- Seeing, transparency, cloud layers, light pollution and a dark-sky finder (static/js/observing.js) -->
+  <div id="ext-observing"></div>
+
   <!-- Camera -->
-  <div class="panel">
+  <div class="panel" data-eu="camera">
     <h3>Camera [7-0]</h3>
     <div class="panel-body">
       <div class="mode-buttons">
@@ -668,16 +698,16 @@
         <input type="range" id="cam-dwell" min="3" max="30" value="8" step="1">
         <span class="val" id="cam-dwell-val">8s</span>
       </div>
-      <div id="cam-status" style="font-size:9px; color: var(--hud-dim,#7a5500); letter-spacing:1px;">CAM: FREE</div>
+      <div id="cam-status" style="font-size:9px; color: var(--hud-dim,#a5abb3); letter-spacing:1px;">CAM: FREE</div>
     </div>
   </div>
 
   <!-- Data Layers -->
-  <div class="panel">
-    <h3>Data Layers</h3>
+  <div class="panel" data-eu="data-layers">
+    <h3>Live layers</h3>
     <div class="panel-body">
       <label class="layer-toggle">
-        <input type="checkbox" id="layer-satellites" checked>
+        <input type="checkbox" id="layer-satellites">
         <span>Satellites [S]</span>
         <span class="count" id="count-sat">0</span>
       </label>
@@ -712,13 +742,63 @@
       </label>
       <label class="layer-toggle">
         <input type="checkbox" id="layer-traffic">
-        <span>Traffic [T]</span>
+        <span>Traffic (simulated) [T]</span>
         <span class="count" id="count-trf">0</span>
       </label>
       <label class="layer-toggle">
         <input type="checkbox" id="layer-cctv">
         <span>CCTV [C]</span>
         <span class="count" id="count-cctv">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-aurora">
+        <span>Aurora [Z]</span>
+        <span class="count" id="count-aurora">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-eonet">
+        <span>NASA events</span>
+        <span class="count" id="count-eonet">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-weather">
+        <span>Weather</span>
+        <span class="count" id="count-weather">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-peaks">
+        <span>Peaks [P]</span>
+        <span class="count" id="count-peaks">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-maritime">
+        <span>Maritime</span>
+        <span class="count" id="count-maritime">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-intel">
+        <span>Country intel</span>
+        <span class="count" id="count-intel">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-aviation">
+        <span>Aviation intel</span>
+        <span class="count" id="count-aviation">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-infra">
+        <span>Infrastructure</span>
+        <span class="count" id="count-infra">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-orbitviz">
+        <span>Orbit visuals</span>
+        <span class="count" id="count-orbitviz">0</span>
+      </label>
+      <label class="layer-toggle">
+        <input type="checkbox" id="layer-conflict">
+        <span>Conflict</span>
+        <span class="count" id="count-conflict">0</span>
       </label>
       <label class="layer-toggle">
         <input type="checkbox" id="layer-sensors">
@@ -747,11 +827,11 @@
   <div id="ext-feeds"></div>
 
   <!-- Catalog Source -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="catalog">
     <h3>Catalog</h3>
     <div class="panel-body">
       <select id="cat-group" title="TLE catalog group"
-        style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+        style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
         color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         <option value="">BUNDLED CATALOG</option>
         <option value="active">CELESTRAK ACTIVE (FULL)</option>
@@ -768,7 +848,7 @@
   </div>
 
   <!-- Detection Mode -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="detection">
     <h3>Detection [D]</h3>
     <div class="panel-body">
       <div class="mode-buttons" style="grid-template-columns: 1fr 1fr;">
@@ -779,7 +859,7 @@
   </div>
 
   <!-- Post-Processing -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="post-processing">
     <h3>Post-Processing [B]</h3>
     <div class="panel-body">
       <div class="slider-row">
@@ -810,7 +890,7 @@
   </div>
 
   <!-- Locations -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="locations">
     <h3>Locations [/]</h3>
     <div class="panel-body">
       <div class="preset-grid" id="preset-grid">
@@ -838,17 +918,51 @@
     </div>
   </div>
 
-  <!-- CCTV City Selector -->
-  <div class="panel" id="cctv-panel" style="display:none;">
-    <h3>CCTV Feeds</h3>
-    <div class="panel-body">
-      <div class="mode-buttons" style="grid-template-columns: 1fr 1fr 1fr;">
-        <button class="mode-btn" data-cctv-city="austin">AUSTIN</button>
-        <button class="mode-btn" data-cctv-city="nyc">NYC</button>
-        <button class="mode-btn" data-cctv-city="london">LONDON</button>
-      </div>
-    </div>
-  </div>
+  <!-- Map tools: readout, measure, draw, terrain, views (static/js/maptools.js) -->
+  <div id="ext-maptools"></div>
+  <!-- Import KML, KMZ, GeoJSON, shapefiles, CSV, GeoTIFF and GLB, with a data table (static/js/importer.js) -->
+  <div id="ext-importer"></div>
+  <!-- Offline areas: save map tiles, open terrain and the app's answers for a box (static/js/offline.js) -->
+  <div id="ext-offline"></div>
+  <!-- Elevation contours and slope shading (static/js/terrainviz.js) -->
+  <div id="ext-terrainviz"></div>
+  <!-- Marks stay on the terrain (static/js/groundsnap.js); no panel -->
+  <div id="ext-groundsnap"></div>
+  <!-- Standing place names in a tilted view (static/js/placelabels.js); no panel -->
+  <div id="ext-placelabels"></div>
+  <!-- Directions: drive, walk, cycle on FOSSGIS OSRM, transit on Transitous (static/js/directions.js) -->
+  <div id="ext-directions"></div>
+  <!-- Viewshed from any point, terrain and 3D tiles (static/js/viewshed.js) -->
+  <div id="ext-viewshed"></div>
+  <!-- Sunlight and shadows with a sun-at slider (static/js/sunshadow.js) -->
+  <div id="ext-sunshadow"></div>
+  <!-- My location: browser position and NMEA GPS, never sent to the server (static/js/mylocation.js) -->
+  <div id="ext-mylocation"></div>
+
+  <!-- Public cameras (static/js/cameras.js) -->
+  <div id="ext-cameras"></div>
+  <!-- Camera view cones: the ground each camera can see (static/js/camview.js) -->
+  <div id="ext-camview"></div>
+  <!-- NOAA SWPC aurora oval (static/js/aurora.js) -->
+  <div id="ext-aurora"></div>
+  <!-- NOAA SWPC space weather (static/js/spaceweather.js) -->
+  <div id="ext-spaceweather"></div>
+  <!-- Weather: RainViewer radar, Open-Meteo wind particles, NHC and GDACS cyclones (static/js/weather.js) -->
+  <div id="ext-weather"></div>
+  <!-- 16-day Open-Meteo temperature and rain forecast grid with a day slider (static/js/forecast.js) -->
+  <div id="ext-forecast"></div>
+  <!-- Point forecast: models side by side, ensemble band, Skew-T, METAR, route weather (static/js/pointforecast.js) -->
+  <div id="ext-pointforecast"></div>
+  <!-- Radar and satellite loops with an archive (IEM NEXRAD, NASA GIBS, RainViewer) and a radar nowcast (static/js/loops.js) -->
+  <div id="ext-loops"></div>
+  <!-- NASA GIBS dated imagery, swipe compare, EONET events (static/js/nasaimagery.js) -->
+  <div id="ext-nasaimagery"></div>
+  <!-- Historical imagery: Esri Wayback dates, Sentinel-2 years, timelapse, swipe, change (static/js/imagehistory.js) -->
+  <div id="ext-imagehistory"></div>
+  <!-- Live traffic (TomTom), transit lines (OpenRailwayMap), air quality (Open-Meteo CAMS) (static/js/mapsoverlays.js) -->
+  <div id="ext-mapsoverlays"></div>
+  <!-- Data layers: population, land cover, forest, water, flood, heat, terrain, US census (static/js/datalayers.js) -->
+  <div id="ext-datalayers"></div>
 
   <!-- Contacts Roster -->
   <div class="panel" id="roster-panel">
@@ -863,22 +977,30 @@
 
   <!-- Pass prediction (static/js/passpanel.js) -->
   <div id="ext-passes"></div>
+  <!-- Site watch: which imaging satellites see a place (static/js/sitewatch.js) -->
+  <div id="ext-sitewatch"></div>
+  <!-- Summit conditions for any point or peak, PeakWatch rules (static/js/summit.js) -->
+  <div id="ext-summit"></div>
+  <!-- Every summit on Earth: 12 million peaks from the Kirmse and de Ferranti prominence list, named from GeoNames, with summit conditions on click -->
+  <div id="ext-peaks"></div>
+  <!-- Peaks in view: every summit seen from a point, line of sight on the terrain, horizon strip and photo labels (static/js/peakfinder.js) -->
+  <div id="ext-peakfinder"></div>
 
   <!-- Conjunction Analysis -->
-  <div class="panel collapsed">
+  <div class="panel collapsed" data-eu="conjunctions">
     <h3>Conjunction Analysis</h3>
     <div class="panel-body">
       <div style="display:flex;gap:6px;margin-bottom:6px;">
         <div style="flex:1">
           <div style="font-size:8px;color:var(--hud-dim);letter-spacing:1px;margin-bottom:2px;">HOURS</div>
           <input type="number" id="conj-hours" value="24" min="1" max="168"
-            style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+            style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
             color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         </div>
         <div style="flex:1">
           <div style="font-size:8px;color:var(--hud-dim);letter-spacing:1px;margin-bottom:2px;">THRESH KM</div>
           <input type="number" id="conj-threshold" value="10" min="0.1" max="100" step="0.1"
-            style="width:100%;background:rgba(255,176,0,0.05);border:1px solid rgba(255,176,0,0.15);
+            style="width:100%;background:rgba(138,180,248,0.05);border:1px solid rgba(138,180,248,0.15);
             color:var(--hud-color);padding:4px;font-family:inherit;font-size:10px;border-radius:2px;">
         </div>
       </div>
@@ -887,28 +1009,106 @@
       <div id="conj-results" style="margin-top:8px;max-height:200px;overflow-y:auto;"></div>
     </div>
   </div>
+  <!-- Conjunction heatmap: where the screened approaches happen, weighted by Pc (conjheat.js) -->
+  <div id="ext-conjheat"></div>
+
+  <!-- Live conjunctions pushed after each catalog screen (static/js/conjlive.js) -->
+  <div id="ext-conjlive"></div>
 
   <!-- Agent chat (static/js/agentpanel.js) -->
   <div id="ext-agent"></div>
+  <!-- Area search: Claude looks through Esri imagery tiles for what you name, owner only (static/js/areasearch.js) -->
+  <div id="ext-areasearch"></div>
+  <!-- Maritime: chokepoint monitors, live vessels, dark-ship estimates, sanctioned vessels (maritime.js) -->
+  <div id="ext-maritime"></div>
+  <!-- Ship particulars, destination, ETA estimate, inferred port calls, port boards (vesselcard.js) -->
+  <div id="ext-vesselcard"></div>
+  <!-- Marine: waves, swell, currents, sea temperature, tides, OpenSeaMap, NOAA charts, vessel density (marine.js) -->
+  <div id="ext-marine"></div>
+  <!-- Country intel: country card, WHO outbreaks, botnet C2, internet outages, convergence (intel.js) -->
+  <div id="ext-intel"></div>
+  <!-- Aviation intel: military aircraft, emergency squawks, estimated tracks, GPS interference (aviation.js) -->
+  <div id="ext-aviation"></div>
+  <!-- Aviation weather and airspace: METAR, SIGMET, AIRMET, TFR, lightning, NAT tracks, FIRs (avwx.js) -->
+  <div id="ext-avwx"></div>
+  <!-- Aircraft filter and every aircraft on the globe, with the card's air data, serial, age, country and photo (aircraftcard.js) -->
+  <div id="ext-aircraftcard"></div>
+  <!-- Playback: any archived minute for aircraft and ships at 1x to 600x, GPS interference hours, Track (last 24 h) on cards (playback.js) -->
+  <div id="ext-playback"></div>
+  <!-- Export: tracks, the playback hour or the layers in view as KML, GeoJSON, CSV or GPX, with source and licence (exporter.js) -->
+  <div id="ext-exporter"></div>
+  <!-- Airport board: estimated arrivals and departures, runway in use, movements per hour, METAR and TAF (airportboard.js) -->
+  <div id="ext-airportboard"></div>
+  <!-- Infrastructure: power plants, airports, ports, dams, data centres, radiation stations, submarine cables (infra.js) -->
+  <div id="ext-infra"></div>
+  <!-- Orbit visuals: colour by type, owner, orbit class, age, size, decade or sunlight; watchlist; visible tonight; planes, debris clouds, history, shadow, footprints (orbitviz.js) -->
+  <div id="ext-orbitviz"></div>
+  <!-- Pass alerts: a notification before a watched satellite rises, next passes of the watchlist (passnotify.js) -->
+  <div id="ext-passnotify"></div>
+  <!-- Watch lists, areas and alerts: aircraft, ships, weather and events, browser notifications (watch.js) -->
+  <div id="ext-watch"></div>
+  <!-- Areas of interest: a local digest of what happened in them since your last visit (digest.js) -->
+  <div id="ext-digest"></div>
+  <!-- View mode: floating 3D / 2D / Columbus switch, remembered (viewmode.js) -->
+  <div id="ext-viewmode"></div>
+  <div class="panel" data-eu="projection">
+    <h3>Globe or flat map</h3>
+    <div class="panel-body" id="eu-viewmode"></div>
+  </div>
+  <!-- The shell: rail, drawer, search pill, strip; Screen and Status panels (static/js/earthui.js) -->
+  <div id="ext-earthui"></div>
+  <!-- Which optional keys are set, and where the others come from (static/js/needskey.js) -->
+  <div id="ext-needskey"></div>
+  <!-- Camera favourites and the camera wall (camwall.js) -->
+  <div id="ext-camwall"></div>
+  <!-- Universal search: places, satellites, aircraft, cameras, peaks, coordinates (omnisearch.js) -->
+  <div id="ext-omnisearch"></div>
+  <!-- What's here: right-click or long-press card (whatshere.js) -->
+  <div id="ext-whatshere"></div>
+  <!-- 3D models for aircraft, ships, ISS and Hubble when zoomed in, plus the ride-along bar (models.js) -->
+  <div id="ext-models"></div>
+  <!-- Visual presets: detail budget, city-light glow, idle hide (visuals.js) -->
+  <div id="ext-visuals"></div>
+  <!-- Live infrared clouds from GOES, Himawari and the NOAA global mosaic (clouds.js) -->
+  <div id="ext-clouds"></div>
+  <!-- Live hotspot tour: ISS, cyclones, the largest quake, launches, chokepoints (tour.js) -->
+  <div id="ext-tour"></div>
+  <!-- Presentation: settled first frame, SHARE VIEW PNG (presentation.js) -->
+  <div id="ext-presentation"></div>
+  <!-- Movie maker and high-resolution capture: PNG at up to 4x, WebM movies, record the tour (capture.js) -->
+  <div id="ext-capture"></div>
+  <!-- Armed conflict: front lines, control, verified events, UCDP history (conflict.js) -->
+  <div id="ext-conflict"></div>
+  <!-- Saved scenarios: name, save, open, rename, export and import whole views (scenarios.js) -->
+  <div id="ext-scenarios"></div>
+  <!-- Flight simulator: light aircraft or jet over the globe, HUD, crash sentence (flightsim.js) -->
+  <div id="ext-flightsim"></div>
+  <!-- Wikipedia articles, Commons photos and I'm Feeling Lucky (knowledge.js) -->
+  <div id="ext-knowledge"></div>
+  <!-- Open land parcels and zoning where governments publish them (cadastre.js) -->
+  <div id="ext-cadastre"></div>
 
   <!-- Links -->
-  <div class="panel" style="text-align:center;">
+  <div class="panel" data-eu="links" style="text-align:center;">
     <a href="/" style="color:var(--hud-dim);font-size:9px;letter-spacing:2px;text-decoration:none;">
       OPEN SDA DASHBOARD
     </a>
     <span style="color:var(--hud-dim);margin:0 8px;">|</span>
+    <a href="/bodies?b=moon" title="The Moon and Mars as 3D globes with NASA Trek imagery and landing sites" style="color:var(--hud-dim);font-size:9px;letter-spacing:2px;text-decoration:none;">MOON AND MARS</a>
+    <span style="color:var(--hud-dim);margin:0 8px;">|</span>
     <span style="color:var(--hud-dim);font-size:9px;letter-spacing:1px;cursor:pointer;" id="btn-help">KEYS [?]</span>
     <button class="btn-action" id="btn-copy-link" style="margin-top:6px;font-size:9px;padding:5px;">COPY LINK [L]</button>
     <div id="copy-link-status" style="margin-top:4px;font-size:9px;letter-spacing:1px;color:var(--hud-dim);min-height:11px;"></div>
+    <button class="btn-action" id="btn-czml" style="margin-top:6px;font-size:9px;padding:5px;" title="Download the pinned contacts (or the selected satellite) as CZML: 6 h of tracks from the current time, with their conjunctions, for any Cesium viewer">EXPORT CZML</button>
   </div>
 </aside>
 
 <!-- Right Info Panel -->
 <aside id="info-panel" class="hud hud-interactive hidden">
-  <h3>TRACKED ENTITY</h3>
+  <h3>Selected object</h3>
   <div id="entity-info"></div>
-  <button class="btn-dismiss" id="btn-pin">PIN TO CONTACTS [R]</button>
-  <button class="btn-dismiss" id="btn-dismiss">DISMISS [ESC]</button>
+  <button class="btn-dismiss" id="btn-pin">Pin to contacts</button>
+  <button class="btn-dismiss" id="btn-dismiss">Close</button>
 </aside>
 
 <!-- Intel Feed -->
@@ -976,12 +1176,14 @@
   <input type="range" id="time-slider" min="0" max="86400" value="0" step="60">
   <span id="time-display" style="color:var(--hud-color);">--:--:-- UTC</span>
   <span class="time-live-badge" id="time-live" title="Return to live">LIVE</span>
+  <button class="time-btn time-day" id="time-day" aria-pressed="false" title="Always daylight: see everything whatever the time">DAY</button>
 </div>
 
 <!-- Bottom Status Bar -->
 <footer id="status-bar" class="hud">
   <span id="coords">LAT: --.---- LON: --.----</span>
   <span id="cam-alt">ALT: -- km</span>
+  <span id="imagery-date" class="hud-interactive" style="display:none; cursor:pointer; color:var(--hud-color, #8ab4f8);" title="When the imagery at the view centre was captured (Esri World Imagery metadata); click for details"></span>
   <span id="layer-status">LAYERS: SAT</span>
   <span id="prop-source" title="Where satellite positions come from">PROP: --</span>
   <span id="server-track" title="Server SGP4 track feed (/ws/positions)">SRV: OFF</span>
@@ -996,17 +1198,8 @@
 
 <!-- Search Box -->
 <div id="search-box">
-  <input type="text" id="search-input" placeholder="Search location... (ESC to close)">
+  <input type="text" id="search-input" placeholder="Search Vantage" aria-label="Search the globe">
   <div id="search-results"></div>
-</div>
-
-<!-- CCTV Viewer -->
-<div id="cctv-viewer">
-  <div class="cctv-header">
-    <span id="cctv-title">CCTV FEED</span>
-    <button class="cctv-close" id="cctv-close">CLOSE</button>
-  </div>
-  <img id="cctv-image" src="" alt="CCTV Feed">
 </div>
 
 <!-- Keyboard Help -->
@@ -1020,6 +1213,7 @@
     <div class="key-row"><kbd>4</kbd> <span>FLIR / Thermal</span></div>
     <div class="key-row"><kbd>5</kbd> <span>Noir</span></div>
     <div class="key-row"><kbd>6</kbd> <span>Snow / interference</span></div>
+    <div class="key-row"><kbd>-</kbd> <span>Cel-shaded (cartoon outlines)</span></div>
     <div class="key-row"><kbd>H</kbd> <span>FLIR white-hot / black-hot</span></div>
   </div>
   <div class="key-group">
@@ -1037,10 +1231,15 @@
     <div class="key-row"><kbd>F</kbd> <span>Toggle aircraft</span></div>
     <div class="key-row"><kbd>M</kbd> <span>Toggle military flights</span></div>
     <div class="key-row"><kbd>Q</kbd> <span>Toggle earthquakes</span></div>
-    <div class="key-row"><kbd>T</kbd> <span>Toggle traffic</span></div>
+    <div class="key-row"><kbd>T</kbd> <span>Toggle simulated traffic</span></div>
     <div class="key-row"><kbd>J</kbd> <span>Toggle conjunctions</span></div>
     <div class="key-row"><kbd>V</kbd> <span>Toggle covariance ellipsoids (TLE-age estimate)</span></div>
     <div class="key-row"><kbd>C</kbd> <span>Toggle CCTV</span></div>
+    <div class="key-row"><kbd>Z</kbd> <span>Toggle aurora oval (NOAA SWPC)</span></div>
+    <div class="key-row"><kbd>P</kbd> <span>Toggle peaks (every summit, with conditions)</span></div>
+    <div class="key-row"><kbd>;</kbd> <span>Toggle lat/lon grid</span></div>
+    <div class="key-row"><kbd>'</kbd> <span>Save a PNG of the view</span></div>
+    <div class="key-row"><kbd>Enter</kbd> <span>Finish a drawing (Backspace undoes a point, Esc cancels)</span></div>
     <div class="key-row"><kbd>E</kbd> <span>Toggle sensor field-of-view cones</span></div>
     <div class="key-row"><kbd>A</kbd> <span>Toggle trails for tracked objects</span></div>
     <div class="key-row"><kbd>X</kbd> <span>Toggle label declutter</span></div>
@@ -1049,6 +1248,7 @@
     <h4>TIME CONTROL</h4>
     <div class="key-row"><kbd>Space</kbd> <span>Play / Pause the simulation clock</span></div>
     <div class="key-row"><kbd>K</kbd> <span>Snap back to live (now, 1x)</span></div>
+    <div class="key-row"><kbd>*</kbd> <span>Always daylight on / off (the DAY button)</span></div>
     <div class="key-row"><kbd>,</kbd> <span>Step back 1 hour</span></div>
     <div class="key-row"><kbd>.</kbd> <span>Step forward 1 hour</span></div>
     <div class="key-row"><kbd>[</kbd> <span>Slower playback</span></div>
@@ -1067,7 +1267,10 @@
     <div class="key-row"><kbd>B</kbd> <span>Toggle the detection glow (bloom)</span></div>
     <div class="key-row"><kbd>G</kbd> <span>Global view</span></div>
     <div class="key-row"><kbd>I</kbd> <span>Cycle basemap (Earth, day / night, night, hi-res)</span></div>
-    <div class="key-row"><kbd>/</kbd> <span>Search location</span></div>
+    <div class="key-row"><kbd>/</kbd> <span>Search places, satellites, aircraft, cameras, peaks</span></div>
+    <div class="key-row"><kbd>`</kbd> <span>Cycle view mode: 3D, 2D, Columbus</span></div>
+    <div class="key-row"><kbd>\</kbd> <span>What's here at the view centre</span></div>
+    <div class="key-row"><kbd>=</kbd> <span>Camera wall of starred cameras</span></div>
     <div class="key-row"><kbd>U</kbd> <span>Find a satellite by name or NORAD id</span></div>
     <div class="key-row"><kbd>Y</kbd> <span>Ask the agent</span></div>
     <div class="key-row"><kbd>?</kbd> <span>This help</span></div>
@@ -1122,19 +1325,104 @@
 
 <!-- Relative paths resolve to /static/js/... when FastAPI serves /worldview and
      to <demo-root>/static/js/... in the baked build, so no flag branch here. -->
+<script src="static/js/photorule.js"></script>
 <script src="static/js/styles.js"></script>
 <script src="static/js/tactical.js"></script>
 <script src="static/js/satsearch.js"></script>
 <script src="static/js/layers.js"></script>
 <script src="static/js/passpanel.js"></script>
 <script src="static/js/agentpanel.js"></script>
+<script src="static/js/areasearch.js"></script>
 <script src="static/js/isscam.js"></script>
 <script src="static/js/categories.js"></script>
 <script src="static/js/conjactions.js"></script>
+<script src="static/js/conjlive.js"></script>
+<script src="static/js/cameras.js"></script>
+<script src="static/js/skyview.js"></script>
+<script src="static/js/skyevents.js"></script>
+<script src="static/js/aurora.js"></script>
+<script src="static/js/nasaimagery.js"></script>
+<script src="static/js/imagehistory.js"></script>
+<script src="static/js/summit.js"></script>
+<script src="static/js/dossier.js"></script>
+<script src="static/js/spaceweather.js"></script>
+<script src="static/js/weather.js"></script>
+<script src="static/js/forecast.js"></script>
+<script src="static/js/pointforecast.js"></script>
+<script src="static/js/loops.js"></script>
+<script src="static/js/maptools.js"></script>
+<script src="static/js/terrainviz.js"></script>
+<script src="static/js/groundsnap.js"></script>
+<script src="static/js/placelabels.js"></script>
+<script src="static/js/peaks.js"></script>
+<script src="static/js/peakfinder.js"></script>
+<script src="static/js/maritime.js"></script>
+<script src="static/js/vesselcard.js"></script>
+<script src="static/js/marine.js"></script>
+<script src="static/js/intel.js"></script>
+<script src="static/js/aviation.js"></script>
+<script src="static/js/aircraftcard.js"></script>
+<script src="static/js/playback.js"></script>
+<script src="static/js/exporter.js"></script>
+<script src="static/js/airportboard.js"></script>
+<script src="static/js/infra.js"></script>
+<script src="static/js/orbitviz.js"></script>
+<script src="static/js/passnotify.js"></script>
+<script src="static/js/watch.js"></script>
+<script src="static/js/digest.js"></script>
+<script src="static/js/viewmode.js"></script>
+<script src="static/js/panels.js"></script>
+<script src="static/js/groundview.js"></script>
+<script src="static/js/ground.js"></script>
+<script src="static/js/shaderwarm.js"></script>
+<script src="static/js/glyphs.js"></script>
+<script src="static/js/flight.js"></script>
+<script src="static/js/recover.js"></script>
+<script src="static/js/mappicker.js"></script>
+<script src="static/js/needskey.js"></script>
+<script src="static/js/credits.js"></script>
+<script src="static/js/polarcaps.js"></script>
+<script src="static/js/earthui.js"></script>
+<script src="static/js/camwall.js"></script>
+<script src="static/js/omnisearch.js"></script>
+<script src="static/js/whatshere.js"></script>
+<script src="static/js/models.js"></script>
+<script src="static/js/gpuname.js"></script>
+<script src="static/js/visuals.js"></script>
+<script src="static/js/clouds.js"></script>
+<script src="static/js/tour.js"></script>
+<script src="static/js/presentation.js"></script>
+<script src="static/js/capture.js"></script>
+<script src="static/js/reflayers.js"></script>
+<script src="static/js/directions.js"></script>
+<script src="static/js/conflict.js"></script>
+<script src="static/js/buildings3d.js"></script>
+<script src="static/js/solar.js"></script>
+<script src="static/js/landclassify.js"></script>
+<script src="static/js/scenarios.js"></script>
+<script src="static/js/sitewatch.js"></script>
+<script src="static/js/places.js"></script>
+<script src="static/js/flightsim.js"></script>
+<script src="static/js/mapsoverlays.js"></script>
+<script src="static/js/knowledge.js"></script>
+<script src="static/js/cadastre.js"></script>
+<script src="static/js/streetlevel.js"></script>
+<script src="static/js/conjheat.js"></script>
+<script src="static/js/datalayers.js"></script>
+<script src="static/js/backcountry.js"></script>
+<script src="static/js/relmotion.js"></script>
+<script src="static/js/viewshed.js"></script>
+<script src="static/js/camview.js"></script>
+<script src="static/js/importer.js"></script>
+<script src="static/js/avwx.js"></script>
+<script src="static/js/observing.js"></script>
+<script src="static/js/sunshadow.js"></script>
+<script src="static/js/mylocation.js"></script>
+<script src="static/js/offline.js"></script>
 
 <script>
 // ============================================================
-// WORLDVIEW v2.0 - SDA Intelligence Dashboard
+// VANTAGE globe (formerly WorldView) - SDA Intelligence Dashboard
 // Full-spectrum geospatial intelligence: satellites, aircraft,
 // military flights, seismic, traffic, CCTV, and more.
 // ============================================================
@@ -1146,6 +1434,7 @@ var API = '';
 var IS_STATIC = !!window.STATIC_DEMO;
 var WORKER_URL = IS_STATIC ? 'static/js/sgp4-worker.js' : '/static/js/sgp4-worker.js';
 var REFRESH_SATS_MS = 10000;
+var HOVER_REST_MS = 70;
 var REFRESH_FLIGHTS_MS = 15000;
 var REFRESH_MIL_MS = 30000;
 var REFRESH_QUAKES_MS = 60000;
@@ -1182,7 +1471,6 @@ var milEntities = {};
 var quakeEntities = {};
 var orbitPolylines = {};
 var trafficEntities = [];
-var cctvEntities = {};
 var selectedEntity = null;
 var detectionMode = false;
 var detectionLevel = 'off'; // off, sparse, full
@@ -1190,8 +1478,8 @@ var detectionLevel = 'off'; // off, sparse, full
 var currentViewMode = 'normal';
 
 var layerState = {
-  satellites: true, orbits: false, flights: false, military: false,
-  quakes: false, traffic: false, cctv: false, conjunctions: true,
+  satellites: false, orbits: false, flights: false, military: false,
+  quakes: false, traffic: false, cctv: false, aurora: false, conflict: false, orbitviz: false, infra: false, aviation: false, intel: false, maritime: false, peaks: false, weather: false, eonet: false, conjunctions: false,
   covariance: false, sensors: false, trails: false, declutter: true
 };
 
@@ -1232,12 +1520,21 @@ var sensorState = {
 // ===== DOM HELPERS =====
 function $(id) { return document.getElementById(id); }
 
+// Codes and abbreviations in a detail row, in plain words.
+var ROW_WORDS = { 'MISS DIST': 'Miss distance', 'REL VEL': 'Relative speed', VELOCITY: 'Speed', REGIME: 'Orbit',
+  'NORAD ID': 'NORAD number', 'CLOSEST AT': 'Closest at', ICAO24: 'ICAO 24-bit address' };
+function rowWords(label) {
+  var t = String(label == null ? '' : label);
+  if (Object.prototype.hasOwnProperty.call(ROW_WORDS, t)) return ROW_WORDS[t];
+  return /^[A-Z][A-Z ]{3,}$/.test(t) ? t.charAt(0) + t.slice(1).toLowerCase() : t;
+}
+
 function makeInfoRow(label, value) {
   var row = document.createElement('div');
   row.className = 'info-row';
   var lbl = document.createElement('span');
   lbl.className = 'info-label';
-  lbl.textContent = label;
+  lbl.textContent = rowWords(label);
   var val = document.createElement('span');
   val.className = 'info-value';
   val.textContent = value;
@@ -1315,88 +1612,226 @@ function blackMarble() {
 
 // layers() returns bottom-to-top specs. dayAlpha only has an effect while the
 // globe is lit, which is what `lighting` switches on.
+// Esri World Imagery as a close-up layer: shown from terrain level 7 down
+// (about 1 km a pixel), where Blue Marble runs out of detail, so a zoom from
+// orbit to a street corner stays sharp all the way down.
+function esriImagery() {
+  return esriTiles('World_Imagery', 19, 'Esri, Maxar, Earthstar Geographics');
+}
+// Esri's keyless ArcGIS Online tile services: the same {z}/{y}/{x} Web
+// Mercator grid as World Imagery, so they sit on Cesium's default scheme too.
+// blankTile=false: where Esri has no picture it answers 404 and the coarser tile stays,
+// rather than a grey square reading "Map data not yet available".
+// The Reference services are transparent PNG label and road overlays.
+function esriTiles(service, maxLevel, credit) {
+  return new Cesium.UrlTemplateImageryProvider({
+    url: 'https://services.arcgisonline.com/arcgis/rest/services/' + service +
+      '/MapServer/tile/{z}/{y}/{x}?blankTile=false',
+    maximumLevel: maxLevel,
+    credit: new Cesium.Credit(credit),
+  });
+}
+var CLOSE_UP_LEVEL = 7;
+// Near the ground the far distance is drawn from the same picture as the foreground: Blue
+// Marble behind Esri met it along a hard dark line across the view. It comes in as the
+// camera goes down, before the first close-up tile, and is neither drawn nor asked for above.
+var WIDE_FADE_M = { out: 900000, full: 250000 };
+function esriWide() {
+  return { provider: esriImagery(), maxLevel: CLOSE_UP_LEVEL - 1, tone: 'esri', wide: true };
+}
+function wideAlpha(heightM) {
+  var k = (WIDE_FADE_M.out - heightM) / (WIDE_FADE_M.out - WIDE_FADE_M.full);
+  return k > 0 ? Math.min(1, Math.round(k * 50) / 50) : 0;
+}
+function fadeWideImagery() {
+  var at = viewer.camera && viewer.camera.positionCartographic;
+  var a = at ? wideAlpha(at.height) : 0;
+  basemapLayers.forEach(function(layer) {
+    if (!layer.sdaWide || layer.sdaWide.alpha === a) return;
+    layer.sdaWide.alpha = a;
+    layer.alpha = a;
+    layer.show = a > 0;
+  });
+}
+// Esri's picture leans green and dark in the shade, and Blue Marble's sea is a brighter blue
+// than any sea. Small corrections only: the picture stays the provider's. [brightness,
+// saturation, contrast, gamma, hue in radians]
+var IMAGERY_TONE = { esri: [1, 0.92, 1.03, 1.05, -0.03], marble: [0.96, 0.86, 1.06, 1, 0] };
+function toneLayer(layer, kind) {
+  var t = IMAGERY_TONE[kind];
+  if (!t) return;
+  layer.brightness = t[0]; layer.saturation = t[1]; layer.contrast = t[2]; layer.gamma = t[3]; layer.hue = t[4];
+}
+
 var BASEMAPS = {
   earth: {
-    label: 'EARTH (NASA BLUE MARBLE)',
-    credit: 'NASA Blue Marble via GIBS',
+    label: 'Satellite (NASA Blue Marble, Esri close up)',
+    credit: 'NASA Blue Marble via GIBS; Esri, Maxar, Earthstar Geographics close up',
     lighting: false,
-    layers: function() { return [{ provider: blueMarble() }]; }
+    imagery: true,
+    layers: function() {
+      return [{ provider: blueMarble(), tone: 'marble' },
+        esriWide(), { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' }];
+    }
   },
   // Daylight on the sunlit side, city lights past the terminator. The sun
   // follows the simulation clock, so scrubbing time sweeps the terminator.
   daynight: {
-    label: 'DAY / NIGHT (NASA)',
-    credit: 'NASA Blue Marble and Black Marble via GIBS',
+    label: 'Day / night (NASA)',
+    credit: 'NASA Blue Marble and Black Marble via GIBS; Esri close up',
     lighting: true,
+    imagery: true,
     layers: function() {
-      return [{ provider: blueMarble() }, { provider: blackMarble(), dayAlpha: 0.0, brightness: 2.0 }];
+      return [
+        { provider: blueMarble(), tone: 'marble' },
+        esriWide(),
+        { provider: esriImagery(), minLevel: CLOSE_UP_LEVEL, tone: 'esri' },
+        { provider: blackMarble(), dayAlpha: 0.0, brightness: 2.0 }
+      ];
     }
   },
   night: {
-    label: 'NIGHT (NASA BLACK MARBLE)',
+    label: 'Night lights (NASA Black Marble)',
     credit: 'NASA Black Marble via GIBS',
     lighting: false,
     layers: function() { return [{ provider: blackMarble(), brightness: 1.5 }]; }
   },
   hires: {
-    label: 'HI-RES (ESRI WORLD IMAGERY)',
+    label: 'Hi-res (Esri World Imagery)',
     credit: 'Esri, Maxar, Earthstar Geographics',
     lighting: false,
+    imagery: true,
     layers: function() {
-      return [{
-        provider: new Cesium.UrlTemplateImageryProvider({
-          url: 'https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          maximumLevel: 19,
-          credit: new Cesium.Credit('Esri, Maxar, Earthstar Geographics'),
-        })
-      }];
+      return [{ provider: esriImagery(), tone: 'esri' }];
+    }
+  },
+  // Imagery with borders, place names and roads on top: the hybrid view.
+  hybrid: {
+    label: 'Hybrid (imagery, names, roads)',
+    credit: 'Esri, Maxar, Earthstar Geographics; Esri boundaries, places and transportation',
+    lighting: false,
+    imagery: true,
+    layers: function() {
+      return [
+        { provider: esriImagery(), tone: 'esri' },
+        { provider: esriTiles('Reference/World_Transportation', 19, 'Esri transportation') },
+        { provider: esriTiles('Reference/World_Boundaries_and_Places', 19, 'Esri boundaries and places') }
+      ];
+    }
+  },
+  streets: {
+    label: 'Streets (Esri World Street Map)',
+    credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
+    lighting: false,
+    poles: ['#99d9f2', '#ffffff'],
+    layers: function() {
+      return [{ provider: esriTiles('World_Street_Map', 19, 'Esri, HERE, Garmin, OpenStreetMap contributors') }];
+    }
+  },
+  // Contours and shaded relief: the one to read a mountain with.
+  topo: {
+    label: 'Terrain (Esri World Topographic)',
+    credit: 'Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors',
+    lighting: false,
+    poles: ['#b8e6fe', '#fdfdfd'],
+    layers: function() {
+      return [{ provider: esriTiles('World_Topo_Map', 19, 'Esri, HERE, Garmin, USGS, NGA, OpenStreetMap contributors') }];
+    }
+  },
+  // A quiet grey canvas that lets the data layers carry the picture.
+  dark: {
+    label: 'Dark (Esri Dark Gray Canvas)',
+    credit: 'Esri, HERE, Garmin, OpenStreetMap contributors',
+    lighting: false,
+    poles: ['#222327', '#3f3f41'],
+    layers: function() {
+      return [
+        { provider: esriTiles('Canvas/World_Dark_Gray_Base', 16, 'Esri dark gray canvas') },
+        { provider: esriTiles('Canvas/World_Dark_Gray_Reference', 16, 'Esri dark gray reference') }
+      ];
+    }
+  },
+  // Cities in 3D (static/js/buildings3d.js): Google's photorealistic tiles when
+  // the server has a Google or Cesium ion account set, which hide the globe
+  // surface; else OpenStreetMap buildings standing on this Esri imagery.
+  photoreal: {
+    label: '3D cities (Google tiles when set up, else OpenStreetMap buildings)',
+    credit: 'Esri, Maxar, Earthstar Geographics; OpenStreetMap contributors (buildings)',
+    lighting: false,
+    imagery: true,
+    city: true,
+    layers: function() {
+      return [{ provider: esriImagery(), tone: 'esri' }];
     }
   }
 };
 var DEFAULT_BASEMAP = 'earth';
 var currentBasemap = DEFAULT_BASEMAP;
 var basemapLayers = [];
-var basemapLocked = false;
 
-function setBasemap(name, quiet) {
+// The photorealistic choice hands the city to static/js/buildings3d.js; every
+// other basemap takes it back (Google tiles off, globe surface on).
+function setCityMode(on) {
+  if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setCityMode(on);
+}
+
+// Google's tiles are for a person who chose them by hand: a share link, a saved view, the
+// assistant and every other caller without a real click or key get false (iongate.js).
+function setBasemap(name, quiet, event) {
   // name can come straight from a share link, and "constructor" is a member of
   // every object, so only the registry's own entries count.
-  if (basemapLocked || !Object.prototype.hasOwnProperty.call(BASEMAPS, name)) return;
+  if (!Object.prototype.hasOwnProperty.call(BASEMAPS, name)) return false;
   var entry = BASEMAPS[name];
+  if (entry.city && !(typeof SDAIonGate !== 'undefined' && SDAIonGate.person(event))) return false;
   basemapLayers.forEach(function(layer) { viewer.imageryLayers.remove(layer, true); });
   // Inserted from index 0 up, which keeps the basemap underneath any imagery added later.
   basemapLayers = entry.layers().map(function(spec, i) {
-    var layer = viewer.imageryLayers.addImageryProvider(spec.provider, i);
+    var layer = spec.minLevel !== undefined
+      ? new Cesium.ImageryLayer(spec.provider, { minimumTerrainLevel: spec.minLevel })
+      : spec.maxLevel !== undefined
+        ? new Cesium.ImageryLayer(spec.provider, { maximumTerrainLevel: spec.maxLevel, show: false })
+        : new Cesium.ImageryLayer(spec.provider);
+    if (spec.wide) layer.sdaWide = { alpha: 0 };
+    viewer.imageryLayers.add(layer, i);
     if (spec.dayAlpha !== undefined) layer.dayAlpha = spec.dayAlpha;
+    toneLayer(layer, spec.tone);
     if (spec.brightness !== undefined) layer.brightness = spec.brightness;
     return layer;
   });
+  fadeWideImagery();
+  // Web Mercator stops at 85 degrees: NASA's picture of the ends goes over the base.
+  if ((entry.imagery || entry.poles) && typeof SDAPolarCaps !== 'undefined') {
+    var caps = SDAPolarCaps.images(Cesium, entry.poles);
+    caps.forEach(function(layer, i) {
+      viewer.imageryLayers.add(layer, 1 + i);
+      if (entry.imagery) toneLayer(layer, 'marble');
+    });
+    basemapLayers.splice.apply(basemapLayers, [1, 0].concat(caps));
+  }
   viewer.scene.globe.enableLighting = entry.lighting;
   currentBasemap = name;
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.basemap === name);
   });
-  // Cesium's credit box is detached (see creditContainer below), so name the source here.
-  var credit = $('basemap-credit');
-  if (credit) credit.textContent = 'Imagery: ' + entry.credit;
+  if (typeof SDAMapPicker !== 'undefined') SDAMapPicker.paint(name);
+  // The credit line names what is drawn: static/js/credits.js.
+  if (typeof SDACredits !== 'undefined') SDACredits.update();
   if (!quiet) addIntelItem('Basemap: ' + entry.label);
+  // Day / night is the map of the night side. Under "Always daylight" it is drawn exactly
+  // like Satellite, so choosing it by hand turns that off; the DAY button turns it back on.
+  if (name === 'daynight' && !quiet && typeof SDAVisuals !== 'undefined' && SDAVisuals.isDaylight &&
+      SDAVisuals.isDaylight()) {
+    SDAVisuals.setOption('daylight', false);
+    addIntelItem('Always daylight is off so the night side shows; the DAY button turns it back on');
+  }
+  setCityMode(!!entry.city);
+  if (typeof SDARefLayers !== 'undefined') SDARefLayers.basemapChanged(name, basemapLayers);
+  return true;
 }
 
-function cycleBasemap() {
+function cycleBasemap(event) {
   var names = Object.keys(BASEMAPS);
-  setBasemap(names[(names.indexOf(currentBasemap) + 1) % names.length]);
-}
-
-// Google's photorealistic tiles replace the globe surface, so while they are
-// loaded no basemap is on screen and the switch would only misreport.
-function lockBasemap(source) {
-  basemapLocked = true;
-  document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(b) {
-    b.classList.remove('active');
-    b.disabled = true;
-  });
-  var credit = $('basemap-credit');
-  if (credit) credit.textContent = 'Imagery: ' + source;
+  setBasemap(names[(names.indexOf(currentBasemap) + 1) % names.length], false, event);
 }
 
 // ===== EXTENSION MODULES =====
@@ -1410,43 +1845,142 @@ var EXTENSIONS = [
   { global: 'SDAAgentPanel', mount: 'ext-agent' },
   { global: 'SDAIssCam', mount: 'ext-isscam' },
   { global: 'SDACategories', mount: 'ext-categories' },
-  { global: 'SDAConjActions', mount: 'ext-conjactions' }
+  { global: 'SDAConjActions', mount: 'ext-conjactions' },
+  { global: 'SDACameras', mount: 'ext-cameras' },
+  { global: 'SDASkyView', mount: 'ext-skyview' },
+  { global: 'SDAAurora', mount: 'ext-aurora' },
+  { global: 'SDANasaImagery', mount: 'ext-nasaimagery' },
+  { global: 'SDADataLayers', mount: 'ext-datalayers' },
+  { global: 'SDASummit', mount: 'ext-summit' },
+  { global: 'SDADossier', mount: 'ext-dossier' },
+  { global: 'SDASpaceWeather', mount: 'ext-spaceweather' },
+  { global: 'SDAWeather', mount: 'ext-weather' },
+  { global: 'SDAForecast', mount: 'ext-forecast' },
+  { global: 'SDAPointForecast', mount: 'ext-pointforecast' },
+  { global: 'SDALoops', mount: 'ext-loops' },
+  { global: 'SDAMapTools', mount: 'ext-maptools' },
+  { global: 'SDATerrainViz', mount: 'ext-terrainviz' },
+  { global: 'SDAGroundSnap', mount: 'ext-groundsnap' },
+  { global: 'SDAPlaceLabels', mount: 'ext-placelabels' },
+  { global: 'SDAPeaks', mount: 'ext-peaks' },
+  { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
+  { global: 'SDAMaritime', mount: 'ext-maritime' },
+  { global: 'SDAIntel', mount: 'ext-intel' },
+  { global: 'SDAAviation', mount: 'ext-aviation' },
+  { global: 'SDAInfra', mount: 'ext-infra' },
+  { global: 'SDAOrbitViz', mount: 'ext-orbitviz' },
+  { global: 'SDAPassNotify', mount: 'ext-passnotify' },
+  { global: 'SDAWatch', mount: 'ext-watch' },
+  { global: 'SDADigest', mount: 'ext-digest' },
+  { global: 'SDAViewMode', mount: 'ext-viewmode' },
+  { global: 'SDAEarthUI', mount: 'ext-earthui' },
+  { global: 'SDANeedsKey', mount: 'ext-needskey' },
+  { global: 'SDACamWall', mount: 'ext-camwall' },
+  { global: 'SDAOmniSearch', mount: 'ext-omnisearch' },
+  { global: 'SDAWhatsHere', mount: 'ext-whatshere' },
+  { global: 'SDAModels', mount: 'ext-models' },
+  { global: 'SDAVisuals', mount: 'ext-visuals' },
+  { global: 'SDAClouds', mount: 'ext-clouds' },
+  { global: 'SDATour', mount: 'ext-tour' },
+  { global: 'SDAPresent', mount: 'ext-presentation' },
+  { global: 'SDACapture', mount: 'ext-capture' },
+  { global: 'SDAConflict', mount: 'ext-conflict' },
+  { global: 'SDAScenarios', mount: 'ext-scenarios' },
+  { global: 'SDABuildings3D', mount: 'ext-buildings3d' },
+  { global: 'SDARefLayers', mount: 'ext-reflayers' },
+  { global: 'SDASiteWatch', mount: 'ext-sitewatch' },
+  { global: 'SDAPlaces', mount: 'ext-places' },
+  { global: 'SDAFlightSim', mount: 'ext-flightsim' },
+  { global: 'SDAImageHistory', mount: 'ext-imagehistory' },
+  { global: 'SDAMapsOverlays', mount: 'ext-mapsoverlays' },
+  { global: 'SDAKnowledge', mount: 'ext-knowledge' },
+  { global: 'SDADirections', mount: 'ext-directions' },
+  { global: 'SDAStreetLevel', mount: 'ext-streetlevel' },
+  { global: 'SDAConjLive', mount: 'ext-conjlive' },
+  { global: 'SDAConjHeat', mount: 'ext-conjheat' },
+  { global: 'SDASolar', mount: 'ext-solar' },
+  { global: 'SDARelMotion', mount: 'ext-relmotion' },
+  { global: 'SDACamView', mount: 'ext-camview' },
+  { global: 'SDAViewshed', mount: 'ext-viewshed' },
+  { global: 'SDASunShadow', mount: 'ext-sunshadow' },
+  { global: 'SDAMyLocation', mount: 'ext-mylocation' },
+  { global: 'SDALandClassify', mount: 'ext-landclassify' },
+  { global: 'SDAImporter', mount: 'ext-importer' },
+  { global: 'SDAAreaSearch', mount: 'ext-areasearch' },
+  { global: 'SDACadastre', mount: 'ext-cadastre' },
+  { global: 'SDAVesselCard', mount: 'ext-vesselcard' },
+  { global: 'SDAAvWx', mount: 'ext-avwx' },
+  { global: 'SDAAircraftCard', mount: 'ext-aircraftcard' },
+  { global: 'SDAPlayback', mount: 'ext-playback' },
+  { global: 'SDAObserving', mount: 'ext-observing' },
+  { global: 'SDASkyEvents', mount: 'ext-skyevents' },
+  { global: 'SDAAirportBoard', mount: 'ext-airportboard' },
+  { global: 'SDAMarine', mount: 'ext-marine' },
+  { global: 'SDAOffline', mount: 'ext-offline' },
+  { global: 'SDAExport', mount: 'ext-exporter' }
 ];
-
-function wirePanelCollapse(h3) {
-  h3.addEventListener('click', function(e) {
-    if (e.target.tagName === 'INPUT') return;
-    this.parentElement.classList.toggle('collapsed');
-  });
-}
 
 function initExtensions() {
   EXTENSIONS.forEach(function(ext) {
     var mod = window[ext.global];
     var mount = $(ext.mount);
     if (!mod || !mount) return;
+    if (typeof SDAPhotoRule !== 'undefined') SDAPhotoRule.panel(ext.global, mount);
     try {
       mod.init({
         viewer: viewer,
         satEngine: satEngine,
         selectSatellite: selectSatellite,
+        showInfoCard: showInfoCard,
         addIntelItem: addIntelItem,
         api: API,
         isStatic: IS_STATIC,
         mount: mount,
+        getShareHash: function() { return encodeShareState(); },
+        openShareHash: openShareHash,
         getVisibleLayers: function() {
           return Object.keys(layerState).filter(function(k) { return layerState[k]; });
         },
         simNow: simNow,
+        setSimTime: function(dt) { timeState.live = false; setClockDate(dt); timeState.windowStart = new Date(dt.getTime() - 12 * 3600000); updateTimeDisplay(); },
         refreshSatVisibility: refreshSatVisibility,
         getConjunction: function() { return openConjunction; },
-        getConjunctions: function() { return conjEvents.slice(); }
+        getConjunctions: function() { return conjEvents.slice(); },
+        setConjunctions: setConjunctions
       });
-      mount.querySelectorAll('.panel h3').forEach(wirePanelCollapse);
     } catch (e) {
       addIntelItem(ext.global + ' did not start: ' + e.message);
     }
   });
+}
+
+// The Milky Way and the bright stars around the globe: NASA's Deep Star Maps 2020
+// with Hipparcos and Tycho stars (scripts/build_starmap.py). Cesium's own low
+// resolution sky stays when a face does not load.
+function applyStarMap(scene) {
+  var base = 'static/data/starmap/';
+  var first = scene.skyBox;
+  if (first) first.show = false; // black, not another sky, until this one is here
+  Promise.all(['px', 'mx', 'py', 'my', 'pz', 'mz'].map(function(face) {
+    return Cesium.Resource.fetchImage({ url: base + face + '.jpg' });
+  })).then(function(f) {
+    f = f.map(quietSky);
+    scene.skyBox = new Cesium.SkyBox({ sources: {
+      positiveX: f[0], negativeX: f[1], positiveY: f[2],
+      negativeY: f[3], positiveZ: f[4], negativeZ: f[5]
+    } });
+  }).catch(function() { if (first) first.show = true; });
+}
+// The dust of the Milky Way read as a brown haze over the stars: less colour, a little darker.
+function quietSky(img) {
+  var canvas = document.createElement('canvas');
+  var g = canvas.getContext && canvas.getContext('2d');
+  if (!g || !('filter' in g)) return img;
+  canvas.width = img.width;
+  canvas.height = img.height;
+  g.filter = 'saturate(0.35) brightness(0.8)';
+  g.drawImage(img, 0, 0);
+  return canvas;
 }
 
 // ===== CESIUM INIT =====
@@ -1471,7 +2005,8 @@ function initCesium() {
     fullscreenButton: false,
     infoBox: false,
     selectionIndicator: false,
-    creditContainer: document.createElement('div'),
+    creditContainer: $('cesium-credits'),
+    showRenderLoopErrors: false, // static/js/recover.js says it, and starts the globe again
     requestRenderMode: false,
     targetFrameRate: 60,
     orderIndependentTranslucency: false,
@@ -1480,23 +2015,40 @@ function initCesium() {
     },
   });
 
+  // Until the share link has been applied the address already says where to open.
+  if (typeof SDARecover !== 'undefined') {
+    SDARecover.start(Cesium, viewer, { save: function () { return pageReady ? encodeShareState() : ''; } });
+  }
+  // Ground heights off the tiles' grids, under Cesium's own readers as well
+  // (static/js/ground.js). ?ground=cesium leaves Cesium's in place, to compare.
+  if (window.SDAGround && !/[?&]ground=cesium\b/.test(location.search)) SDAGround.install(viewer.scene);
+  // The globe's shader programs are built ahead, off the page's thread, so the map does
+  // not stop for each one on the way down (static/js/shaderwarm.js). ?shaders=cesium: off.
+  if (window.SDAShaderWarm && !/[?&]shaders=cesium\b/.test(location.search)) SDAShaderWarm.install(viewer.scene);
+  // A label's letters are drawn on canvases kept in memory, so reading them back does not
+  // wait for the graphics card (static/js/glyphs.js). ?glyphs=cesium: off.
+  if (window.SDAGlyphs && !/[?&]glyphs=cesium\b/.test(location.search)) SDAGlyphs.install();
   viewer.imageryLayers.removeAll();
+  if (window.SDACredits) SDACredits.start(Cesium, viewer);
+  if (window.SDAPhotoRule) SDAPhotoRule.start(Cesium, viewer);
+  if (window.SDAFlight) SDAFlight.watch(Cesium, viewer);
   // Also sets globe.enableLighting, which the day/night basemap needs on.
   setBasemap(currentBasemap, true);
 
   // Globe styling
   var scene = viewer.scene;
   var globe = scene.globe;
+  scene.preRender.addEventListener(fadeWideImagery);
   scene.backgroundColor = Cesium.Color.BLACK;
   // What the globe shows wherever an imagery tile has not arrived yet. Near
   // black read as a hole in the sky for the first half minute on a slow renderer.
   globe.baseColor = Cesium.Color.fromCssColorString('#0b1c2c');
   globe.showGroundAtmosphere = false;
 
+  // The plain physical blue limb: no hue, saturation or brightness shifts, which
+  // used to leave a thin grey ring. visuals.js turns the ground haze on.
   scene.skyAtmosphere.show = true;
-  scene.skyAtmosphere.hueShift = -0.05;
-  scene.skyAtmosphere.saturationShift = -0.4;
-  scene.skyAtmosphere.brightnessShift = -0.3;
+  applyStarMap(scene);
   scene.sun.show = false;
   scene.moon.show = false;
 
@@ -1521,32 +2073,71 @@ function initCesium() {
   // Click handler
   var handler = new Cesium.ScreenSpaceEventHandler(scene.canvas);
   handler.setInputAction(function(click) {
+    // While a map tool is drawing, clicks place points, not select satellites.
+    if (window.SDAMapTools && SDAMapTools.isActive()) return;
+    if (window.SDASolar && SDASolar.isActive()) return; // a roof is being drawn
+    if (window.SDALandClassify && SDALandClassify.isActive()) return; // training points are being dropped
     var picked = scene.pick(click.position);
+    // A field drawn over everything (the aurora oval at 110 km) only answers a
+    // click when nothing of its own lies under the cursor.
+    if (Cesium.defined(picked) && picked.id && picked.id.sdaBackground) {
+      try {
+        var under = scene.drillPick(click.position, 5).filter(function(p) {
+          return p && p.id && !p.id.sdaBackground;
+        })[0];
+        if (under) picked = under;
+      } catch (e) { /* keep the field */ }
+    }
     if (Cesium.defined(picked) && picked.id && picked.id.type === 'satellite' && satEngine.active) {
       selectSatellite(picked.id.noradId); // point primitive from the satellite engine
+    } else if (Cesium.defined(picked) && picked.id && typeof picked.id.sdaPick === 'function') {
+      // Primitives drawn by a module (static/js/cameras.js) carry their own action,
+      // and so do the 3D models static/js/models.js puts on feed rows (entities
+      // whose click belongs to the feed's own card), hence this test comes first.
+      // The click's window position is passed for fields such as the aurora oval,
+      // where what is under the cursor depends on where inside the shape it is.
+      try { picked.id.sdaPick(click.position); } catch (e) { addIntelItem('Pick failed: ' + e.message); }
+    } else if (Cesium.defined(picked) && picked.id instanceof Cesium.Entity &&
+               orbitNoradOf(picked.id) != null && satEngine.byNoradId[orbitNoradOf(picked.id)]) {
+      selectSatellite(orbitNoradOf(picked.id)); // an orbit line belongs to its satellite
     } else if (Cesium.defined(picked) && picked.id instanceof Cesium.Entity) {
       selectEntity(picked.id);
     } else {
-      deselectEntity();
+      // Cesium draws the Sun and the Moon but cannot pick them; static/js/skyview.js
+      // tests a click that misses the Earth against both and names what it hit.
+      var body = (!Cesium.defined(picked) && window.SDASkyView && SDASkyView.spaceBodyAt)
+        ? SDASkyView.spaceBodyAt(viewer, click.position) : null;
+      if (body) showInfoCard(body); else deselectEntity();
     }
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
   // Hover handler: label + pointer cursor for the satellite under the mouse
-  var hoverLastPick = 0;
+  // scene.pick waits for the GPU (about 70 ms), half of every second of a drag when asked on
+  // each move. So it is asked once the mouse rests, and never with a button down.
+  var hoverTimer = null;
+  var hoverDown = false;
+  scene.canvas.addEventListener('pointerdown', function() { hoverDown = true; });
+  window.addEventListener('pointerup', function() { hoverDown = false; });
+  window.addEventListener('pointercancel', function() { hoverDown = false; });
   handler.setInputAction(function(move) {
-    if (!satEngine.active) return;
-    var now = performance.now();
-    if (now - hoverLastPick < 80) return; // scene.pick is a GPU readback; throttle
-    hoverLastPick = now;
-    var picked = scene.pick(move.endPosition);
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = null;
+    if (hoverDown) return;
+    var at = Cesium.Cartesian2.clone(move.endPosition);
+    hoverTimer = setTimeout(function() { hoverTimer = null; if (!hoverDown) hoverAt(at); }, HOVER_REST_MS);
+  }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+  function hoverAt(at) {
+    var picked = scene.pick(at);
     var nid = (Cesium.defined(picked) && picked.id && picked.id.type === 'satellite')
       ? picked.id.noradId : null;
+    var modulePick = !!(Cesium.defined(picked) && picked.id &&
+      typeof picked.id.sdaPick === 'function');
     if (nid !== satEngine.hoveredId) {
       satEngine.hoveredId = nid;
-      scene.canvas.style.cursor = nid != null ? 'pointer' : 'default';
       satEngine.lastLabelRebuild = 0; // rebuild labels next frame
     }
-  }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+    scene.canvas.style.cursor = (nid != null || modulePick) ? 'pointer' : 'default';
+  }
 
   initStyleEngine(scene);
   initTactical(scene);
@@ -1655,7 +2246,20 @@ var satEngine = {
   workerLastPost: 0,
   workerFailed: false,
   workerHz: 20,
+  catalogPostedAt: null, // performance.now() when the worker was last sent a catalog
+  settleTimer: null,   // set while a server that has only just started is being asked for its catalog
 };
+// A server that has only just started serves the catalog it holds while its first
+// download is still out: the cache it started from, or with no cache the 38 bundled
+// objects. It says so ("settling"). The page then asks it every few seconds whether the
+// download has ended, and for how long before it asks for the catalog again regardless.
+var CATALOG_SETTLE_POLL_MS = 5000;
+var CATALOG_SETTLE_GIVE_UP_MS = 3 * 60 * 1000;
+// How long the dots wait for the worker to read a catalog before the main thread
+// propagates them itself. The worker takes about 0.7 s for 32,781 objects on a
+// laptop; the main thread doing the same work blocks three frames for it and
+// keeps a second copy of every record.
+var SAT_WORKER_WAIT_MS = 4000;
 var selectedOrbitEntity = null;
 var selectedGroundTrackEntity = null;
 
@@ -1687,13 +2291,7 @@ function initSatWorker() {
     satEngine.worker = null;
     return;
   }
-  satEngine.worker.onerror = function () {
-    satEngine.workerFailed = true;
-    satEngine.workerReady = false;
-    satEngine.workerPending = false;
-    setPropSource('MAIN THREAD');
-    addIntelItem('SGP4 worker unavailable; propagating on the main thread');
-  };
+  satEngine.worker.onerror = satWorkerGone;
   satEngine.worker.onmessage = function (event) {
     var msg = event.data || {};
     if (msg.type === 'ready') {
@@ -1705,9 +2303,21 @@ function initSatWorker() {
     } else if (msg.type === 'track') {
       applyWorkerTrack(msg);
     } else if (msg.type === 'error') {
-      satEngine.workerPending = false;
+      // A worker without its SGP4 library says so in every reply and can do nothing;
+      // any other error is one request's.
+      if (msg.fatal) satWorkerGone();
+      else satEngine.workerPending = false;
     }
   };
+}
+
+function satWorkerGone() {
+  if (satEngine.workerFailed) return;
+  satEngine.workerFailed = true;
+  satEngine.workerReady = false;
+  satEngine.workerPending = false;
+  setPropSource('MAIN THREAD');
+  addIntelItem('SGP4 worker unavailable; propagating on the main thread');
 }
 
 function postCatalogToWorker() {
@@ -1720,6 +2330,7 @@ function postCatalogToWorker() {
   satEngine.workerReady = false;
   satEngine.workerPending = false;
   satEngine.workerBuffer = null;
+  satEngine.catalogPostedAt = performance.now();
   satEngine.worker.postMessage({ type: 'catalog', sats: payload });
 }
 
@@ -1729,6 +2340,9 @@ function applyWorkerPositions(msg) {
   satEngine.workerPending = false;
   var buffer = msg.buffer;
   if (!buffer) return;
+  // The worker answers in order, so positions that arrive while it is still reading a
+  // new catalog were worked out for the one before: slot i there is another object.
+  if (!satEngine.workerReady) { satEngine.workerBuffer = buffer; return; }
   var n = Math.min(msg.count || 0, satEngine.sats.length);
   var view = new Float32Array(buffer, 0, n * 4);
   for (var i = 0; i < n; i++) {
@@ -1764,6 +2378,8 @@ function applyWorkerTrack(msg) {
   if (positions.length >= 2) {
     selectedOrbitEntity = viewer.entities.add({
       id: 'selected-orbit',
+      name: s.name + ' orbit',
+      properties: { type: 'orbit', norad_id: s.noradId },
       polyline: {
         positions: positions, width: 1.5,
         material: new Cesium.ColorMaterialProperty(Cesium.Color.fromAlpha(s.color, 0.45)),
@@ -1779,6 +2395,8 @@ function applyWorkerTrack(msg) {
   if (groundPts.length >= 2) {
     selectedGroundTrackEntity = viewer.entities.add({
       id: 'selected-ground-track',
+      name: s.name + ' ground track',
+      properties: { type: 'orbit', norad_id: s.noradId },
       polyline: {
         positions: groundPts, width: 1.0, clampToGround: false,
         material: new Cesium.PolylineDashMaterialProperty({
@@ -1800,17 +2418,28 @@ function removeSelectedTrack() {
 
 // --- Catalog ---------------------------------------------------------------
 
+// The live catalog, or with no network the copy an offline area saved (offline.js).
+async function fetchCatalog(group) {
+  try {
+    var resp = await fetch(tleEndpoint(group));
+    return resp.ok ? await resp.json() : null;
+  } catch (e) { /* no network: the saved copy below */ }
+  if (window.SDAOffline && SDAOffline.savedCatalog) return await SDAOffline.savedCatalog();
+  return null;
+}
+
 async function initSatEngine() {
   if (typeof satellite === 'undefined') return false; // CDN blocked: fall back
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
-    if (!resp.ok) return false;
-    var data = await resp.json();
-    if (!(data.satellites || []).length) return false;
+    var data = await fetchCatalog(satEngine.group);
+    if (!data || !(data.satellites || []).length) return false;
 
     if (!satEngine.points) {
       satEngine.points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
       satEngine.labels = viewer.scene.primitives.add(new Cesium.LabelCollection());
+      if (window.SDAPhotoRule) SDAPhotoRule.own(satEngine.points);
+      if (window.SDAPhotoRule) SDAPhotoRule.own(satEngine.labels);
+      satEngine.points.show = satEngine.labels.show = layerState.satellites;
       viewer.scene.preUpdate.addEventListener(satEngineFrame);
     }
     initSatWorker();
@@ -1818,10 +2447,49 @@ async function initSatEngine() {
     satEngine.source = data.source || 'catalog';
     satEngine.active = true;
     updateCatalogStatus();
+    if (data.settling) watchCatalogSettling();
     return true;
   } catch (e) {
     return false;
   }
+}
+
+// Opened in a server's first minute, the page would otherwise keep what the server
+// started with until the next refresh half an hour later: 38 objects, not 32,000, on a
+// machine with no catalog cache.
+function watchCatalogSettling() {
+  if (satEngine.settleTimer) return;
+  var began = performance.now();
+  addIntelItem('The server is still downloading its catalog: ' +
+    satEngine.sats.length + ' objects so far');
+  satEngine.settleTimer = setInterval(async function () {
+    var settling = true;
+    try {
+      var resp = await fetch(API + '/api/tles/status');
+      if (resp.ok) settling = !!(await resp.json()).settling;
+    } catch (e) { /* asked again at the next tick */ }
+    if (settling && performance.now() - began < CATALOG_SETTLE_GIVE_UP_MS) return;
+    if (!satEngine.settleTimer) return; // a slower answer to an earlier tick
+    clearInterval(satEngine.settleTimer);
+    satEngine.settleTimer = null;
+    var group = satEngine.group;
+    // Nothing is said when the group was switched meanwhile: the switch wrote its own note.
+    if (!(await refreshTLEs()) && satEngine.group === group) {
+      addIntelItem('The server\'s download brought nothing new: ' + satEngine.sats.length + ' objects');
+    }
+  }, CATALOG_SETTLE_POLL_MS);
+}
+
+// True when the server's list is the one already on the globe: the same objects in the
+// same order with the same element sets. Building it again would only drop the selection.
+function sameCatalog(list) {
+  var sats = satEngine.sats;
+  if (list.length !== sats.length) return false;
+  for (var i = 0; i < list.length; i++) {
+    var s = sats[i], rec = list[i];
+    if (s.noradId !== rec.norad_id || s.line1 !== rec.line1 || s.line2 !== rec.line2) return false;
+  }
+  return true;
 }
 
 function updateCatalogStatus() {
@@ -1847,6 +2515,9 @@ function buildSatCatalog(list) {
   satEngine.sats = [];
   satEngine.byNoradId = {};
   satEngine.cursor = 0;
+  // With the layer off, positions are worked out only every so often. A new list has
+  // none at all, so its first ones are asked for as soon as they can be, as on page load.
+  satEngine.offAt = undefined;
 
   var useWorker = !!satEngine.worker && !satEngine.workerFailed;
   for (var i = 0; i < list.length; i++) {
@@ -1885,7 +2556,7 @@ function buildSatCatalog(list) {
   if (useWorker) postCatalogToWorker();
   renderRoster();
   applyPendingShareSelection();
-  if (serverTrack.socket) sendServerTrackSubscription();
+  sendServerTrackSubscription();
 }
 
 function satrecFor(s) {
@@ -1894,47 +2565,92 @@ function satrecFor(s) {
   return s.satrec;
 }
 
+// Resolves true when the globe was given a new catalog, false when it kept the one it had.
 async function refreshTLEs() {
-  if (!satEngine.active) return;
+  if (!satEngine.active) return false;
+  var group = satEngine.group;
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
-    if (!resp.ok) return;
+    var resp = await fetch(tleEndpoint(group));
+    if (!resp.ok) return false;
     var data = await resp.json();
-    if ((data.satellites || []).length) {
+    // The group was switched while this was out: the answer is a list no longer asked for.
+    if (satEngine.group !== group) return false;
+    if ((data.satellites || []).length && !sameCatalog(data.satellites)) {
       buildSatCatalog(data.satellites);
       satEngine.source = data.source || satEngine.source;
       updateCatalogStatus();
       addIntelItem('TLE catalog refreshed: ' + satEngine.sats.length + ' objects');
+      return true;
     }
   } catch (e) { /* keep current catalog */ }
+  return false;
 }
 
 async function switchCatalogGroup(group) {
-  satEngine.group = group || '';
+  var asked = satEngine.group = group || '';
+  // Counted, not compared by name: the same group can be chosen again while its first
+  // request is still out.
+  var mine = satEngine.switchSeq = (satEngine.switchSeq || 0) + 1;
   var status = $('cat-status');
   if (status) status.textContent = 'SOURCE: FETCHING...';
   try {
-    var resp = await fetch(tleEndpoint(satEngine.group));
+    var resp = await fetch(tleEndpoint(asked));
     if (!resp.ok) throw new Error('catalog fetch failed');
     var data = await resp.json();
+    if (satEngine.switchSeq !== mine) return; // a later choice is on its way and has the say
     if (!(data.satellites || []).length) throw new Error('empty catalog');
     buildSatCatalog(data.satellites);
     satEngine.source = data.source || 'catalog';
     updateCatalogStatus();
     addIntelItem('Catalog: ' + satEngine.sats.length + ' objects from ' + satEngine.source);
   } catch (e) {
+    if (satEngine.switchSeq !== mine) return;
     if (status) status.textContent = 'SOURCE: FETCH FAILED, CATALOG UNCHANGED';
     addIntelItem('Catalog switch failed; keeping the current objects');
   }
 }
 
+// With the layer off nothing is drawn, but search, the sky view, what's here and a
+// selected object still read positions, so they are refreshed slowly, not frozen.
+var SAT_OFF_IDLE_MS = 20000;
+var SAT_OFF_BUSY_MS = 1000;
+function satOffGapMs() {
+  var busy = satEngine.selectedId != null || roster.length > 0 || camState.mode !== 'free' ||
+    !!(window.SDASkyView && SDASkyView.isActive && SDASkyView.isActive());
+  return busy ? SAT_OFF_BUSY_MS : SAT_OFF_IDLE_MS;
+}
+
+// The selected satellite while the layer is off: one dot and its name.
+var soloSatEntity = null;
+function syncSoloSat() {
+  var s = satEngine.selectedId != null ? satEngine.byNoradId[satEngine.selectedId] : null;
+  var want = s && !layerState.satellites ? s : null;
+  if (soloSatEntity && (!want || soloSatEntity.sdaNorad !== want.noradId)) {
+    viewer.entities.remove(soloSatEntity);
+    soloSatEntity = null;
+  }
+  if (!want || soloSatEntity) return;
+  soloSatEntity = viewer.entities.add({
+    name: s.name,
+    properties: { type: 'satellite', detail_rows: [['NORAD ID', String(s.noradId)], ['REGIME', s.regime]] },
+    position: new Cesium.CallbackProperty(function() { return s.point.position; }, false),
+    point: { pixelSize: 9, color: s.color, outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
+    label: { text: s.name, font: '13px Roboto, "Segoe UI", sans-serif', outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -16) }
+  });
+  soloSatEntity.sdaNorad = s.noradId;
+}
+
 function satEngineFrame() {
-  if (!satEngine.active || !layerState.satellites) return;
+  if (!satEngine.active) return;
   var sats = satEngine.sats;
   var n = sats.length;
   if (!n) return;
 
   var nowMs = performance.now();
+  var off = !layerState.satellites;
+  if (off && satEngine.offAt !== undefined && nowMs - satEngine.offAt < satOffGapMs()) return;
+  if (off && (!satEngine.worker || satEngine.workerReady || satEngine.workerFailed)) satEngine.offAt = nowMs;
 
   if (satEngine.workerReady && !satEngine.workerFailed) {
     var minGap = 1000 / satEngine.workerHz;
@@ -1948,6 +2664,10 @@ function satEngineFrame() {
         buf ? [buf] : []
       );
     }
+  } else if (satEngine.worker && !satEngine.workerFailed && satEngine.catalogPostedAt !== null &&
+      nowMs - satEngine.catalogPostedAt < SAT_WORKER_WAIT_MS) {
+    // The worker is reading the catalog it was just sent. The dots wait for it:
+    // doing its work here as well would stall the frames the globe starts in.
   } else {
     // Fallback: round-robin on the main thread, as before the worker existed.
     var when = simNow();
@@ -2047,7 +2767,7 @@ function rebuildSatLabels() {
     s.label = satEngine.labels.add({
       position: s.point.position,
       text: s.name,
-      font: (isFocus ? '11px' : '10px') + ' JetBrains Mono',
+      font: (isFocus ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif',
       fillColor: s.color,
       outlineColor: Cesium.Color.BLACK,
       outlineWidth: 2,
@@ -2081,6 +2801,7 @@ function selectSatellite(noradId) {
   info.appendChild(makeInfoRow('REGIME', s.regime));
 
   drawSelectedOrbit(s);
+  syncSoloSat();
   satEngine.lastLabelRebuild = 0;
   sendServerTrackSubscription();
   updatePinButton();
@@ -2111,6 +2832,7 @@ function clearSatSelection() {
     prev.point.outlineWidth = 1;
   }
   satEngine.selectedId = null;
+  syncSoloSat();
   removeSelectedTrack();
   updatePinButton();
   if (sensorState.covering && Object.keys(sensorState.covering).length) {
@@ -2157,6 +2879,8 @@ function drawSelectedOrbit(s) {
   if (positions.length < 2) return;
   selectedOrbitEntity = viewer.entities.add({
     id: 'selected-orbit',
+    name: s.name + ' orbit',
+    properties: { type: 'orbit', norad_id: s.noradId },
     polyline: {
       positions: positions, width: 1.5,
       material: new Cesium.ColorMaterialProperty(Cesium.Color.fromAlpha(s.color, 0.45)),
@@ -2164,6 +2888,8 @@ function drawSelectedOrbit(s) {
   });
   selectedGroundTrackEntity = viewer.entities.add({
     id: 'selected-ground-track',
+    name: s.name + ' ground track',
+    properties: { type: 'orbit', norad_id: s.noradId },
     polyline: {
       positions: groundPts, width: 1.0,
       material: new Cesium.PolylineDashMaterialProperty({
@@ -2195,9 +2921,10 @@ function serverTrackUrl() {
   return proto + '//' + window.location.host + '/ws/positions';
 }
 
+// Only what is drawn: the contacts while the satellite layer is on, and the selected one.
 function serverTrackIds() {
   var ids = [];
-  for (var i = 0; i < roster.length; i++) ids.push(roster[i]);
+  if (layerState.satellites) for (var i = 0; i < roster.length; i++) ids.push(roster[i]);
   if (satEngine.selectedId != null && ids.indexOf(satEngine.selectedId) === -1) {
     ids.push(satEngine.selectedId);
   }
@@ -2209,7 +2936,7 @@ function setServerTrackState(state, detail) {
   var el = $('server-track');
   if (!el) return;
   var text = { off: 'SRV: OFF', connecting: 'SRV: LINK...', live: 'SRV: TRACK',
-               retrying: 'SRV: RETRY', unavailable: 'SRV: N/A' }[state] || 'SRV: OFF';
+               retrying: 'SRV: RETRY', idle: 'SRV: IDLE', unavailable: 'SRV: N/A' }[state] || 'SRV: OFF';
   if (state === 'live' && detail) text += ' ' + detail;
   el.textContent = text;
   el.style.color = state === 'live' ? '#00ff88'
@@ -2219,6 +2946,8 @@ function setServerTrackState(state, detail) {
 function connectServerTrack() {
   if (IS_STATIC || !serverTrack.enabled) { setServerTrackState('off'); return; }
   if (serverTrack.socket) return;
+  // Nothing to follow, or nobody looking: no socket at all.
+  if (document.hidden || !serverTrackIds().length) { setServerTrackState('idle'); return; }
   setServerTrackState('connecting');
   var sock;
   try {
@@ -2241,6 +2970,7 @@ function connectServerTrack() {
   };
   sock.onerror = function () { /* onclose does the retry bookkeeping */ };
   sock.onclose = function () {
+    if (serverTrack.socket !== sock) return; // closed here, on purpose
     serverTrack.socket = null;
     releaseServerTracked();
     if (serverTrack.enabled) scheduleServerTrackRetry();
@@ -2261,14 +2991,33 @@ function scheduleServerTrackRetry() {
   }, delay);
 }
 
-function sendServerTrackSubscription() {
+function dropServerTrack(state) {
   var sock = serverTrack.socket;
-  if (!sock || sock.readyState !== 1) return;
+  serverTrack.socket = null;
+  if (serverTrack.timer) { clearTimeout(serverTrack.timer); serverTrack.timer = null; }
+  if (sock) { try { sock.close(); } catch (e) { /* closing */ } }
+  releaseServerTracked();
+  setServerTrackState(state);
+}
+
+// Called whenever what is drawn changes. An empty list never goes to the server: it would
+// read it as the whole catalog, 5 MB of JSON every two seconds that nothing here uses.
+function sendServerTrackSubscription() {
+  if (IS_STATIC || !serverTrack.enabled) return;
   var ids = serverTrackIds();
+  if (document.hidden || !ids.length) {
+    if (serverTrack.socket || serverTrack.timer || serverTrack.state !== 'idle') dropServerTrack('idle');
+    return;
+  }
+  var sock = serverTrack.socket;
+  if (!sock) {
+    if (!serverTrack.timer) connectServerTrack();
+    return;
+  }
+  if (sock.readyState !== 1) return; // it subscribes when it opens
   try {
     sock.send(JSON.stringify({ norad_ids: ids, interval: 2.0 }));
   } catch (e) { /* the close handler will retry */ }
-  if (ids.length === 0) releaseServerTracked();
 }
 
 function releaseServerTracked() {
@@ -2330,11 +3079,7 @@ function toggleServerTrack() {
     connectServerTrack();
     addIntelItem('Server track feed enabled');
   } else {
-    if (serverTrack.timer) { clearTimeout(serverTrack.timer); serverTrack.timer = null; }
-    if (serverTrack.socket) { try { serverTrack.socket.close(); } catch (e) { /* closing */ } }
-    serverTrack.socket = null;
-    releaseServerTracked();
-    setServerTrackState('off');
+    dropServerTrack('off');
     addIntelItem('Server track feed disabled; client propagation only');
   }
 }
@@ -2373,7 +3118,7 @@ function updatePinButton() {
   if (!btn) return;
   var nid = satEngine.selectedId;
   btn.style.display = nid == null ? 'none' : '';
-  btn.textContent = isPinned(nid) ? 'UNPIN FROM CONTACTS [R]' : 'PIN TO CONTACTS [R]';
+  btn.textContent = isPinned(nid) ? 'Unpin from contacts' : 'Pin to contacts';
 }
 
 function renderRoster() {
@@ -2539,6 +3284,8 @@ function renderVisibleOrbits() {
     var lineId = 'orbit-' + orbit.norad_id;
     orbitPolylines[lineId] = viewer.entities.add({
       id: lineId,
+      name: (orbit.name || 'NORAD ' + orbit.norad_id) + ' orbit',
+      properties: { type: 'orbit', norad_id: orbit.norad_id },
       polyline: {
         positions: positions, width: 1,
         material: new Cesium.ColorMaterialProperty(Cesium.Color.CYAN.withAlpha(0.25)),
@@ -2549,66 +3296,28 @@ function renderVisibleOrbits() {
 }
 
 // ===== FLIGHT LAYER (CIVILIAN) =====
+// The aircraft adsb.lol has around the view (every aircraft OpenSky reports when the
+// server has SDA_OPENSKY=1); static/js/aircraftcard.js draws them as one point collection
+// with a filter bar and level-of-detail labels.
+var flightsAt = null;
+function flightsAreStale(at) {
+  if (!flightsAt) return true;
+  return Cesium.Math.toDegrees(Math.hypot(at.latitude - flightsAt.latitude,
+    (at.longitude - flightsAt.longitude) * Math.cos(at.latitude))) > 2;
+}
 async function loadFlights() {
   if (!layerState.flights) return;
   try {
-    var resp = await fetch(API + '/api/flights');
+    var at = viewer.camera.positionCartographic;
+    flightsAt = Cesium.Cartographic.clone(at);
+    var near = '?lat=' + Cesium.Math.toDegrees(at.latitude).toFixed(2) + '&lon=' + Cesium.Math.toDegrees(at.longitude).toFixed(2);
+    var resp = await fetch(API + '/api/flights' + near);
     if (!resp.ok) return;
     var data = await resp.json();
-    var flights = data.flights || [];
-    $('count-air').textContent = flights.length;
-    $('stat-air').textContent = 'AIR: ' + flights.length;
-
-    var currentIds = new Set();
-    for (var i = 0; i < flights.length; i++) {
-      var f = flights[i];
-      if (!f.lon || !f.lat) continue;
-      currentIds.add(f.icao24);
-      var id = 'flight-' + f.icao24;
-      var alt = (f.alt_m || 10000);
-      var ptColor = Cesium.Color.fromCssColorString('#44aaff');
-
-      if (flightEntities[id]) {
-        flightEntities[id].position = Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt);
-      } else {
-        var showLabel = detectionLevel === 'full' || (detectionLevel === 'sparse' && i % 10 === 0);
-        flightEntities[id] = viewer.entities.add({
-          id: id, name: (f.callsign || f.icao24).trim(),
-          position: Cesium.Cartesian3.fromDegrees(f.lon, f.lat, alt),
-          point: {
-            pixelSize: detectionMode ? 5 : 3,
-            color: ptColor,
-            outlineColor: detectionMode ? Cesium.Color.WHITE.withAlpha(0.3) : Cesium.Color.TRANSPARENT,
-            outlineWidth: detectionMode ? 2 : 0,
-          },
-          label: {
-            text: detectionMode
-              ? ((f.callsign || f.icao24).trim() + '\n' + f.icao24)
-              : (f.callsign || '').trim(),
-            font: '9px JetBrains Mono',
-            fillColor: ptColor,
-            outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            pixelOffset: new Cesium.Cartesian2(8, -5),
-            scaleByDistance: new Cesium.NearFarScalar(5e4, 1, 2e6, 0),
-            translucencyByDistance: new Cesium.NearFarScalar(1e5, 1, 5e6, 0),
-            showBackground: detectionMode,
-            backgroundColor: Cesium.Color.BLACK.withAlpha(0.5),
-            show: detectionMode ? showLabel : true,
-          },
-          properties: {
-            type: 'aircraft', icao24: f.icao24,
-            origin_country: f.origin_country, velocity: f.velocity, heading: f.heading,
-          }
-        });
-      }
-    }
-    for (var fid in flightEntities) {
-      if (!currentIds.has(fid.replace('flight-', ''))) {
-        viewer.entities.remove(flightEntities[fid]);
-        delete flightEntities[fid];
-      }
-    }
+    var n = data.count || 0;
+    $('count-air').textContent = n;
+    $('stat-air').textContent = 'AIR: ' + n;
+    if (window.SDAAircraftCard) SDAAircraftCard.setFlights(data);
   } catch (e) { /* silent */ }
 }
 
@@ -2649,7 +3358,7 @@ async function loadMilitaryFlights() {
             text: detectionMode
               ? ((f.callsign || f.icao24).trim() + '\n' + (f.type || 'MIL'))
               : (f.callsign || '').trim(),
-            font: (detectionMode ? '10px' : '9px') + ' JetBrains Mono',
+            font: (detectionMode ? '10px' : '9px') + ' Roboto, Segoe UI, sans-serif',
             fillColor: Cesium.Color.ORANGE,
             outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -2714,7 +3423,7 @@ async function loadEarthquakes() {
         position: Cesium.Cartesian3.fromDegrees(q.lon, q.lat, 0),
         point: { pixelSize: size, color: color.withAlpha(0.7), outlineColor: color, outlineWidth: 1 },
         label: {
-          text: 'M' + mag.toFixed(1), font: '9px JetBrains Mono',
+          text: 'M' + mag.toFixed(1), font: '9px Roboto, Segoe UI, sans-serif',
           fillColor: color, outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(size + 4, 0),
@@ -2813,6 +3522,11 @@ function spawnTrafficParticles() {
 
       var pos = interpolateRoad(coords, progress);
       var entity = viewer.entities.add({
+        name: 'Simulated traffic on a ' + road.type + ' road',
+        properties: { type: 'simulated traffic', detail_rows: [
+          ['ROAD', road.type], ['SOURCE', 'OpenStreetMap roads (Overpass)'],
+          ['MEANING', 'An animation of cars on major roads, not measurements'],
+          ['LIVE', 'Live road speeds: Traffic, transit and air panel (free TomTom key)']] },
         position: Cesium.Cartesian3.fromDegrees(pos.lon, pos.lat, 20),
         point: { pixelSize: detectionMode ? 5 : 3, color: ptColor.withAlpha(0.8), outlineWidth: 0 },
       });
@@ -2872,69 +3586,6 @@ function animateTraffic() {
   trafficAnimFrame = requestAnimationFrame(animateTraffic);
 }
 
-// ===== CCTV LAYER =====
-var currentCCTVCity = '';
-
-async function loadCCTV(city) {
-  if (!layerState.cctv) return;
-  city = city || currentCCTVCity || 'austin';
-  currentCCTVCity = city;
-
-  try {
-    var resp = await fetch(API + '/api/cctv?city=' + encodeURIComponent(city));
-    if (!resp.ok) return;
-    var data = await resp.json();
-    var cameras = data.cameras || [];
-    $('count-cctv').textContent = cameras.length;
-
-    for (var cid in cctvEntities) { viewer.entities.remove(cctvEntities[cid]); }
-    cctvEntities = {};
-
-    for (var i = 0; i < cameras.length; i++) {
-      var cam = cameras[i];
-      if (!cam.lat || !cam.lon) continue;
-      var ceid = 'cctv-' + cam.id;
-      cctvEntities[ceid] = viewer.entities.add({
-        id: ceid, name: cam.name || 'Camera',
-        position: Cesium.Cartesian3.fromDegrees(cam.lon, cam.lat, 30),
-        billboard: {
-          image: 'data:image/svg+xml,' + encodeURIComponent(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="%23ff6600" stroke-width="2"><rect x="2" y="5" width="14" height="10" rx="2"/><polygon points="22 5 16 9 16 15 22 19"/></svg>'
-          ),
-          width: 20, height: 20,
-          scaleByDistance: new Cesium.NearFarScalar(1e3, 1.5, 5e5, 0.3),
-          translucencyByDistance: new Cesium.NearFarScalar(1e4, 1, 1e6, 0),
-        },
-        label: {
-          text: cam.name || '', font: '8px JetBrains Mono',
-          fillColor: Cesium.Color.fromCssColorString('#ff6600'),
-          outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          pixelOffset: new Cesium.Cartesian2(14, 0),
-          scaleByDistance: new Cesium.NearFarScalar(1e3, 1, 2e5, 0),
-        },
-        properties: {
-          type: 'cctv', camera_id: cam.id, image_url: cam.image_url, city: cam.city,
-        }
-      });
-    }
-
-    if (cameras.length > 0) {
-      addIntelItem('CCTV: ' + cameras.length + ' cameras loaded for ' + city.toUpperCase());
-    }
-  } catch (e) { /* silent */ }
-}
-
-function showCCTVFeed(entity) {
-  var props = entity.properties;
-  var url = props.image_url ? props.image_url.getValue() : '';
-  if (!url) return;
-  $('cctv-title').textContent = 'CCTV: ' + (entity.name || 'FEED');
-  $('cctv-image').src = url;
-  $('cctv-image').onerror = function() { this.alt = 'Feed unavailable'; };
-  $('cctv-viewer').classList.add('visible');
-}
-
 // ===== CONJUNCTION ANALYSIS =====
 async function runConjunctionAnalysis() {
   var btn = $('btn-analyze');
@@ -2986,6 +3637,46 @@ async function runConjunctionAnalysis() {
   btn.disabled = false;
 }
 
+// Nested /api/conjunction-globe-data events (also what /ws/conjunctions pushes)
+// flattened to the fields the globe, the detail panel and the timeline read.
+function normalizeConjunction(e) {
+  var flat = Object.assign({}, e);
+  flat.primary = e.primary || e.primary_norad_id;
+  flat.secondary = e.secondary || e.secondary_norad_id;
+  if (e.primary_position) {
+    flat.primary_lat = e.primary_position.lat;
+    flat.primary_lon = e.primary_position.lon;
+    flat.primary_alt_km = e.primary_position.alt_km;
+  }
+  if (e.secondary_position) {
+    flat.secondary_lat = e.secondary_position.lat;
+    flat.secondary_lon = e.secondary_position.lon;
+    flat.secondary_alt_km = e.secondary_position.alt_km;
+  }
+  if (e.bplane) {
+    flat.bplane_x_km = e.bplane.miss_x_km;
+    flat.bplane_y_km = e.bplane.miss_y_km;
+    flat.sigma_combined_km = e.bplane.sigma_combined_km || flat.sigma_combined_km || 0.07;
+  }
+  if (e.covariance) {
+    flat.covariance = e.covariance;
+    if (!flat.sigma_combined_km && e.covariance.combined_sigma_km) {
+      flat.sigma_combined_km = e.covariance.combined_sigma_km;
+    }
+  }
+  return flat;
+}
+
+// Replace the conjunctions on the globe, the timeline and the count with these
+// (raw globe-data events). The live screen (static/js/conjlive.js) calls it.
+function setConjunctions(rawEvents) {
+  var normalized = (rawEvents || []).map(normalizeConjunction);
+  renderConjunctionsOnGlobe(normalized);
+  conjEvents = normalized;
+  updateTimelineStrip(normalized);
+  $('stat-conj').textContent = 'CONJ: ' + normalized.length;
+}
+
 async function fetchConjunctionGlobeData(hours, threshold) {
   try {
     var resp = await fetch(API + '/api/conjunction-globe-data', {
@@ -2997,33 +3688,7 @@ async function fetchConjunctionGlobeData(hours, threshold) {
     var data = await resp.json();
     // Normalize nested API format to flat fields for rendering
     var rawEvents = data.conjunctions || data.events || [];
-    var normalized = rawEvents.map(function(e) {
-      var flat = Object.assign({}, e);
-      flat.primary = e.primary || e.primary_norad_id;
-      flat.secondary = e.secondary || e.secondary_norad_id;
-      if (e.primary_position) {
-        flat.primary_lat = e.primary_position.lat;
-        flat.primary_lon = e.primary_position.lon;
-        flat.primary_alt_km = e.primary_position.alt_km;
-      }
-      if (e.secondary_position) {
-        flat.secondary_lat = e.secondary_position.lat;
-        flat.secondary_lon = e.secondary_position.lon;
-        flat.secondary_alt_km = e.secondary_position.alt_km;
-      }
-      if (e.bplane) {
-        flat.bplane_x_km = e.bplane.miss_x_km;
-        flat.bplane_y_km = e.bplane.miss_y_km;
-        flat.sigma_combined_km = e.bplane.sigma_combined_km || flat.sigma_combined_km || 0.07;
-      }
-      if (e.covariance) {
-        flat.covariance = e.covariance;
-        if (!flat.sigma_combined_km && e.covariance.combined_sigma_km) {
-          flat.sigma_combined_km = e.covariance.combined_sigma_km;
-        }
-      }
-      return flat;
-    });
+    var normalized = rawEvents.map(normalizeConjunction);
     renderConjunctionsOnGlobe(normalized);
     conjEvents = normalized; // update for detail panel clicks
     updateTimelineStrip(normalized);
@@ -3035,6 +3700,14 @@ async function fetchConjunctionGlobeData(hours, threshold) {
 }
 
 // ===== ENTITY SELECTION =====
+// The NORAD id an orbit or ground-track line was drawn for, else null.
+function orbitNoradOf(entity) {
+  var props = entity && entity.properties;
+  if (!props || !props.type || props.type.getValue() !== 'orbit' || !props.norad_id) return null;
+  var nid = props.norad_id.getValue();
+  return nid == null ? null : nid;
+}
+
 function selectEntity(entity) {
   selectedEntity = entity;
   var panel = $('info-panel');
@@ -3050,9 +3723,14 @@ function selectEntity(entity) {
 
   if (type === 'conjunction' && props) {
     var idx = props.eventIndex ? props.eventIndex.getValue() : 0;
-    if (conjEvents[idx]) { openConjunctionDetail(conjEvents[idx]); }
-    info.appendChild(makeInfoRow('TYPE', 'CONJUNCTION EVENT'));
-    info.appendChild(makeInfoRow('INDEX', String(idx)));
+    var cev = conjEvents[idx];
+    if (cev) {
+      openConjunctionDetail(cev);
+      info.appendChild(makeInfoRow('RISK', String(cev.risk)));
+      if (isFinite(Number(cev.miss_distance_km))) info.appendChild(makeInfoRow('MISS DIST', Number(cev.miss_distance_km).toFixed(3) + ' km'));
+      if (isFinite(Number(cev.relative_velocity_km_s))) info.appendChild(makeInfoRow('REL VEL', Number(cev.relative_velocity_km_s).toFixed(2) + ' km/s'));
+      if (cev.tca) info.appendChild(makeInfoRow('CLOSEST AT', String(cev.tca).replace('T', ' ').slice(0, 19) + ' UTC'));
+    }
   } else if (type === 'satellite' && props) {
     info.appendChild(makeInfoRow('NORAD ID', String(props.norad_id ? props.norad_id.getValue() : '')));
     info.appendChild(makeInfoRow('ALTITUDE', (props.alt_km ? props.alt_km.getValue().toFixed(1) : '0') + ' km'));
@@ -3082,10 +3760,6 @@ function selectEntity(entity) {
     info.appendChild(makeInfoRow('LOCATION', props.place ? props.place.getValue() : ''));
     info.appendChild(makeInfoRow('TIME', props.time ? props.time.getValue() : ''));
     info.appendChild(makeInfoRow('DEPTH', (props.depth_km ? props.depth_km.getValue().toFixed(1) : '?') + ' km'));
-  } else if (type === 'cctv' && props) {
-    info.appendChild(makeInfoRow('CAMERA ID', props.camera_id ? props.camera_id.getValue() : ''));
-    info.appendChild(makeInfoRow('CITY', props.city ? props.city.getValue() : ''));
-    showCCTVFeed(entity);
   } else if (props && props.detail_rows) {
     // Feed points from static/js/layers.js bring their own [label, value] rows.
     var detailRows = props.detail_rows.getValue();
@@ -3103,6 +3777,25 @@ function selectEntity(entity) {
   }
 
   addIntelItem('Tracking: ' + (entity.name || 'Unknown entity'));
+}
+
+// The same info panel for things that are not entities: a module passes a name,
+// a type and [label, value] rows (static/js/aurora.js for the oval under a click).
+function showInfoCard(card) {
+  if (!card) return;
+  selectedEntity = null;
+  viewer.trackedEntity = undefined;
+  var info = $('entity-info');
+  info.replaceChildren();
+  info.appendChild(makeInfoRow('NAME', String(card.name || 'Unknown')));
+  info.appendChild(makeInfoRow('TYPE', String(card.type || 'unknown').toUpperCase()));
+  (card.rows || []).forEach(function(r) {
+    if (r && r.length === 2 && r[1] !== null && r[1] !== undefined && r[1] !== '') {
+      info.appendChild(makeInfoRow(String(r[0]), String(r[1])));
+    }
+  });
+  $('info-panel').classList.remove('hidden');
+  addIntelItem('Selected: ' + String(card.name || 'Unknown'));
 }
 
 function deselectEntity() {
@@ -3127,16 +3820,20 @@ var FX_PRESETS = {
   nvg:    { bloom: 40, sensitivity: 80, sharpen: 0,  pixelate: 0 },
   flir:   { bloom: 30, sensitivity: 60, sharpen: 20, pixelate: 0 },
   noir:   { bloom: 0,  sensitivity: 45, sharpen: 25, pixelate: 0 },
-  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 }
+  snow:   { bloom: 10, sensitivity: 55, sharpen: 0,  pixelate: 0 },
+  cel:    { bloom: 0,  sensitivity: 50, sharpen: 0,  pixelate: 0 }
 };
 
 function setViewMode(mode) {
   if (window.WorldViewStyles && !WorldViewStyles.has(mode)) mode = 'normal';
   if (!FX_PRESETS[mode]) mode = 'normal';
   currentViewMode = mode;
-  document.body.className = 'mode-' + mode
-    + (detectionMode ? ' detection-mode' : '')
-    + (glStylesLive ? ' gl-styles' : '');
+  // Only the mode's own class changes; the shell's classes (earth-ui and its switches) stay.
+  var bodyClass = document.body.classList;
+  Array.from(bodyClass).forEach(function(c) { if (/^mode-/.test(c)) bodyClass.remove(c); });
+  bodyClass.add('mode-' + mode);
+  bodyClass.toggle('detection-mode', !!detectionMode);
+  bodyClass.toggle('gl-styles', !!glStylesLive);
   document.querySelectorAll('.mode-btn[data-mode]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.mode === mode);
   });
@@ -3189,13 +3886,14 @@ function refreshEntityVisuals() {
     }
     if (se.label) {
       se.label.showBackground = detectionMode;
-      se.label.font = (detectionMode ? '11px' : '10px') + ' JetBrains Mono';
+      se.label.font = (detectionMode ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif';
     }
   }
   for (var fid in flightEntities) {
     var fe = flightEntities[fid];
     if (fe.point) { fe.point.pixelSize = detectionMode ? 5 : 3; }
   }
+  if (window.SDAAircraftCard) SDAAircraftCard.refreshStyle();
   for (var mid in milEntities) {
     var me = milEntities[mid];
     if (me.point) {
@@ -3280,12 +3978,6 @@ function flyToPreset(key) {
     duration: 2.0,
   });
   addIntelItem('Camera: ' + p.name);
-
-  // Auto-load CCTV for supported cities
-  if (layerState.cctv) {
-    var cctvMap = { austin: 'austin', london: 'london', dc: 'austin' };
-    if (cctvMap[key]) loadCCTV(cctvMap[key]);
-  }
 }
 
 // ============================================================
@@ -3403,6 +4095,9 @@ function cameraFrame() {
   // Orbital objects need a stand-off of hundreds of km to read as a chase;
   // aircraft need a few km. Both are clamped so the pose never clips terrain.
   var rangeM = altM > 1.0e5 ? Math.max(1.5e5, altM * 0.30) : Math.max(2500, altM * 0.8 + 1500);
+  // A target drawn as a 3D model (static/js/models.js) is framed by its size.
+  var rideM = window.SDAModels && SDAModels.rideRange(camState.targetKind, camState.targetId, altM);
+  if (rideM) rangeM = rideM;
 
   var pose;
   if (camState.mode === 'chase') {
@@ -3561,6 +4256,23 @@ function clearSensorLayer() {
   sensorState.entities = [];
 }
 
+// What a click on a site, its field of regard or a spoke shows.
+function sensorRows(sensor) {
+  var rows = [['KIND', String(sensor.sensor_type || 'sensor').toUpperCase()]];
+  if (sensor.country) rows.push(['COUNTRY', sensor.country]);
+  rows.push(['POSITION', Math.abs(sensor.latitude_deg).toFixed(2) + (sensor.latitude_deg >= 0 ? ' N, ' : ' S, ') +
+    Math.abs(sensor.longitude_deg).toFixed(2) + (sensor.longitude_deg >= 0 ? ' E' : ' W')]);
+  if (sensor.max_range_km) rows.push(['RANGE', Math.round(sensor.max_range_km).toLocaleString('en-US') + ' km']);
+  if (sensor.min_elevation_deg != null) rows.push(['LOWEST LOOK', sensor.min_elevation_deg + ' deg above the horizon']);
+  if (sensor.azimuth_min_deg != null && sensor.azimuth_max_deg != null) {
+    rows.push(['FACES', 'azimuth ' + sensor.azimuth_min_deg + ' to ' + sensor.azimuth_max_deg + ' deg']);
+  }
+  if (sensorState.covering[sensor.name]) rows.push(['SEES SELECTED', 'yes, right now']);
+  if (sensor.note) rows.push(['NOTE', sensor.note]);
+  rows.push(['SOURCE', 'Approximate public coordinates, illustrative only']);
+  return rows;
+}
+
 // The footprint is the field of regard projected onto one reference altitude
 // shell (default 550 km). Drawing the full slant-range footprint would cover a
 // third of the globe for the long-range radars and tell the operator nothing.
@@ -3586,7 +4298,7 @@ function drawSensorLayer() {
       },
       label: {
         text: sensor.name,
-        font: '9px JetBrains Mono',
+        font: '9px Roboto, Segoe UI, sans-serif',
         fillColor: color,
         outlineColor: Cesium.Color.BLACK,
         outlineWidth: 2,
@@ -3594,7 +4306,7 @@ function drawSensorLayer() {
         pixelOffset: new Cesium.Cartesian2(8, -6),
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0.0, 2.5e7)
       },
-      properties: { type: 'sensor', sensor_name: sensor.name }
+      properties: { type: 'sensor', sensor_name: sensor.name, detail_rows: sensorRows(sensor) }
     });
     sensorState.entities.push(site);
 
@@ -3604,7 +4316,7 @@ function drawSensorLayer() {
     var ring = fp.wedge
       ? [sensor.longitude_deg, sensor.latitude_deg].concat(fp.rim)
       : fp.rim;
-    sensorState.entities.push(viewer.entities.add({
+    var fov = viewer.entities.add({
       name: sensor.name + ' field of regard',
       polygon: {
         hierarchy: Cesium.Cartesian3.fromDegreesArray(ring),
@@ -3613,19 +4325,26 @@ function drawSensorLayer() {
         outlineColor: color.withAlpha(hot ? 0.9 : 0.4),
         height: 0
       },
-      properties: { type: 'sensor-fov', sensor_name: sensor.name }
-    }));
+      properties: { type: 'sensor-fov', sensor_name: sensor.name,
+        detail_rows: [['MEANING', 'Where this site can see an object at ' +
+          Math.round(sensorState.shellAltKm) + ' km altitude']].concat(sensorRows(sensor)) }
+    });
+    fov.sdaBackground = true; // aircraft and ships inside it still answer a click
+    sensorState.entities.push(fov);
 
     var spokes = WorldViewTactical.footprintSpokes(sensor, fp, fp.wedge ? 2 : 4);
     for (var k = 0; k < spokes.length; k++) {
-      sensorState.entities.push(viewer.entities.add({
+      var spoke = viewer.entities.add({
+        name: sensor.name + ' field of regard',
         polyline: {
           positions: Cesium.Cartesian3.fromDegreesArray(spokes[k]),
           width: 1,
           material: color.withAlpha(hot ? 0.7 : 0.25)
         },
-        properties: { type: 'sensor-fov', sensor_name: sensor.name }
-      }));
+        properties: { type: 'sensor-fov', sensor_name: sensor.name, detail_rows: sensorRows(sensor) }
+      });
+      spoke.sdaBackground = true;
+      sensorState.entities.push(spoke);
     }
   }
   viewer.scene.requestRender();
@@ -3671,6 +4390,9 @@ function refreshSensorCoverage(force) {
       if (count) addIntelItem('Object ' + nid + ' inside ' + count + ' sensor cone(s)');
     });
 }
+
+// Bring a mount's rail panel up (static/js/earthui.js) so its input can take focus.
+function revealPanel(id) { if (window.SDAEarthUI) SDAEarthUI.reveal(id); }
 
 // ===== LOCATION SEARCH =====
 var searchTimeout = null;
@@ -3724,11 +4446,9 @@ async function doSearch(query) {
       div.addEventListener('click', function() {
         var lat = parseFloat(this.dataset.lat);
         var lon = parseFloat(this.dataset.lon);
-        viewer.camera.flyTo({
-          destination: Cesium.Cartesian3.fromDegrees(lon, lat, 50000),
-          orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },
-          duration: 2.0,
-        });
+        if (window.SDAOmniSearch) {
+          SDAOmniSearch.flyToTarget(viewer, lon, lat, SDAOmniSearch.placeView({ kind: 'place' }));
+        }
         addIntelItem('Search: flying to ' + this.querySelector('.sr-name').textContent);
         closeSearch();
       });
@@ -3745,6 +4465,8 @@ function toggleLayer(layer, enabled) {
     if (satEngine.active) {
       satEngine.points.show = enabled;
       satEngine.labels.show = enabled;
+      satEngine.offAt = undefined;
+      syncSoloSat();
       if (!enabled) { clearSatSelection(); }
     } else {
       for (id in satEntities) { satEntities[id].show = enabled; }
@@ -3755,8 +4477,10 @@ function toggleLayer(layer, enabled) {
     if (enabled) { loadOrbitPaths(); }
     else { clearOrbitPolylines(); }
   }
+  if (layer === 'satellites') sendServerTrackSubscription();
   if (layer === 'flights') {
     for (id in flightEntities) { flightEntities[id].show = enabled; }
+    if (window.SDAAircraftCard) SDAAircraftCard.setVisible(enabled);
     if (enabled) { loadFlights(); addIntelItem('Aircraft layer enabled'); }
   }
   if (layer === 'military') {
@@ -3781,9 +4505,39 @@ function toggleLayer(layer, enabled) {
     else { clearTraffic(); }
   }
   if (layer === 'cctv') {
-    $('cctv-panel').style.display = enabled ? '' : 'none';
-    for (id in cctvEntities) { cctvEntities[id].show = enabled; }
-    if (enabled) { loadCCTV(); addIntelItem('CCTV layer enabled'); }
+    // static/js/cameras.js owns the layer: density grid, single cameras, viewer.
+    if (window.SDACameras) window.SDACameras.setEnabled(enabled);
+  }
+  if (layer === 'aurora') {
+    // static/js/aurora.js owns the layer: NOAA SWPC OVATION oval at 110 km.
+    if (window.SDAAurora) window.SDAAurora.setEnabled(enabled);
+  }
+  if (layer === 'eonet') {
+    if (window.SDANasaImagery) window.SDANasaImagery.setEventsEnabled(enabled);
+  }
+  if (layer === 'weather') {
+    if (window.SDAWeather) window.SDAWeather.setEnabled(enabled);
+  }
+  if (layer === 'peaks') {
+    if (window.SDAPeaks) window.SDAPeaks.setEnabled(enabled);
+  }
+  if (layer === 'maritime') {
+    if (window.SDAMaritime) window.SDAMaritime.setEnabled(enabled);
+  }
+  if (layer === 'intel') {
+    if (window.SDAIntel) window.SDAIntel.setEnabled(enabled);
+  }
+  if (layer === 'aviation') {
+    if (window.SDAAviation) window.SDAAviation.setEnabled(enabled);
+  }
+  if (layer === 'infra') {
+    if (window.SDAInfra) window.SDAInfra.setEnabled(enabled);
+  }
+  if (layer === 'orbitviz') {
+    if (window.SDAOrbitViz) window.SDAOrbitViz.setEnabled(enabled);
+  }
+  if (layer === 'conflict') {
+    if (window.SDAConflict) SDAConflict.setEnabled(enabled);
   }
   if (layer === 'sensors') {
     if (enabled) {
@@ -3819,6 +4573,10 @@ function updateLayerStatus() {
   if (layerState.covariance) active.push('COV');
   if (layerState.traffic) active.push('TRF');
   if (layerState.cctv) active.push('CAM');
+  if (layerState.aurora) active.push('AUR');
+  if (layerState.weather) active.push('WX');
+  if (layerState.peaks) active.push('PK');
+  if (layerState.eonet) active.push('EVT');
   if (layerState.sensors) active.push('FOV');
   if (layerState.trails) active.push('TRL');
   if (layerState.declutter) active.push('DCL');
@@ -3830,6 +4588,13 @@ function updateClock() {
   $('utc-clock').textContent = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 }
 
+// Eye altitude for people: metres, then kilometres with thousands separators.
+function eyeAltText(km) {
+  if (km < 1) return 'Camera: ' + Math.round(km * 1000) + ' m';
+  if (km < 10) return 'Camera: ' + km.toFixed(1) + ' km';
+  return 'Camera: ' + String(Math.round(km)).replace(/\B(?=(\d{3})+$)/g, ',') + ' km';
+}
+
 function updateStatusBar() {
   if (!viewer) return;
   var carto = viewer.camera.positionCartographic;
@@ -3838,7 +4603,7 @@ function updateStatusBar() {
     var lon = Cesium.Math.toDegrees(carto.longitude);
     var alt = carto.height / 1000;
     $('coords').textContent = 'LAT: ' + lat.toFixed(4) + ' LON: ' + lon.toFixed(4);
-    $('cam-alt').textContent = 'ALT: ' + (alt > 1000 ? (alt/1000).toFixed(1) + ' Mm' : alt.toFixed(0) + ' km');
+    $('cam-alt').textContent = eyeAltText(alt);
   }
 }
 
@@ -3860,7 +4625,7 @@ function updateFPS() {
 // the link in another browser and you get the same picture.
 var SHARE_VERSION = '1';
 var SHARE_LAYER_KEYS = ['satellites', 'orbits', 'flights', 'military', 'quakes',
-                        'conjunctions', 'covariance', 'traffic', 'cctv',
+                        'conjunctions', 'covariance', 'traffic', 'cctv', 'aurora', 'conflict', 'orbitviz', 'infra', 'aviation', 'intel', 'maritime', 'peaks', 'weather', 'eonet',
                         'sensors', 'trails', 'declutter'];
 var pendingShare = null;
 var copyLinkTimer = null;
@@ -3878,6 +4643,7 @@ function encodeShareState() {
         Cesium.Math.toDegrees(viewer.camera.pitch).toFixed(2),
         Cesium.Math.toDegrees(viewer.camera.roll).toFixed(2)
       ].join(','));
+      parts = parts.concat(SDAGroundView.shareFields(Cesium, viewer, carto));
     }
   }
   var on = [];
@@ -3892,7 +4658,7 @@ function encodeShareState() {
   if (satEngine.group) parts.push('g=' + encodeURIComponent(satEngine.group));
   if (camState.mode !== 'free') parts.push('cam=' + camState.mode);
   if (layerState.trails) parts.push('tl=' + trailLength);
-  if (currentBasemap !== DEFAULT_BASEMAP) parts.push('bm=' + currentBasemap);
+  if (currentBasemap !== DEFAULT_BASEMAP && !BASEMAPS[currentBasemap].city) parts.push('bm=' + currentBasemap);
   parts.push('t=' + (timeState.live ? 'live' : timeState.epoch.toISOString()));
   if (viewer && viewer.clock && viewer.clock.multiplier !== 1) {
     parts.push('x=' + viewer.clock.multiplier);
@@ -3924,19 +4690,8 @@ function applyShareState() {
   if (!q.v) return false;
   pendingShare = q;
 
-  if (q.c) {
-    var c = q.c.split(',').map(Number);
-    if (c.length >= 3 && isFinite(c[0]) && isFinite(c[1]) && isFinite(c[2])) {
-      viewer.camera.setView({
-        destination: Cesium.Cartesian3.fromDegrees(c[0], c[1], c[2]),
-        orientation: {
-          heading: Cesium.Math.toRadians(isFinite(c[3]) ? c[3] : 0),
-          pitch: Cesium.Math.toRadians(isFinite(c[4]) ? c[4] : -45),
-          roll: Cesium.Math.toRadians(isFinite(c[5]) ? c[5] : 0)
-        }
-      });
-    }
-  }
+  // What the height is measured from: static/js/groundview.js.
+  if (q.c) SDAGroundView.applyCamera(Cesium, viewer, q);
   if (q.m) setViewMode(q.m);
   if (q.bm) setBasemap(q.bm, true);
   if (q.l !== undefined) {
@@ -3992,6 +4747,9 @@ function applyPendingShareSelection() {
   }
   var selId = parseInt(q.sel, 10);
   if (isFinite(selId) && satEngine.byNoradId[selId]) selectSatellite(selId);
+  if (isFinite(selId) && satEngine.byNoradId[selId] && q.c && (!q.cam || q.cam === 'free')) {
+    keepShareCamera(q);
+  }
   if (q.cam && q.cam !== 'free' && q.cam !== 'tour') setCameraMode(q.cam);
   updatePinButton();
   sendServerTrackSubscription();
@@ -4022,6 +4780,71 @@ function copyShareLink() {
   }
 }
 
+// Selecting a satellite flies the camera to it. A link or saved scenario that
+// names a camera as well keeps that camera: the fly-to is cancelled and the
+// saved view set again, so the place, height and angle come back as saved.
+function keepShareCamera(q) {
+  if (!SDAGroundView.parseCamera(q)) return;
+  viewer.camera.cancelFlight();
+  SDAGroundView.applyCamera(Cesium, viewer, q);
+}
+
+// Saved scenarios (static/js/scenarios.js) open a view by its share hash.
+// The page reloads, so every module starts from the settings the scenario
+// wrote back and applyShareState() restores the rest, as for a shared link.
+function openShareHash(hash) {
+  var h = String(hash || '');
+  if (h.charAt(0) !== '#') h = '#' + h;
+  location.hash = h;
+  location.reload();
+}
+
+// ===== CZML EXPORT =====
+// Pinned contacts, else the selected satellite, sampled over 6 h from the
+// simulation clock by GET /api/czml, saved as a file any Cesium viewer opens.
+var CZML_HOURS = 6;
+var CZML_MAX_IDS = 50;
+
+function czmlIds() {
+  var ids = roster.slice(0);
+  if (!ids.length && satEngine.selectedId != null) ids.push(satEngine.selectedId);
+  return ids.slice(0, CZML_MAX_IDS);
+}
+
+function exportCzml() {
+  if (IS_STATIC) { setCopyLinkStatus('CZML EXPORT NEEDS THE LIVE SERVER'); return; }
+  var ids = czmlIds();
+  if (!ids.length) { setCopyLinkStatus('SELECT OR PIN A SATELLITE FIRST'); return; }
+  var start = simNow();
+  start.setMilliseconds(0);
+  var url = API + '/api/czml?norad_ids=' + ids.join(',') + '&hours=' + CZML_HOURS +
+    '&step_s=60&conjunctions=true&start=' + encodeURIComponent(start.toISOString());
+  setCopyLinkStatus('BUILDING CZML FOR ' + ids.length + (ids.length === 1 ? ' OBJECT' : ' OBJECTS'));
+  fetch(url).then(function(r) {
+    if (r.ok) {
+      var disp = r.headers.get('Content-Disposition') || '';
+      var m = /filename="([^"]+)"/.exec(disp);
+      return r.blob().then(function(blob) { return { blob: blob, name: m ? m[1] : 'vantage.czml' }; });
+    }
+    return r.json().then(function(b) {
+      throw new Error(b && typeof b.detail === 'string' ? b.detail : 'Export failed (HTTP ' + r.status + ').');
+    }, function() { throw new Error('Export failed (HTTP ' + r.status + ').'); });
+  }).then(function(file) {
+    var href = URL.createObjectURL(file.blob);
+    var a = document.createElement('a');
+    a.href = href;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(href); }, 10000);
+    setCopyLinkStatus('CZML SAVED: ' + file.name);
+    addIntelItem('CZML export saved (' + ids.length + (ids.length === 1 ? ' object, ' : ' objects, ') + CZML_HOURS + ' h)');
+  }).catch(function(err) {
+    setCopyLinkStatus(String(err && err.message ? err.message : err).toUpperCase());
+  });
+}
+
 // ===== EVENT LISTENERS =====
 function setupEventListeners() {
   document.querySelectorAll('.mode-btn[data-mode]').forEach(function(btn) {
@@ -4032,8 +4855,11 @@ function setupEventListeners() {
   });
 
   document.querySelectorAll('.mode-btn[data-basemap]').forEach(function(btn) {
-    btn.addEventListener('click', function() { setBasemap(btn.dataset.basemap); });
+    btn.addEventListener('click', function(e) { setBasemap(btn.dataset.basemap, false, e); });
   });
+  if (typeof SDAMapPicker !== 'undefined') {
+    SDAMapPicker.init({ set: setBasemap, current: function() { return currentBasemap; } });
+  }
 
   $('btn-detect-sparse').addEventListener('click', function() { toggleDetection('sparse'); });
   $('btn-detect-full').addEventListener('click', function() { toggleDetection('full'); });
@@ -4042,6 +4868,7 @@ function setupEventListeners() {
     'layer-satellites': 'satellites', 'layer-orbits': 'orbits', 'layer-flights': 'flights',
     'layer-military': 'military', 'layer-quakes': 'quakes', 'layer-conjunctions': 'conjunctions',
     'layer-covariance': 'covariance', 'layer-traffic': 'traffic', 'layer-cctv': 'cctv',
+    'layer-aurora': 'aurora', 'layer-conflict': 'conflict', 'layer-orbitviz': 'orbitviz', 'layer-infra': 'infra', 'layer-aviation': 'aviation', 'layer-intel': 'intel', 'layer-maritime': 'maritime', 'layer-peaks': 'peaks', 'layer-weather': 'weather', 'layer-eonet': 'eonet',
     'layer-sensors': 'sensors', 'layer-trails': 'trails', 'layer-declutter': 'declutter',
   };
   for (var elId in layerMap) {
@@ -4074,15 +4901,6 @@ function setupEventListeners() {
     setTrailLength(parseInt(this.value, 10));
   });
 
-  document.querySelectorAll('[data-cctv-city]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      document.querySelectorAll('[data-cctv-city]').forEach(function(b) { b.classList.remove('active'); });
-      btn.classList.add('active');
-      loadCCTV(btn.dataset.cctvCity);
-    });
-  });
-
-  $('cctv-close').addEventListener('click', function() { $('cctv-viewer').classList.remove('visible'); });
   $('btn-analyze').addEventListener('click', runConjunctionAnalysis);
   $('btn-dismiss').addEventListener('click', deselectEntity);
   $('btn-help').addEventListener('click', function() { $('keyboard-help').classList.toggle('visible'); });
@@ -4092,6 +4910,7 @@ function setupEventListeners() {
   $('time-rw').addEventListener('click', function() { stepTime(-1); });
   $('time-ff').addEventListener('click', function() { stepTime(1); });
   $('time-live').addEventListener('click', goLive);
+  $('time-day').addEventListener('click', toggleDaylight);
   $('time-speed').addEventListener('change', function() {
     setClockSpeed(this.value);
   });
@@ -4119,11 +4938,13 @@ function setupEventListeners() {
     }
   });
 
-  document.querySelectorAll('.panel h3').forEach(wirePanelCollapse);
+  // Every panel opens and closes through one listener (static/js/panels.js).
+  SDAPanels.wire($('controls'));
 
   // Catalog group, contacts roster and share link
   $('cat-group').addEventListener('change', function() { switchCatalogGroup(this.value); });
   $('btn-copy-link').addEventListener('click', copyShareLink);
+  $('btn-czml').addEventListener('click', exportCzml);
   $('btn-pin').addEventListener('click', function() { togglePin(satEngine.selectedId); });
   $('roster-list').addEventListener('click', function(e) {
     var drop = e.target.closest('[data-unpin]');
@@ -4149,6 +4970,7 @@ function setupEventListeners() {
       case '4': setViewMode('flir'); break;
       case '5': setViewMode('noir'); break;
       case '6': setViewMode('snow'); break;
+      case '-': setViewMode('cel'); break;
       case '7': setCameraMode(camState.mode === 'chase' ? 'free' : 'chase'); break;
       case '8': setCameraMode(camState.mode === 'cockpit' ? 'free' : 'cockpit'); break;
       case '9': setCameraMode(camState.mode === 'orbit' ? 'free' : 'orbit'); break;
@@ -4188,9 +5010,31 @@ function setupEventListeners() {
       case 'c': case 'C':
         $('layer-cctv').checked = !$('layer-cctv').checked;
         toggleLayer('cctv', $('layer-cctv').checked); break;
+      case ';':
+        if (window.SDAMapTools) SDAMapTools.action('graticule');
+        break;
+      case "'":
+        if (window.SDAMapTools) SDAMapTools.action('screenshot');
+        break;
+      case '`':
+        if (window.SDAViewMode) window.SDAViewMode.cycle();
+        break;
+      case '\\':
+        if (window.SDAWhatsHere) window.SDAWhatsHere.openAtCentre();
+        break;
+      case '=':
+        if (window.SDACamWall) window.SDACamWall.toggle();
+        break;
+      case 'z': case 'Z':
+        $('layer-aurora').checked = !$('layer-aurora').checked;
+        toggleLayer('aurora', $('layer-aurora').checked); break;
+      case 'p': case 'P':
+        $('layer-peaks').checked = !$('layer-peaks').checked;
+        toggleLayer('peaks', $('layer-peaks').checked); break;
       case ' ':
         e.preventDefault(); togglePlayPause(); break;
       case 'k': case 'K': goLive(); break;
+      case '*': toggleDaylight(); break;
       case ',': stepTime(-1); break;
       case '.': stepTime(1); break;
       case '[': stepSpeed(-1); break;
@@ -4214,13 +5058,13 @@ function setupEventListeners() {
         });
         break;
       case 'g': case 'G': flyToPreset('global'); break;
-      case 'i': case 'I': cycleBasemap(); break;
+      case 'i': case 'I': cycleBasemap(e); break;
       // preventDefault keeps the letter itself out of the box that takes focus.
       case 'u': case 'U':
-        if (window.SDASatSearch) { e.preventDefault(); window.SDASatSearch.focus(); }
+        if (window.SDASatSearch) { e.preventDefault(); revealPanel('ext-satsearch'); window.SDASatSearch.focus(); }
         break;
       case 'y': case 'Y':
-        if (window.SDAAgentPanel) { e.preventDefault(); window.SDAAgentPanel.focus(); }
+        if (window.SDAAgentPanel) { e.preventDefault(); revealPanel('ext-agent'); window.SDAAgentPanel.focus(); }
         break;
       case '/': e.preventDefault(); openSearch(); break;
       case '?': $('keyboard-help').classList.toggle('visible'); break;
@@ -4229,7 +5073,7 @@ function setupEventListeners() {
         if (camState.mode !== 'free') { setCameraMode('free'); }
         else if ($('search-box').classList.contains('visible')) { closeSearch(); }
         else if ($('keyboard-help').classList.contains('visible')) { $('keyboard-help').classList.remove('visible'); }
-        else if ($('cctv-viewer').classList.contains('visible')) { $('cctv-viewer').classList.remove('visible'); }
+        else if (window.SDACameras && window.SDACameras.isOpen()) { window.SDACameras.close(); }
         else { deselectEntity(); }
         break;
     }
@@ -4267,11 +5111,17 @@ function renderConjunctionsOnGlobe(events) {
   for (var i = 0; i < events.length; i++) {
     var ev = events[i];
     var riskColor = Cesium.Color.fromCssColorString(RISK_COLORS[ev.risk] || '#888');
+    // Every piece of an event (both objects, the line, the ring, the shells) carries
+    // the pair's name and the event index, so any of them opens the event on a click.
+    var conjName = (ev.primary_name || String(ev.primary)) + ' and ' +
+      (ev.secondary_name || String(ev.secondary)) + ' (' + ev.risk + ')';
+    var conjProps = { type: 'conjunction', eventIndex: i };
 
     if (ev.primary_lat !== undefined) {
       var pid = 'conj-p-' + i;
       conjEntities[pid] = viewer.entities.add({
         id: pid,
+        name: conjName,
         position: Cesium.Cartesian3.fromDegrees(ev.primary_lon, ev.primary_lat, (ev.primary_alt_km || 400) * 1000),
         point: {
           pixelSize: ev.risk === 'CRITICAL' ? 12 : ev.risk === 'HIGH' ? 10 : 8,
@@ -4279,20 +5129,22 @@ function renderConjunctionsOnGlobe(events) {
         },
         label: {
           text: (ev.primary_name || String(ev.primary)) + '\n' + ev.risk,
-          font: '10px JetBrains Mono', fillColor: riskColor,
+          font: '10px Roboto, Segoe UI, sans-serif', fillColor: riskColor,
           outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(14, -14),
           showBackground: true, backgroundColor: Cesium.Color.BLACK.withAlpha(0.7),
           scaleByDistance: new Cesium.NearFarScalar(1e6, 1, 1e8, 0.5),
         },
-        properties: { type: 'conjunction', eventIndex: i }
+        properties: conjProps
       });
 
       if (ev.secondary_lat !== undefined) {
         var lid = 'conj-line-' + i;
         conjEntities[lid] = viewer.entities.add({
           id: lid,
+          name: conjName,
+          properties: conjProps,
           polyline: {
             positions: [
               Cesium.Cartesian3.fromDegrees(ev.primary_lon, ev.primary_lat, (ev.primary_alt_km || 400) * 1000),
@@ -4308,6 +5160,7 @@ function renderConjunctionsOnGlobe(events) {
         var sid = 'conj-s-' + i;
         conjEntities[sid] = viewer.entities.add({
           id: sid,
+          name: conjName,
           position: Cesium.Cartesian3.fromDegrees(ev.secondary_lon, ev.secondary_lat, (ev.secondary_alt_km || 400) * 1000),
           point: {
             pixelSize: ev.risk === 'CRITICAL' ? 10 : 8,
@@ -4315,13 +5168,13 @@ function renderConjunctionsOnGlobe(events) {
           },
           label: {
             text: ev.secondary_name || String(ev.secondary),
-            font: '9px JetBrains Mono', fillColor: riskColor.withAlpha(0.8),
+            font: '9px Roboto, Segoe UI, sans-serif', fillColor: riskColor.withAlpha(0.8),
             outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
             pixelOffset: new Cesium.Cartesian2(12, -10),
             scaleByDistance: new Cesium.NearFarScalar(1e6, 1, 1e8, 0.4),
           },
-          properties: { type: 'conjunction', eventIndex: i }
+          properties: conjProps
         });
       }
 
@@ -4330,6 +5183,8 @@ function renderConjunctionsOnGlobe(events) {
         var ringRadius = Math.max(50000, ev.miss_distance_km * 5000);
         conjEntities[ringId] = viewer.entities.add({
           id: ringId,
+          name: conjName,
+          properties: conjProps,
           position: Cesium.Cartesian3.fromDegrees(ev.primary_lon, ev.primary_lat, (ev.primary_alt_km || 400) * 1000),
           ellipsoid: {
             radii: new Cesium.Cartesian3(ringRadius, ringRadius, ringRadius),
@@ -4380,6 +5235,8 @@ function drawCovarianceEllipsoids(i, ev, riskColor) {
       var eid = 'conj-cov-' + o.key + shells[q].n + '-' + i;
       conjEntities[eid] = viewer.entities.add({
         id: eid,
+        name: shells[q].n + '-sigma position uncertainty, ' + o.name,
+        properties: { type: 'conjunction', eventIndex: i },
         position: pos,
         ellipsoid: {
           radii: new Cesium.Cartesian3(r, r, r),
@@ -4396,10 +5253,12 @@ function drawCovarianceEllipsoids(i, ev, riskColor) {
     var lblId = 'conj-cov-lbl-' + o.key + '-' + i;
     conjEntities[lblId] = viewer.entities.add({
       id: lblId,
+      name: 'Position uncertainty, ' + o.name,
+      properties: { type: 'conjunction', eventIndex: i },
       position: pos,
       label: {
         text: '1 SIGMA ' + sigmaKm.toFixed(3) + ' km / 3 SIGMA ' + (sigmaKm * 3).toFixed(3) + ' km\n' + note + ageTxt,
-        font: '9px JetBrains Mono',
+        font: '9px Roboto, Segoe UI, sans-serif',
         fillColor: riskColor.withAlpha(0.9),
         outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -4490,6 +5349,18 @@ function updateTimeDisplay() {
     badge.classList.add('inactive');
     badge.textContent = timeState.playing ? 'SIM ' + speedLabel() : 'HOLD';
   }
+}
+
+// Always daylight lives in static/js/visuals.js; the DAY button and the *
+// key flip it, and the button mirrors the panel checkbox through onChange.
+function toggleDaylight() {
+  if (window.SDAVisuals && SDAVisuals.isDaylight) SDAVisuals.setOption('daylight', !SDAVisuals.isDaylight());
+}
+function syncDayButton() {
+  var b = $('time-day');
+  if (!b) return;
+  var on = !!(window.SDAVisuals && SDAVisuals.isDaylight && SDAVisuals.isDaylight());
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 function goLive() {
@@ -4625,7 +5496,7 @@ function updateSatEntities(sats) {
         },
         label: {
           text: detectionMode ? (sat.name + '\n' + sat.norad_id + ' ' + regime) : sat.name,
-          font: (detectionMode ? '11px' : '10px') + ' JetBrains Mono',
+          font: (detectionMode ? '11px' : '10px') + ' Roboto, Segoe UI, sans-serif',
           fillColor: color, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new Cesium.Cartesian2(10, -10),
@@ -4667,7 +5538,7 @@ function openConjunctionDetail(eventData) {
     { label: 'RISK', value: eventData.risk, color: riskColor },
     { label: 'MISS DIST', value: eventData.miss_distance_km.toFixed(3) + ' km', color: 'var(--hud-color)' },
     { label: 'REL VEL', value: eventData.relative_velocity_km_s.toFixed(2) + ' km/s', color: 'var(--hud-color)' },
-    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : 'N/A', color: riskColor },
+    { label: 'Pc', value: eventData.pc ? eventData.pc.toExponential(2) : (eventData.co_orbiting ? 'N/A (' + eventData.co_orbiting + ')' : 'N/A'), color: riskColor },
     { label: 'PRIMARY', value: eventData.primary_name || String(eventData.primary), color: '#00d4ff' },
     { label: 'SECONDARY', value: eventData.secondary_name || String(eventData.secondary), color: '#00d4ff' },
   ];
@@ -4687,6 +5558,14 @@ function openConjunctionDetail(eventData) {
     box.appendChild(val);
     stats.appendChild(box);
   }
+  if (eventData.pc_note) {
+    // Docked or co-orbiting: say why there is no Pc rather than show a 0.
+    var note = document.createElement('div');
+    note.className = 'cd-pc-note';
+    note.style.cssText = 'grid-column:1/-1;font-size:10px;color:var(--hud-dim);padding:4px 2px;';
+    note.textContent = eventData.pc_note;
+    stats.appendChild(note);
+  }
   // The event on screen is the open one from here on, charts or no charts:
   // a module acting on getConjunction() must never be handed the pair that
   // was open before.
@@ -4696,9 +5575,56 @@ function openConjunctionDetail(eventData) {
   document.dispatchEvent(new CustomEvent('sda:conjunction-open', { detail: eventData }));
 }
 
+// The chart library is 3.6 MB of script that only this panel uses. It is asked
+// for when the first chart is drawn, pinned to the same hash a tag in the head
+// would carry, so a load of the globe neither downloads nor compiles it.
+var CHART_LIBRARY = {
+  src: 'https://cdn.plot.ly/plotly-2.27.0.min.js',
+  integrity: 'sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC',
+};
+var chartLibraryAsked = null;
+// What each chart box was last told to show: a draw that waited for the
+// library gives way to anything the box was told since.
+var chartTurn = {};
+// Charts a box could not draw because the library was not to be had, by box.
+// When a later fetch brings it, a box still saying so gets its chart.
+var chartOwed = {};
+
+// Settles true once Plotly is here, false when it could not be fetched. A
+// failed fetch is forgotten, so the next chart asks again.
+function chartLibrary() {
+  if (window.Plotly) return Promise.resolve(true);
+  if (!chartLibraryAsked) {
+    chartLibraryAsked = new Promise(function (resolve) {
+      var tag = document.createElement('script');
+      tag.src = CHART_LIBRARY.src;
+      tag.integrity = CHART_LIBRARY.integrity;
+      tag.crossOrigin = 'anonymous';
+      tag.charset = 'utf-8';
+      tag.onload = function () {
+        resolve(!!window.Plotly);
+        if (!window.Plotly) return;
+        var owed = chartOwed;
+        chartOwed = {};
+        Object.keys(owed).forEach(function (elId) {
+          if (chartTurn[elId] === owed[elId].turn) owed[elId].draw();
+        });
+      };
+      tag.onerror = function () {
+        chartLibraryAsked = null;
+        if (tag.remove) tag.remove();   // the next try makes its own tag
+        resolve(false);
+      };
+      document.head.appendChild(tag);
+    });
+  }
+  return chartLibraryAsked;
+}
+
 function showChartMessage(elId, text) {
   var el = $(elId);
   if (!el) return;
+  chartTurn[elId] = (chartTurn[elId] || 0) + 1;
   if (window.Plotly) { try { Plotly.purge(el); } catch (e) { /* not a plot yet */ } }
   el.replaceChildren();
   var box = document.createElement('div');
@@ -4708,19 +5634,31 @@ function showChartMessage(elId, text) {
   el.appendChild(box);
 }
 
-// The chart library comes from a CDN. When it has not arrived, or a draw
-// throws, the chart's box says so and the panel carries on.
+// The chart library comes from a CDN. While it is on its way the chart's box
+// says so; when it has not arrived, or a draw throws, the box says that and
+// the panel carries on.
 function drawChart(elId, traces, layout) {
-  var el = $(elId);
-  if (el) el.replaceChildren();
-  if (window.Plotly) {
-    try {
-      Plotly.newPlot(elId, traces, layout, { responsive: true, displayModeBar: false });
-      return;
-    } catch (e) { /* say so below */ }
+  function plot() {
+    var el = $(elId);
+    if (el) el.replaceChildren();
+    if (window.Plotly) {
+      try {
+        Plotly.newPlot(elId, traces, layout, { responsive: true, displayModeBar: false });
+        return;
+      } catch (e) { /* say so below */ }
+    }
+    showChartMessage(elId, 'CHART UNAVAILABLE. The chart library did not load; ' +
+      'the figures above are unaffected.');
+    if (!window.Plotly) chartOwed[elId] = { turn: chartTurn[elId], draw: plot };
   }
-  showChartMessage(elId, 'CHART UNAVAILABLE. The chart library did not load; ' +
-    'the figures above are unaffected.');
+  if (window.Plotly) {
+    chartTurn[elId] = (chartTurn[elId] || 0) + 1;
+    plot();
+    return;
+  }
+  showChartMessage(elId, 'LOADING CHART...');
+  var turn = chartTurn[elId];
+  chartLibrary().then(function () { if (chartTurn[elId] === turn) plot(); });
 }
 
 function closeConjunctionDetail() {
@@ -4745,9 +5683,9 @@ function renderBPlaneChart(eventData) {
 
   drawChart('cd-bplane', [
     { x: e3x, y: e3y, mode: 'lines', name: '3\u03C3',
-      line: { color: 'rgba(255,176,0,0.2)', width: 1, dash: 'dot' }, hoverinfo: 'skip' },
+      line: { color: 'rgba(138,180,248,0.2)', width: 1, dash: 'dot' }, hoverinfo: 'skip' },
     { x: e1x, y: e1y, mode: 'lines', name: '1\u03C3',
-      line: { color: 'rgba(255,176,0,0.5)', width: 1 }, hoverinfo: 'skip' },
+      line: { color: 'rgba(138,180,248,0.5)', width: 1 }, hoverinfo: 'skip' },
     { x: hbrX, y: hbrY, mode: 'lines', name: 'HBR (' + (hbr * 1000).toFixed(0) + 'm)',
       line: { color: '#ff4040', width: 2 }, hoverinfo: 'skip' },
     { x: [0], y: [0], mode: 'markers', name: 'Primary',
@@ -4759,11 +5697,11 @@ function renderBPlaneChart(eventData) {
       line: { color: '#ff4040', width: 1, dash: 'dash' }, hoverinfo: 'skip' },
   ], {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(10,10,30,0.8)',
-    font: { family: 'JetBrains Mono', color: '#ffb000', size: 9 },
-    xaxis: { title: 'B\u00b7R (km)', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)',
-      zerolinecolor: 'rgba(255,176,0,0.15)', scaleanchor: 'y' },
-    yaxis: { title: 'B\u00b7T (km)', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)',
-      zerolinecolor: 'rgba(255,176,0,0.15)' },
+    font: { family: 'Roboto, Segoe UI, sans-serif', color: '#8ab4f8', size: 9 },
+    xaxis: { title: 'B\u00b7R (km)', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)',
+      zerolinecolor: 'rgba(138,180,248,0.15)', scaleanchor: 'y' },
+    yaxis: { title: 'B\u00b7T (km)', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)',
+      zerolinecolor: 'rgba(138,180,248,0.15)' },
     legend: { font: { size: 8 }, bgcolor: 'rgba(0,0,0,0.5)', x: 0, y: 1 },
     margin: { l: 50, r: 10, t: 10, b: 40 },
   });
@@ -4802,6 +5740,13 @@ async function renderPcEvolutionChart(eventData) {
   var token = ++pcTrendToken;
   var history = Array.isArray(eventData.pc_history) ? eventData.pc_history.slice() : [];
 
+  if (eventData.co_orbiting) {
+    // Docked or co-orbiting: a 2D Pc does not apply at any lead time, so a trend
+    // of zeros would only mislead.
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(eventData.co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     if (IS_STATIC) {
       showPcTrendMessage('NO Pc HISTORY AVAILABLE. The static demo has no server to ' +
@@ -4814,11 +5759,17 @@ async function renderPcEvolutionChart(eventData) {
   }
 
   var returned = history.length;
+  var coOrbit = history.filter(function(h) { return h && h.co_orbiting; });
   // The trend is plotted on a log Pc axis, so a zero or non-finite Pc has
   // nowhere to go. Say which of the two happened instead of drawing nothing.
   history = history.filter(function(h) {
-    return h && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
+    return h && h.pc != null && isFinite(h.pc) && h.pc > 0 && isFinite(h.hours_before_tca);
   });
+  if (!history.length && coOrbit.length) {
+    showPcTrendMessage('NO Pc TREND: THIS PAIR IS ' + String(coOrbit[0].co_orbiting).toUpperCase() +
+      '. A 2D Pc DOES NOT APPLY.');
+    return;
+  }
   if (!history.length) {
     showPcTrendMessage(returned
       ? 'Pc IS ZERO AT EVERY LEAD TIME FOR THIS PAIR (' + returned + ' SAMPLES). ' +
@@ -4837,9 +5788,9 @@ async function renderPcEvolutionChart(eventData) {
       line: { color: '#ff8800', width: 2 }, marker: { color: '#ff8800', size: 5 } },
   ], {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(10,10,30,0.8)',
-    font: { family: 'JetBrains Mono', color: '#ffb000', size: 9 },
-    xaxis: { title: 'Hours to TCA', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)' },
-    yaxis: { title: 'Pc', type: 'log', color: '#7a5500', gridcolor: 'rgba(255,176,0,0.08)', exponentformat: 'e' },
+    font: { family: 'Roboto, Segoe UI, sans-serif', color: '#8ab4f8', size: 9 },
+    xaxis: { title: 'Hours to TCA', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)' },
+    yaxis: { title: 'Pc', type: 'log', color: '#a5abb3', gridcolor: 'rgba(138,180,248,0.08)', exponentformat: 'e' },
     shapes: [
       { type: 'line', x0: x[0], x1: x[x.length-1], y0: 1e-4, y1: 1e-4,
         line: { color: '#ff4040', width: 1, dash: 'dash' } },
@@ -4947,55 +5898,76 @@ function renderRiskMatrix(events) {
 
 function closeRiskMatrix() { $('risk-matrix').classList.remove('visible'); }
 
-// ===== CHECK FOR CESIUM ION TOKEN =====
-async function checkConfig() {
-  try {
-    var resp = await fetch(API + '/api/config');
-    if (!resp.ok) return;
-    var config = await resp.json();
-    if (config.cesium_ion_token) {
-      Cesium.Ion.defaultAccessToken = config.cesium_ion_token;
-      try {
-        viewer.terrainProvider = await Cesium.CesiumTerrainProvider.fromIonAssetId(1);
-        addIntelItem('Cesium Ion terrain loaded');
-      } catch (e) { /* terrain not available */ }
-    }
-    if (config.google_maps_api_key) {
-      try {
-        var g3dTiles = await Cesium.Cesium3DTileset.fromUrl(
-          'https://tile.googleapis.com/v1/3dtiles/root.json?key=' + config.google_maps_api_key,
-          { showCreditsOnScreen: true }
-        );
-        viewer.scene.primitives.add(g3dTiles);
-        viewer.scene.globe.show = false; // tiles cover the full globe; avoid z-fighting
-        lockBasemap('Google Photorealistic 3D Tiles');
-        addIntelItem('Google Photorealistic 3D Tiles loaded');
-      } catch (e) { /* 3D tiles not available */ }
-    }
-  } catch (e) { /* no config endpoint */ }
+// ===== CESIUM ION AND GOOGLE =====
+// Nothing of theirs is asked for at load. A person turns it on in the 3D city panel, and
+// only then is /api/config read (static/js/iongate.js); this hands the keys to the one
+// loader, and takes them back when it is turned off. The terrain is static/js/maptools.js.
+function startIonGate() {
+  if (typeof SDAIonGate === 'undefined') return;
+  SDAIonGate.onChange(function() {
+    if (typeof SDABuildings3D !== 'undefined') SDABuildings3D.setConfig(SDAIonGate.config());
+  });
 }
 
-// ===== PWA (static demo only) =====
-// The live FastAPI app must always serve fresh data, so nothing is cached
-// there. In the baked demo the shell and the bundled JSON never change between
-// deploys, which is exactly what a precache is for. PWA design follows satvis
+// ===== PWA (live app and static demo) =====
+// Both install as a PWA. sw.js decides what may be cached: the pages and the
+// static tree only, never /api/, /ws/ or /mcp, so live data stays fresh and no
+// response that could carry a key is stored. PWA design follows satvis
 // (https://github.com/Flowm/satvis, MIT license).
-function registerDemoServiceWorker() {
-  if (!IS_STATIC) return;
+
+// The demo's manifest starts at the demo root; the live one (GET
+// /manifest.webmanifest) starts at /worldview, since / is the dashboard.
+function linkManifest() {
+  if (document.querySelector('link[rel="manifest"]')) return;
   var link = document.createElement('link');
   link.rel = 'manifest';
-  link.href = 'static/manifest.webmanifest';
+  link.href = IS_STATIC ? 'static/manifest.webmanifest' : '/manifest.webmanifest';
   document.head.appendChild(link);
-  var meta = document.createElement('meta');
-  meta.name = 'theme-color';
-  meta.content = '#ffb000';
-  document.head.appendChild(meta);
+}
+
+// A click on a pass alert shown through the worker arrives here when this tab
+// was already open (sw.js focuses it and posts the alert's data). A satellite
+// id selects it, waiting for the catalog if it is still loading; a URL on this
+// page restores its share view; a URL elsewhere on this site opens in the tab.
+function onServiceWorkerMessage(event) {
+  var msg = event && event.data;
+  if (!msg || msg.type !== 'sda-notification-click') return;
+  try { window.focus(); } catch (e) { /* already focused by the worker */ }
+  var d = msg.data || {};
+  var id = parseInt(d.norad_id, 10);
+  if (isFinite(id) && id > 0) {
+    if (satEngine.byNoradId && satEngine.byNoradId[id]) {
+      selectSatellite(id);
+      addIntelItem('Pass alert opened: NORAD ' + id);
+    } else if (satEngine.sats && satEngine.sats.length) {
+      addIntelItem('Pass alert for NORAD ' + id + ': not in the loaded catalog group');
+    } else {
+      pendingShare = { sel: String(id) };
+    }
+    return;
+  }
+  if (typeof msg.url !== 'string' || !msg.url) return;
+  var u;
+  try { u = new URL(msg.url, location.href); } catch (e) { return; }
+  if (u.origin !== location.origin) return;
+  if (u.pathname !== location.pathname) { location.assign(u.href); return; }
+  if (u.hash) {
+    try { history.replaceState(null, '', u.hash); } catch (e) { location.hash = u.hash; }
+    applyShareState();
+  }
+}
+
+function registerServiceWorker() {
+  linkManifest();
   if (!('serviceWorker' in navigator)) return;
-  // sw.js is copied to the demo root by scripts/build_static_demo.py, so its
-  // default scope already covers the whole demo with no extra header needed.
+  var firstInstall = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage);
+  // Relative on purpose: live, /worldview resolves it to /sw.js (GET /sw.js,
+  // scope /); in the demo it is the copy build_static_demo.py puts next to
+  // index.html, so its default scope covers the whole demo.
   navigator.serviceWorker.register('sw.js').then(function() {
-    addIntelItem('Offline demo cache installed');
-  }, function() { /* file:// or an unsupported browser: the page still works */ });
+    if (firstInstall) addIntelItem(IS_STATIC ? 'Offline demo cache installed' : 'App ready to install and to start offline');
+  }, function() { /* file://, plain http off localhost, or an unsupported browser: the page still works */ });
 }
 
 // ===== MAIN INIT =====
@@ -5010,8 +5982,10 @@ async function startSatLayer() {
   }
 }
 
+var pageReady = false;
 async function init() {
   try {
+    if (window.SDAEarthUI) SDAEarthUI.layout();
     initCesium();
     setupEventListeners();
     initTimeSlider();
@@ -5019,11 +5993,20 @@ async function init() {
 
     setLoadingProgress(40, 'LOADING DATA...');
 
-    // Load config and satellite data in parallel; globe is already visible
-    await Promise.all([
-      checkConfig(),
-      startSatLayer(),
-    ]);
+    // The planet first. A share link names objects and times, so it needs the
+    // catalog before its state is applied; anyone else can look at the globe
+    // while the catalog loads behind it.
+    var fromLink = !!parseShareHash(location.hash).v;
+    startIonGate();
+    if (fromLink) await startSatLayer();
+    var settled = window.SDAPresent ? SDAPresent.whenSettled(3500) : Promise.resolve();
+    if (!fromLink) {
+      settled.then(startSatLayer).then(function () {
+        updateCatalogStatus();
+        renderRoster();
+        viewer.scene.requestRender();
+      }).catch(function (e) { addIntelItem('The satellite catalog did not load: ' + e.message); });
+    }
 
     setLoadingProgress(90, 'STARTING DATA FEEDS...');
 
@@ -5032,9 +6015,17 @@ async function init() {
     renderRoster();
     // The socket is a live-server feature; the static demo has no backend.
     if (!IS_STATIC) connectServerTrack();
+    document.addEventListener('visibilitychange', sendServerTrackSubscription);
     applyShareState();
     initExtensions();
-    registerDemoServiceWorker();
+    if (window.SDAEarthUI) SDAEarthUI.ready();
+    pageReady = true;
+    if (window.SDARecover) SDARecover.restore();
+    if (window.SDAVisuals && SDAVisuals.onChange) { SDAVisuals.onChange(syncDayButton); syncDayButton(); }
+    registerServiceWorker();
+
+    // Orbit visuals start with their layer box; the module itself starts on.
+    if (window.SDAOrbitViz && !layerState.orbitviz) SDAOrbitViz.setEnabled(false);
 
     // Orbits and earthquakes load on-demand when user enables the layer
     // This matches how LeoLabs/keeptrack handle it: globe plus dots first, detail on interaction
@@ -5043,6 +6034,9 @@ async function init() {
     setInterval(function() { if (layerState.orbits) { orbitCacheDirty = true; loadOrbitPaths(); } }, 30000);
     setInterval(function() { if (layerState.quakes) loadEarthquakes(); }, REFRESH_QUAKES_MS);
     setInterval(function() { if (layerState.flights) loadFlights(); }, REFRESH_FLIGHTS_MS);
+    viewer.camera.moveEnd.addEventListener(function() {
+      if (layerState.flights && flightsAreStale(viewer.camera.positionCartographic)) loadFlights();
+    });
     setInterval(function() { if (layerState.military) loadMilitaryFlights(); }, REFRESH_MIL_MS);
     setInterval(function() { if (layerState.traffic) loadTraffic(); }, 10000);
     setInterval(function() { if (layerState.sensors) refreshSensorCoverage(false); }, 15000);
@@ -5063,11 +6057,13 @@ async function init() {
     viewer.scene.requestRender();
 
     setLoadingProgress(100, 'SYSTEMS ONLINE');
-    addIntelItem('WorldView v2.0 initialized, all systems operational');
-    addIntelItem('Keys: 1-6 styles, 7-0 camera, S/F/M/Q/J/V/E layers, A trails, X declutter, ? help');
-    setTimeout(hideLoading, 600);
+    addIntelItem('Vantage initialized, all systems operational');
+    addIntelItem('Keys: 1-6 styles, 7-0 camera, S/F/M/Q/J/V/E layers, A trails, X declutter, * always daylight, ? help');
+    settled.then(hideLoading);
   } catch (e) {
-    setLoadingProgress(0, 'INIT FAILED: ' + e.message);
+    setLoadingProgress(0, 'Vantage did not start: ' + e.message);
+    $('loading-overlay').classList.add('eu-failed');
+    if (window.SDARecover) SDARecover.failed(e);
   }
 }
 

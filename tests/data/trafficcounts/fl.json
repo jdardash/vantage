@@ -1,0 +1,149 @@
+{
+ "geometryType": "esriGeometryPolyline",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "features": [
+  {
+   "attributes": {
+    "FID": 10653,
+    "AADT": 15000,
+    "ROADWAY": "75008042",
+    "DESC_FRM": "SR-408 WB",
+    "DESC_TO": "RAMP 75280176",
+    "YEAR_": 2025,
+    "COUNTY": "Orange",
+    "TFCTR": 6.6
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -81.38277,
+       28.53549
+      ],
+      [
+       -81.38466,
+       28.5356
+      ],
+      [
+       -81.3867,
+       28.53638
+      ],
+      [
+       -81.38771,
+       28.53595
+      ],
+      [
+       -81.38785,
+       28.53086
+      ],
+      [
+       -81.38728,
+       28.52947
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "attributes": {
+    "FID": 10659,
+    "AADT": 6600,
+    "ROADWAY": "75280177",
+    "DESC_FRM": "I-4 EB",
+    "DESC_TO": "SR 408 WB",
+    "YEAR_": 2025,
+    "COUNTY": "Orange",
+    "TFCTR": 6.7
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -81.38596,
+       28.52683
+      ],
+      [
+       -81.38506,
+       28.52819
+      ],
+      [
+       -81.38503,
+       28.52889
+      ],
+      [
+       -81.38559,
+       28.52945
+      ],
+      [
+       -81.38727,
+       28.53004
+      ],
+      [
+       -81.38774,
+       28.53088
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "attributes": {
+    "FID": 13050,
+    "AADT": 9300,
+    "ROADWAY": "75000538",
+    "DESC_FRM": "I-4 WB OFF",
+    "DESC_TO": "N GARLAND AVE",
+    "YEAR_": 2025,
+    "COUNTY": "Orange",
+    "TFCTR": 7
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -81.37965,
+       28.55971
+      ],
+      [
+       -81.37931,
+       28.55925
+      ],
+      [
+       -81.37925,
+       28.55799
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "attributes": {
+    "FID": 13057,
+    "AADT": 4000,
+    "ROADWAY": "75008023",
+    "DESC_FRM": "ANDERSON ST",
+    "DESC_TO": "SR 408 EB",
+    "YEAR_": 2025,
+    "COUNTY": "Orange",
+    "TFCTR": 6.6
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -81.37341,
+       28.53676
+      ],
+      [
+       -81.37262,
+       28.53687
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

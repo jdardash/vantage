@@ -16,6 +16,12 @@
 // tests/test_globe_categories.py. init() builds one sidebar panel inside the element
 // the page hands it. The page owns the dots: this module only sets record.hidden and
 // asks the page to apply it through ctx.refreshSatVisibility().
+//
+// ours (task B14): a RADIO toggle under the pills keeps only the satellites
+// SatNOGS DB lists with a live transmitter (GET /api/radiosat, CC BY-SA 4.0,
+// credited in the note). It is asked for once, on the first click, and it
+// narrows whatever the pills show: Stations plus Radio is the stations that
+// transmit. It shares this filter's hide bit, so the two never disagree.
 
 (function (global) {
   'use strict';
@@ -45,6 +51,25 @@
   // A record that is not an object (the array can hold junk) gets this marker in
   // the per-record category array and is never written to.
   var SKIP = 255;
+
+  // ours: filters share the record's hidden flag. Each owns one bit of
+  // record.hideMask (this filter 1, the object dossier in dossier.js 2, orbit
+  // visuals in orbitviz.js 4) and the
+  // record is hidden while any bit is set, so one filter clearing never shows
+  // what another still hides. A flag set without a bit is cleared as before.
+  var HIDE_BIT = 1;
+
+  function setHidden(rec, out) {
+    var m = rec.hideMask | 0;
+    m = out ? (m | HIDE_BIT) : (m & ~HIDE_BIT);
+    rec.hideMask = m;
+    rec.hidden = m !== 0;
+  }
+
+  // What the record's flag should be once nothing forces it visible.
+  function restoreHidden(rec) {
+    rec.hidden = (rec.hideMask | 0) !== 0;
+  }
 
   // One RegExp from several literals, so a long rule can be written one clause
   // per line without a string-escaped pattern.
@@ -134,6 +159,21 @@
     return { total: total, counts: counts, cats: cats };
   }
 
+  // ours: the NORAD ids in a GET /api/radiosat answer as a lookup object, or
+  // null when the answer holds no list.
+  function radioIds(response) {
+    var list = (response && Array.isArray(response.norad_ids)) ? response.norad_ids : null;
+    if (!list) return null;
+    var ids = {};
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i];
+      if (typeof id === 'number' && isFinite(id) && id > 0) ids[id] = 1;
+    }
+    return ids;
+  }
+
+  var RADIO_CREDIT = 'SatNOGS DB, CC BY-SA 4.0';
+
   // ---------------------------------------------------------------------
   // Formatting
   // ---------------------------------------------------------------------
@@ -159,11 +199,14 @@
     '.catf-count { margin-left: 5px; opacity: 0.6; }',
     '.catf-pill.active .catf-count { opacity: 1; }',
     '.catf-pill.catf-disabled { opacity: 0.35; cursor: default; }',
-    '.catf-pill.catf-disabled:hover { background: rgba(255,176,0,0.05);',
-    '  border-color: rgba(255,176,0,0.15); }',
+    '.catf-pill.catf-disabled:hover { background: rgba(138,180,248,0.05);',
+    '  border-color: rgba(138,180,248,0.15); }',
     '.catf-note { margin-top: 6px; font-size: 9px; letter-spacing: 1px;',
-    '  color: var(--hud-dim, #7a5500); overflow-wrap: anywhere; }',
-    '.catf-note:empty { display: none; }'
+    '  color: var(--hud-dim, #a5abb3); overflow-wrap: anywhere; }',
+    '.catf-note:empty { display: none; }',
+    '.catf-radio { width: auto; margin-top: 6px; padding: 4px 7px; font-size: 9px;',
+    '  letter-spacing: 0.5px; }',
+    '.catf-radio.catf-busy { opacity: 0.6; cursor: progress; }'
   ].join('\n');
 
   function injectStyle() {
@@ -199,7 +242,13 @@
       counts: {},
       total: 0,
       forced: null,                                 // record shown only because it is selected
-      forcedCat: -1
+      forcedCat: -1,
+      radioOn: false,                               // ours: only live transmitters
+      radioIds: null,                               // ours: NORAD id -> 1, once fetched
+      radioBusy: false,
+      radioMsg: '',
+      radioCount: 0,
+      shownCount: 0
     };
 
     ui.root = el('div', 'panel');
@@ -209,7 +258,22 @@
     ui.root.appendChild(el('h3', null, 'Constellation Filter'));
     ui.root.appendChild(body);
     body.appendChild(ui.row);
+    // ours: the radio toggle and its own note, outside the pill row.
+    ui.radioBtn = el('button', 'mode-btn catf-radio');
+    ui.radioBtn.setAttribute('type', 'button');
+    ui.radioBtn.setAttribute('aria-pressed', 'false');
+    ui.radioBtn.setAttribute('title',
+      'Only satellites with a live radio transmitter (SatNOGS DB)');
+    ui.radioBtn.appendChild(el('span', 'catf-name', 'Radio'));
+    ui.radioCountEl = el('span', 'catf-count', '');
+    ui.radioBtn.appendChild(ui.radioCountEl);
+    ui.radioBtn.addEventListener('click', function () {
+      try { ui.onRadio(); } catch (err) { /* the globe must keep working */ }
+    });
+    ui.radioNote = el('div', 'catf-note catf-radio-note');
     body.appendChild(ui.note);
+    body.appendChild(ui.radioBtn);
+    body.appendChild(ui.radioNote);
 
     function addPill(key, idx, label) {
       var btn = el('button', 'mode-btn catf-pill');
@@ -263,6 +327,7 @@
       ui.snap = { arr: sats, n: sats.length, cats: t.cats };
       ui.counts = t.counts;
       ui.total = t.total;
+      ui.countRadio();
       for (var i = 0; i < CATEGORIES.length; i++) {
         if (ui.mask[i] && t.counts[CATEGORIES[i].key] === 0) {
           ui.mask[i] = 0;
@@ -278,6 +343,19 @@
       if (sats !== ui.snap.arr || sats.length !== ui.snap.n) ui.load(sats);
     };
 
+    // ours: how many records of the current catalog have a live transmitter.
+    ui.countRadio = function () {
+      var ids = ui.radioIds;
+      var n = 0;
+      if (ids) {
+        var sats = ui.snap.arr || [];
+        for (var i = 0; i < ui.snap.n; i++) {
+          if (ui.snap.cats[i] !== SKIP && ids[sats[i].noradId] === 1) n++;
+        }
+      }
+      ui.radioCount = n;
+    };
+
     // The only per-record work a click does: one boolean write each, from the
     // category array built at load time.
     ui.applyFlags = function () {
@@ -286,15 +364,22 @@
       var n = ui.snap.n;
       var mask = ui.mask;
       var showAll = ui.nSel === 0;
+      var radio = ui.radioOn && ui.radioIds ? ui.radioIds : null;
+      var shownCount = 0;
       for (var i = 0; i < n; i++) {
         var c = cats[i];
         if (c === SKIP) continue;
-        sats[i].hidden = showAll ? false : mask[c] === 0;
+        var out = showAll ? false : mask[c] === 0;
+        if (!out && radio && radio[sats[i].noradId] !== 1) out = true;
+        if (!out) shownCount++;
+        setHidden(sats[i], out);
       }
+      ui.shownCount = shownCount;
       ui.forced = null;
       ui.forcedCat = -1;
-      if (showAll) return;
-      // A hidden category must never make the selected satellite invisible.
+      // A hidden category must never make the selected satellite invisible. With
+      // every category shown this still matters: another filter's bit (the
+      // dossier's) may hide it.
       var sel = ui.selectedId();
       var rec = sel === null ? null : ui.lookup(sel);
       if (rec && rec.hidden === true) {
@@ -305,6 +390,7 @@
     };
 
     ui.shown = function () {
+      if (ui.radioOn && ui.radioIds) return ui.shownCount;
       if (ui.nSel === 0) return ui.total;
       var n = 0;
       for (var i = 0; i < CATEGORIES.length; i++) {
@@ -327,11 +413,18 @@
         p.btn.setAttribute('aria-disabled', empty ? 'true' : 'false');
         p.btn.disabled = empty;
       }
-      var text = ui.nSel === 0
+      var radioOn = ui.radioOn && !!ui.radioIds;
+      var text = (ui.nSel === 0 && !radioOn)
         ? 'Showing all ' + fmt(ui.total) + ' satellites.'
-        : 'Showing ' + fmt(ui.shown()) + ' of ' + fmt(ui.total) + ' satellites.';
+        : 'Showing ' + fmt(ui.shown()) + ' of ' + fmt(ui.total) + ' satellites' +
+          (radioOn ? ' with a live transmitter.' : '.');
       if (ui.forced) text += ' Selected stays visible: ' + displayName(ui.forced) + '.';
       ui.note.textContent = text;
+      ui.radioBtn.classList.toggle('active', radioOn);
+      ui.radioBtn.classList.toggle('catf-busy', ui.radioBusy);
+      ui.radioBtn.setAttribute('aria-pressed', radioOn ? 'true' : 'false');
+      ui.radioCountEl.textContent = ui.radioIds ? fmt(ui.radioCount) : '';
+      ui.radioNote.textContent = ui.radioMsg;
     };
 
     ui.refresh = function () {
@@ -343,6 +436,10 @@
     };
 
     ui.describe = function () {
+      if (ui.radioOn && ui.radioIds) {
+        return 'Filter: radio satellites' + (ui.nSel ? ' in ' + ui.selectedLabels() : '') +
+          ' (' + fmt(ui.shown()) + ' of ' + fmt(ui.total) + ' shown)';
+      }
       if (ui.nSel === 0) return 'Filter cleared, showing all ' + fmt(ui.total) + ' satellites';
       var names = [];
       for (var i = 0; i < CATEGORIES.length; i++) {
@@ -350,6 +447,68 @@
       }
       return 'Filter: ' + names.join(', ') + ' (' + fmt(ui.shown()) + ' of ' +
         fmt(ui.total) + ' shown)';
+    };
+
+    ui.selectedLabels = function () {
+      var names = [];
+      for (var i = 0; i < CATEGORIES.length; i++) {
+        if (ui.mask[i]) names.push(CATEGORIES[i].label);
+      }
+      return names.join(', ');
+    };
+
+    // ours: write the flags, draw, ask the page to apply, log.
+    ui.commit = function () {
+      ui.applyFlags();
+      ui.paint();
+      ui.refresh();
+      ui.log(ui.describe());
+    };
+
+    // ours: the RADIO toggle. The id list is fetched on the first click only;
+    // a failed fetch leaves the filter off and says why in one sentence.
+    ui.onRadio = function () {
+      if (ui.radioBusy) return;
+      ui.sync();
+      if (ui.radioIds) {
+        ui.radioOn = !ui.radioOn;
+        ui.commit();
+        return;
+      }
+      if (ui.ctx.isStatic || typeof global.fetch !== 'function') {
+        ui.radioMsg = 'The radio list needs the live server.';
+        ui.paint();
+        return;
+      }
+      ui.radioBusy = true;
+      ui.radioMsg = 'Asking SatNOGS DB for satellites with a live transmitter...';
+      ui.paint();
+      var done = function (body, failure) {
+        ui.radioBusy = false;
+        var ids = radioIds(body);
+        // An empty list is a failure too: turning on would hide every dot.
+        if (!ids || !Object.keys(ids).length) {
+          ui.radioMsg = failure || 'The radio list did not come back.';
+          ui.paint();
+          return;
+        }
+        ui.radioIds = ids;
+        ui.countRadio();
+        var stale = body && typeof body.error === 'string' && body.error ? body.error + ' ' : '';
+        ui.radioMsg = stale + fmt(ui.radioCount) + ' satellites here have a live transmitter (' +
+          RADIO_CREDIT + '). Pick one and open PASSES for its frequencies and Doppler.';
+        ui.radioOn = true;
+        ui.commit();
+      };
+      global.fetch(String(ui.ctx.api || '') + '/api/radiosat').then(function (resp) {
+        return resp.json().then(function (body) {
+          var failure = (body && typeof body.error === 'string') ? body.error : null;
+          if (!resp.ok) failure = 'The radio list failed (HTTP ' + resp.status + ').';
+          done(resp.ok ? body : null, failure);
+        }, function () { done(null, 'The radio list did not come back.'); });
+      }, function () {
+        done(null, 'Could not reach the server for the radio list.');
+      }).then(null, function () { ui.radioBusy = false; });
     };
 
     // idx -1 is the All pill. A pill with no members does nothing.
@@ -375,7 +534,7 @@
       ui.load(ui.catalog());
       ui.forced = null;
       ui.forcedCat = -1;
-      if (ui.nSel > 0) {
+      if (ui.nSel > 0 || ui.radioOn) {
         ui.applyFlags();
         ui.paint();
         ui.refresh();
@@ -390,12 +549,12 @@
     // set yet when a listener runs.
     ui.onSelected = function (e) {
       var d = e && e.detail;
-      if (!d || d.noradId == null || ui.nSel === 0) return;
+      if (!d || d.noradId == null || (ui.nSel === 0 && !ui.radioOn)) return;
       var rec = ui.lookup(d.noradId);
       if (!rec) return;
       var changed = false;
-      if (ui.forced && ui.forced !== rec && ui.mask[ui.forcedCat] === 0) {
-        ui.forced.hidden = true;
+      if (ui.forced && ui.forced !== rec && (ui.mask[ui.forcedCat] === 0 || ui.radioOn)) {
+        restoreHidden(ui.forced);
         changed = true;
       }
       if (ui.forced !== rec) {
@@ -426,8 +585,8 @@
         var named = ui.lookup(d.noradId);
         if (named && named !== ui.forced) return;
       }
-      var hide = ui.mask[ui.forcedCat] === 0;
-      if (hide) ui.forced.hidden = true;
+      var hide = ui.mask[ui.forcedCat] === 0 || ui.radioOn;
+      if (hide) restoreHidden(ui.forced);
       ui.forced = null;
       ui.forcedCat = -1;
       ui.paint();
@@ -484,6 +643,7 @@
     init: init,
     classify: classify,
     categories: CATEGORIES,
-    tally: tally
+    tally: tally,
+    radioIds: radioIds
   };
 })(typeof window !== 'undefined' ? window : this);

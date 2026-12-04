@@ -1,0 +1,59 @@
+[
+ {
+  "latitude": 48.2,
+  "longitude": 16.400002,
+  "utc_offset_seconds": 0,
+  "current": {
+   "time": "2026-11-24T08:00",
+   "interval": 3600,
+   "us_aqi": 34,
+   "pm2_5": 8.0,
+   "pm10": 8.9,
+   "ozone": 50.0,
+   "alder_pollen": 0.0,
+   "birch_pollen": 0.0,
+   "grass_pollen": 0.0,
+   "mugwort_pollen": 0.0,
+   "olive_pollen": 0.0,
+   "ragweed_pollen": 0.0
+  }
+ },
+ {
+  "latitude": 40.4,
+  "longitude": -3.6999989,
+  "utc_offset_seconds": 0,
+  "current": {
+   "time": "2026-11-24T08:00",
+   "interval": 3600,
+   "us_aqi": 59,
+   "pm2_5": 20.4,
+   "pm10": 26.5,
+   "ozone": 1.0,
+   "alder_pollen": 0.0,
+   "birch_pollen": 0.0,
+   "grass_pollen": 0.0,
+   "mugwort_pollen": 0.7,
+   "olive_pollen": 0.0,
+   "ragweed_pollen": 0.0
+  }
+ },
+ {
+  "latitude": 35.700005,
+  "longitude": 139.70001,
+  "utc_offset_seconds": 0,
+  "current": {
+   "time": "2026-11-24T08:00",
+   "interval": 3600,
+   "us_aqi": 69,
+   "pm2_5": 10.0,
+   "pm10": 11.2,
+   "ozone": 58.0,
+   "alder_pollen": null,
+   "birch_pollen": null,
+   "grass_pollen": null,
+   "mugwort_pollen": null,
+   "olive_pollen": null,
+   "ragweed_pollen": null
+  }
+ }
+]

@@ -1,0 +1,33 @@
+{
+ "displayFieldName": "NICE_NAME",
+ "features": [
+  {
+   "attributes": {
+    "SRC_DATE": 20260112,
+    "SRC_DATE2": 1768176000000,
+    "SRC_RES": 0.34,
+    "SRC_ACC": 8.47,
+    "SRC_DESC": "LG06",
+    "NICE_NAME": "Vivid Mosaic Metro",
+    "NICE_DESC": "Vantor",
+    "MinMapLevel": 12,
+    "MaxMapLevel": 19,
+    "DrawOrder": 80
+   }
+  },
+  {
+   "attributes": {
+    "SRC_DATE": null,
+    "SRC_DATE2": null,
+    "SRC_RES": 15,
+    "SRC_ACC": 12,
+    "SRC_DESC": "TerraColor NextGen",
+    "NICE_NAME": "TerraColor NextGen",
+    "NICE_DESC": "Earthstar Geographics",
+    "MinMapLevel": 0,
+    "MaxMapLevel": 11,
+    "DrawOrder": 70
+   }
+  }
+ ]
+}

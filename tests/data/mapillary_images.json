@@ -1,0 +1,37 @@
+{
+ "data": [
+  {
+   "id": "498763468214164",
+   "geometry": {"type": "Point", "coordinates": [2.35121, 48.85712]},
+   "captured_at": 1623753612000,
+   "compass_angle": 87.4,
+   "is_pano": true,
+   "sequence": "Wg4KvsJqh5pZf3nTzHdQxL",
+   "thumb_1024_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-pano-1024.jpg?stp=s1024x512&ccb=10-5",
+   "thumb_2048_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-pano-2048.jpg?stp=s2048x1024&ccb=10-5",
+   "creator": {"username": "parisstreets", "id": "102731908765432"}
+  },
+  {
+   "id": "312548796950211",
+   "geometry": {"type": "Point", "coordinates": [2.35148, 48.85719]},
+   "captured_at": 1623753614000,
+   "compass_angle": 88.1,
+   "is_pano": false,
+   "sequence": "Wg4KvsJqh5pZf3nTzHdQxL",
+   "thumb_1024_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-flat-1024.jpg?stp=s1024x768&ccb=10-5",
+   "thumb_2048_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-flat-2048.jpg?stp=s2048x1536&ccb=10-5",
+   "creator": {"username": "parisstreets", "id": "102731908765432"}
+  },
+  {
+   "id": "1187349205301658",
+   "geometry": {"type": "Point", "coordinates": [2.34902, 48.85844]},
+   "captured_at": 1561368221500,
+   "compass_angle": 211.0,
+   "is_pano": false,
+   "sequence": "pQ7rL0xYbN2cVmK8aEoTsW",
+   "thumb_1024_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-old-1024.jpg?stp=s1024x768&ccb=10-5",
+   "thumb_2048_url": "https://scontent.xx.fbcdn.net/m1/v/t6/An-old-2048.jpg?stp=s2048x1536&ccb=10-5",
+   "creator": {"username": "rivegauche", "id": "118845672009871"}
+  }
+ ]
+}

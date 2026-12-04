@@ -676,17 +676,18 @@ def test_focus_expands_the_panel_and_focuses_the_input(tmp_path):
         S.init(k.ctx);
         var panel = k.ctx.mount.children[0];
         var head = panel.children[0];
-        var click = head.fire('click', { target: head });
-        var collapsed = panel.has('collapsed');
+        head.fire('click', { target: head });  // the page's one listener handles it
+        var untouched = !panel.has('collapsed');
+        panel.classList.add('collapsed');
         var focused = S.focus();
-        out({ before: before, collapsed: collapsed, stoppedClick: click.stopped,
+        out({ before: before, untouched: untouched,
               afterCollapsed: panel.has('collapsed'), focused: focused,
               inputFocused: input(k.ctx).focused });
         """,
         tmp_path,
     )
     assert info["before"] is False
-    assert info["collapsed"] is True and info["stoppedClick"] is True
+    assert info["untouched"] is True
     assert info["afterCollapsed"] is False
     assert info["focused"] is True and info["inputFocused"] is True
 

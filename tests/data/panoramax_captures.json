@@ -1,0 +1,460 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "68b200d4-37f6-4d43-8053-e2c0776a2dbe",
+   "type": "Feature",
+   "collection": "954246df-032d-43c3-8cf9-25151538dc3b",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.3482279,
+     48.8584329
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "f72b1f8f-ad61-46cb-8d05-1dae136919f6",
+     "name": "tdelmas",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2024-10-07T05:51:14+00:00",
+    "view:azimuth": 24,
+    "pers:interior_orientation": {
+     "camera_model": "Max",
+     "focal_length": 3.0,
+     "field_of_view": 360,
+     "camera_manufacturer": "GoPro",
+     "sensor_array_dimensions": [
+      5760,
+      2880
+     ]
+    },
+    "license": "etalab-2.0",
+    "geovisio:producer": "tdelmas"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/68/b2/00/d4/37f6-4d43-8053-e2c0776a2dbe.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/68/b2/00/d4/37f6-4d43-8053-e2c0776a2dbe/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/68/b2/00/d4/37f6-4d43-8053-e2c0776a2dbe/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "5b472648-0e82-4834-90f0-2ebf115a6ce9",
+   "type": "Feature",
+   "collection": "b0bee38e-c4bd-4e41-891a-fd0544586090",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348214013,
+     48.858440633
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "title": "License for this object (CC-BY-SA-4.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "cadc3371-ef95-45f1-9fe9-205e09be343e",
+     "name": "Lejun",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-12-02T13:56:20.579000+00:00",
+    "view:azimuth": 107,
+    "pers:interior_orientation": {
+     "camera_model": "MAX2",
+     "focal_length": 1.45,
+     "field_of_view": 360,
+     "camera_manufacturer": "GoPro",
+     "sensor_array_dimensions": [
+      7680,
+      3840
+     ]
+    },
+    "license": "CC-BY-SA-4.0",
+    "geovisio:producer": "Lejun"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax.openstreetmap.fr/images/5b/47/26/48/0e82-4834-90f0-2ebf115a6ce9.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/5b/47/26/48/0e82-4834-90f0-2ebf115a6ce9/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/5b/47/26/48/0e82-4834-90f0-2ebf115a6ce9/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "1f7ae4fd-521f-4e00-b112-6c4d1d68fbd6",
+   "type": "Feature",
+   "collection": "131d48f7-16d7-4a94-bc5d-53a1dd87aa11",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348186905,
+     48.858432395
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "38676669-edf7-4831-9bc9-f90ec9da63d9",
+     "name": "immergis",
+     "roles": [
+      "producer"
+     ]
+    },
+    {
+     "name": "Immergis pour la Ville de Paris",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-07-21T13:08:43.115000+00:00",
+    "view:azimuth": 21,
+    "pers:interior_orientation": {
+     "camera_model": "imajbox 3TX+",
+     "focal_length": 6.5,
+     "field_of_view": 95,
+     "camera_manufacturer": "IMAJING",
+     "sensor_array_dimensions": [
+      4096,
+      2160
+     ]
+    },
+    "license": "etalab-2.0",
+    "geovisio:producer": "immergis"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/1f/7a/e4/fd/521f-4e00-b112-6c4d1d68fbd6.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/1f/7a/e4/fd/521f-4e00-b112-6c4d1d68fbd6/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/1f/7a/e4/fd/521f-4e00-b112-6c4d1d68fbd6/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "e189f890-03de-45c8-94c9-0335c169ba96",
+   "type": "Feature",
+   "collection": "490d372c-b303-40cf-8fef-568e058377a2",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.3482744,
+     48.8584386
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "8b981888-f13f-4ff7-a4c2-74ff877164c6",
+     "name": "retiolus",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2023-04-16T12:59:50+00:00",
+    "view:azimuth": 341,
+    "pers:interior_orientation": {
+     "camera_model": "HERO10 Black",
+     "focal_length": 2.71,
+     "field_of_view": 97,
+     "camera_manufacturer": "GoPro",
+     "sensor_array_dimensions": [
+      5568,
+      4176
+     ]
+    },
+    "license": "etalab-2.0",
+    "geovisio:producer": "retiolus"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/e1/89/f8/90/03de-45c8-94c9-0335c169ba96.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/e1/89/f8/90/03de-45c8-94c9-0335c169ba96/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/e1/89/f8/90/03de-45c8-94c9-0335c169ba96/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "f4871548-6024-4435-8849-392267180c08",
+   "type": "Feature",
+   "collection": "600d5cee-5328-4dd4-8838-5f27ef85aa59",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348174684,
+     48.858445441
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "38676669-edf7-4831-9bc9-f90ec9da63d9",
+     "name": "immergis",
+     "roles": [
+      "producer"
+     ]
+    },
+    {
+     "name": "Immergis pour la Ville de Paris",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-05-08T09:59:35.271000+00:00",
+    "view:azimuth": 20,
+    "pers:interior_orientation": {
+     "camera_model": "imajbox 360 HD",
+     "field_of_view": 360,
+     "camera_manufacturer": "IMAJING",
+     "sensor_array_dimensions": [
+      12288,
+      6144
+     ]
+    },
+    "license": "etalab-2.0",
+    "geovisio:producer": "immergis"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/f4/87/15/48/6024-4435-8849-392267180c08.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/f4/87/15/48/6024-4435-8849-392267180c08/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/f4/87/15/48/6024-4435-8849-392267180c08/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "ff0d1ca4-f78d-4bec-b827-af805ac61082",
+   "type": "Feature",
+   "collection": "9299455a-53c6-4bde-be4c-677366f3946b",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348176736,
+     48.858456099
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://alliance.numerique.gouv.fr/licence-ouverte-open-licence/",
+     "title": "License for this object (etalab-2.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "38676669-edf7-4831-9bc9-f90ec9da63d9",
+     "name": "immergis",
+     "roles": [
+      "producer"
+     ]
+    },
+    {
+     "name": "Immergis pour la Ville de Paris",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-08-14T03:51:34.393000+00:00",
+    "view:azimuth": 22,
+    "pers:interior_orientation": {
+     "camera_model": "imajbox 3TX+",
+     "focal_length": 6.5,
+     "field_of_view": 95,
+     "camera_manufacturer": "IMAJING",
+     "sensor_array_dimensions": [
+      4096,
+      2160
+     ]
+    },
+    "license": "etalab-2.0",
+    "geovisio:producer": "immergis"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/main-pictures/ff/0d/1c/a4/f78d-4bec-b827-af805ac61082.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/ff/0d/1c/a4/f78d-4bec-b827-af805ac61082/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax-storage-public-fast.s3.gra.perf.cloud.ovh.net/derivates/ff/0d/1c/a4/f78d-4bec-b827-af805ac61082/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "f89af52f-30f7-4636-93fe-aceba40380eb",
+   "type": "Feature",
+   "collection": "f842e7c2-53f5-41ea-b221-4c1ee8ad5d9d",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348076808,
+     48.858679238
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "title": "License for this object (CC-BY-SA-4.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "0a5d5370-cc2c-426e-bef7-b9bda806062b",
+     "name": "Nzau",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2024-07-03T11:36:00.920000+00:00",
+    "view:azimuth": 242,
+    "pers:interior_orientation": {
+     "camera_model": "HERO10 Black",
+     "camera_manufacturer": "GoPro",
+     "sensor_array_dimensions": [
+      2704,
+      1520
+     ]
+    },
+    "license": "CC-BY-SA-4.0",
+    "geovisio:producer": "Nzau"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax.openstreetmap.fr/images/f8/9a/f5/2f/30f7-4636-93fe-aceba40380eb.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/f8/9a/f5/2f/30f7-4636-93fe-aceba40380eb/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/f8/9a/f5/2f/30f7-4636-93fe-aceba40380eb/thumb.jpg"
+    }
+   }
+  },
+  {
+   "id": "f5d45b6c-296e-4843-b0d3-bdb1a2d21108",
+   "type": "Feature",
+   "collection": "baafd2b7-3d4c-4605-ae87-5161ecaa9831",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.348186111,
+     48.858730556
+    ]
+   },
+   "links": [
+    {
+     "rel": "license",
+     "href": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "title": "License for this object (CC-BY-SA-4.0)"
+    }
+   ],
+   "providers": [
+    {
+     "id": "1b59c477-9035-4c46-9d4f-5615ca03cce9",
+     "name": "cquest",
+     "roles": [
+      "producer"
+     ]
+    }
+   ],
+   "properties": {
+    "datetime": "2025-09-14T09:35:29+00:00",
+    "view:azimuth": 297,
+    "pers:interior_orientation": {
+     "camera_model": "iPhone 16 Pro",
+     "focal_length": 6.764999865652793,
+     "field_of_view": 74,
+     "camera_manufacturer": "Apple",
+     "sensor_array_dimensions": [
+      5712,
+      4284
+     ]
+    },
+    "license": "CC-BY-SA-4.0",
+    "geovisio:producer": "cquest"
+   },
+   "assets": {
+    "hd": {
+     "href": "https://panoramax.openstreetmap.fr/images/f5/d4/5b/6c/296e-4843-b0d3-bdb1a2d21108.jpg"
+    },
+    "sd": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/f5/d4/5b/6c/296e-4843-b0d3-bdb1a2d21108/sd.jpg"
+    },
+    "thumb": {
+     "href": "https://panoramax.openstreetmap.fr/derivates/f5/d4/5b/6c/296e-4843-b0d3-bdb1a2d21108/thumb.jpg"
+    }
+   }
+  }
+ ]
+}

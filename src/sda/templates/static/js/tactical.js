@@ -133,6 +133,7 @@
       collection: scene.primitives.add(new Cesium.PrimitiveCollection())
     };
     store.collection.show = false;
+    if (typeof SDAPhotoRule !== 'undefined') SDAPhotoRule.own(store.collection);
 
     store.setShow = function (visible) { store.collection.show = !!visible; };
 

@@ -3,7 +3,22 @@
     Start the SDA server with the keys this app understands, then open the globe.
 
 .DESCRIPTION
-    Keys are kept in the Windows user environment, never in a file in this repo.
+    Keys are kept in the Windows user environment, never in a file in this repo,
+    except the two map keys (Cesium ion and Google Maps). Every later process of
+    yours inherits a user variable, so those two are kept in a DPAPI file under
+    %LOCALAPPDATA%\sda\keys that only your Windows account can open, and they
+    reach the one server this script starts only with -UseMapKeys: as a line on
+    its standard input, next to a secret made for this run. They are never in an
+    environment variable, never on a command line and never printed. The page
+    this script opens carries the secret after the # in its address, which a
+    browser does not send, and the server gives the keys to nobody without it.
+    Another program running as you can still read the file, the server's memory
+    and the browser's: this stops other users, other sites, tunnels and programs
+    that merely inherit an environment.
+
+    A map key saved by an older version of this script is still a user variable.
+    It is not used; -MoveKeys moves it into the file and removes the variable.
+
     A shell that was already open when a key was saved does not see it, so this
     script reads each one from the user store and hands it to the server itself.
     The user store is the source of truth: a corrected key takes effect in the
@@ -39,6 +54,18 @@
     Hand the stored paid keys to the server. Without it a paid key never reaches
     the server, even if one is already set in the calling shell.
 
+.PARAMETER UseMapKeys
+    Hand the stored map keys to the server, and open the page that may ask for
+    them. Google's and Cesium's content still draws only once you turn it on in
+    that tab. The Google key needs -AllowPaid as well.
+
+.PARAMETER MoveKeys
+    Move a map key an older version saved as a user variable into the DPAPI
+    file, remove the variable, then exit.
+
+.PARAMETER KeyStore
+    The folder of the DPAPI files. Default: %LOCALAPPDATA%\sda\keys.
+
 .PARAMETER Port
     Port to bind. Default: the first free port from 8010 to 8019. Port 8000 is
     used only when you pass -Port 8000, so a Docker container that has not
@@ -47,6 +74,11 @@
 
 .PARAMETER NoBrowser
     Do not open the globe in the default browser.
+
+.PARAMETER NoCameraImport
+    Skip the one-time camera catalog import. Without the flag, a missing catalog
+    (cameras.sqlite under SDA_CAMERA_DIR, else %LOCALAPPDATA%\sda\cameras) is built
+    once before the server starts: about 100 MB downloaded from GitHub, a minute or two.
 
 .EXAMPLE
     .\scripts\launch.ps1 -SetKeys
@@ -59,13 +91,18 @@ param(
     [switch]$SetKeys,
     [switch]$Status,
     [switch]$AllowPaid,
+    [switch]$UseMapKeys,
+    [switch]$MoveKeys,
+    [string]$KeyStore = '',
     [int]$Port = 0,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$NoCameraImport
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Python = Join-Path $RepoRoot '.venv\Scripts\python.exe'
+if (-not $KeyStore) { $KeyStore = Join-Path $env:LOCALAPPDATA 'sda\keys' }
 $OllamaUrl = 'http://127.0.0.1:11434'
 # -WhatIf is honored through $DryRun. Leaving the preference on would make every
 # cmdlet below echo "What if" lines, module auto-loading included.
@@ -77,17 +114,24 @@ $WhatIfPreference = $false
 # money, and it runs in full without any of them (NASA and Esri basemaps,
 # keyless feeds, a local Ollama model for the agent).
 $Keys = @(
-    @{ Name = 'GOOGLE_MAPS_API_KEY';   Cost = 'PAID'; Secret = $true;  Unlocks = 'Google Photorealistic 3D Tiles on the globe';   From = 'console.cloud.google.com: needs billing, enable "Map Tiles API", then Credentials' }
-    @{ Name = 'CESIUM_ION_TOKEN';      Cost = 'free'; Secret = $true;  Unlocks = 'Cesium World Terrain on the globe';             From = 'ion.cesium.com/tokens (free community account)' }
+    @{ Name = 'GOOGLE_MAPS_API_KEY';   Cost = 'PAID'; Secret = $true;  Map = $true; Unlocks = 'Google Photorealistic 3D Tiles on the globe';   From = 'console.cloud.google.com: needs billing, enable "Map Tiles API", then Credentials' }
+    @{ Name = 'CESIUM_ION_TOKEN';      Cost = 'free'; Secret = $true;  Map = $true; Unlocks = 'Cesium World Terrain, and Google Photorealistic 3D cities through ion (3D cities)'; From = 'ion.cesium.com/tokens (free community account)' }
     @{ Name = 'ANTHROPIC_API_KEY';     Cost = 'PAID'; Secret = $true;  Unlocks = 'agent chat (POST /agent/chat) through Claude';  From = 'console.anthropic.com, billed per token' }
     @{ Name = 'OPENAI_API_KEY';        Cost = 'PAID'; Secret = $true;  Unlocks = 'agent chat through an OpenAI-compatible API';   From = 'platform.openai.com, OpenRouter or Groq, billed per token' }
     @{ Name = 'FIRMS_MAP_KEY';         Cost = 'free'; Secret = $true;  Unlocks = 'NASA fire detections feed';                     From = 'firms.modaps.eosdis.nasa.gov/api/map_key' }
-    @{ Name = 'AISSTREAM_API_KEY';     Cost = 'free'; Secret = $true;  Unlocks = 'ship positions feed';                           From = 'aisstream.io' }
-    @{ Name = 'OPENSKY_CLIENT_ID';     Cost = 'free'; Secret = $false; Unlocks = 'authenticated OpenSky flights (higher limits)'; From = 'opensky-network.org account, API client' }
+    @{ Name = 'TOMTOM_API_KEY';        Cost = 'free'; Secret = $true;  Unlocks = 'live traffic speeds on the globe (Traffic, transit and air panel)'; From = 'developer.tomtom.com (free, no card; the simulated traffic layer works without it)' }
+    @{ Name = 'AISSTREAM_API_KEY';     Cost = 'free'; Secret = $true;  Unlocks = 'ship positions feed, maritime chokepoints and dark ships'; From = 'aisstream.io' }
+    @{ Name = 'MAPILLARY_TOKEN';       Cost = 'free'; Secret = $true;  Unlocks = 'Mapillary street-level pictures beside Panoramax'; From = 'mapillary.com/dashboard/developers, client token (optional; Panoramax works without it)' }
+    @{ Name = 'ADSBLOL_API_KEY';       Cost = 'free'; Secret = $true;  Unlocks = 'adsb.lol beyond 500 keyless requests a day (aviation intel)'; From = 'adsb.lol (optional; the overlay works without it)' }
+    @{ Name = 'ACLED_EMAIL';           Cost = 'free'; Secret = $false; Unlocks = 'ACLED political violence events on the conflict layer'; From = 'acleddata.com account (optional; the layer works without it)' }
+    @{ Name = 'ACLED_PASSWORD';        Cost = 'free'; Secret = $true;  Unlocks = 'pairs with ACLED_EMAIL';                        From = 'same account' }
+    @{ Name = 'OPENSKY_CLIENT_ID';     Cost = 'free'; Secret = $false; Unlocks = 'OpenSky flights, only with SDA_OPENSKY=1 (their terms: non-profit research)'; From = 'opensky-network.org account, API client' }
     @{ Name = 'OPENSKY_CLIENT_SECRET'; Cost = 'free'; Secret = $true;  Unlocks = 'pairs with OPENSKY_CLIENT_ID';                  From = 'same page as the client id' }
     @{ Name = 'SDA_SPACETRACK_USER';   Cost = 'free'; Secret = $false; Unlocks = 'Space-Track GP, TIP and CDM pulls';             From = 'space-track.org account' }
     @{ Name = 'SDA_SPACETRACK_PASS';   Cost = 'free'; Secret = $true;  Unlocks = 'pairs with SDA_SPACETRACK_USER';                From = 'space-track.org account' }
+    @{ Name = 'LINZ_API_KEY';          Cost = 'free'; Secret = $true;  Unlocks = 'New Zealand land parcels on the globe (Parcels and zoning panel)'; From = 'data.linz.govt.nz, free account, then API keys (optional; other countries work without it)' }
     @{ Name = 'SDA_WEBHOOK_URLS';      Cost = 'free'; Secret = $true;  Unlocks = 'alert delivery to Slack, Discord or a webhook'; From = 'your chat tool, comma separated' }
+    @{ Name = 'SDA_CONTACT_URL';       Cost = 'free'; Secret = $false; Unlocks = 'aircraft photos on the card (planespotters.net asks servers for a contact)'; From = 'a URL or email of yours that reaches you (optional; the card works without it)' }
 )
 
 # Every process-environment change goes through Set-ProcessEnv so the previous
@@ -123,14 +167,142 @@ function Restore-ProcessEnv {
     $script:EnvPrev.Clear()
 }
 
+# The user's environment, behind two functions so a test can stand in for it.
+function Get-UserVariable([string]$Name) { return [Environment]::GetEnvironmentVariable($Name, 'User') }
+function Set-UserVariable([string]$Name, $Value) { [Environment]::SetEnvironmentVariable($Name, $Value, 'User') }
+
 function Get-StoredValue([string]$Name) {
     # The user store is the source of truth, so a corrected key wins in a terminal
     # that inherited the old one. A variable only this shell has is the fallback.
-    foreach ($scope in 'User', 'Process') {
-        $value = [Environment]::GetEnvironmentVariable($Name, $scope)
+    foreach ($value in (Get-UserVariable $Name), [Environment]::GetEnvironmentVariable($Name, 'Process')) {
         if (-not [string]::IsNullOrWhiteSpace($value)) { return $value.Trim() }
     }
     return $null
+}
+
+# ---- the map keys: one DPAPI file each, locked to this Windows account ----
+
+# Where an older version of this script saved a map key as a user variable.
+$OldMapNames = @{ CESIUM_ION_TOKEN = 'CESIUM_ION_TOKEN'; GOOGLE_MAPS_API_KEY = 'SDA_STORED_GOOGLE_MAPS_API_KEY' }
+
+function Get-MapKeyPath([string]$Name) { return Join-Path $KeyStore "$Name.dpapi" }
+
+function Test-MapKey([string]$Name) { return Test-Path -LiteralPath (Get-MapKeyPath $Name) }
+
+function Protect-Path([string]$Path) {
+    # Full control for this account, nothing inherited and nobody else listed.
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.PSIsContainer) {
+        $acl = New-Object Security.AccessControl.DirectorySecurity
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    } else {
+        $acl = New-Object Security.AccessControl.FileSecurity
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Allow')
+    }
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule($rule)
+    if ($item.PSObject.Methods['SetAccessControl']) {
+        $item.SetAccessControl($acl)
+    } else {
+        [IO.FileSystemAclExtensions]::SetAccessControl($item, $acl)
+    }
+}
+
+function Write-MapKey([string]$Name, [string]$Value) {
+    Add-Type -AssemblyName System.Security
+    if (-not (Test-Path -LiteralPath $KeyStore)) { New-Item -ItemType Directory -Path $KeyStore -Force | Out-Null }
+    Protect-Path $KeyStore
+    $plain = [Text.Encoding]::UTF8.GetBytes($Value)
+    $sealed = [Security.Cryptography.ProtectedData]::Protect($plain, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+    $path = Get-MapKeyPath $Name
+    [IO.File]::WriteAllBytes($path, $sealed)
+    Protect-Path $path
+}
+
+function Read-MapKey([string]$Name) {
+    $path = Get-MapKeyPath $Name
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    Add-Type -AssemblyName System.Security
+    $plain = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($path), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+    return [Text.Encoding]::UTF8.GetString($plain).Trim()
+}
+
+function Get-OldMapKeys {
+    # Names only.
+    foreach ($key in $Keys | Where-Object { $_.Map }) {
+        $old = $OldMapNames[$key.Name]
+        if (Get-UserVariable $old) { [pscustomobject]@{ Name = $key.Name; Old = $old } }
+    }
+}
+
+function Show-OldMapKeys {
+    foreach ($found in @(Get-OldMapKeys)) {
+        Write-Host "$($found.Old) is saved as a user variable, which every program you start inherits. This run does not use it. To move it into the locked file and remove the variable: .\scripts\launch.ps1 -MoveKeys"
+    }
+    if (Get-UserVariable 'GOOGLE_MAPS_API_KEY') {
+        Write-Host 'GOOGLE_MAPS_API_KEY is a user variable of yours, perhaps for another program. This app does not use it; -SetKeys saves one for this app.'
+    }
+}
+
+function Move-MapKeys {
+    $old = @(Get-OldMapKeys)
+    if (-not $old) { Write-Host 'No map key is saved as a user variable: nothing to move.'; return }
+    foreach ($found in $old) {
+        $value = "$(Get-UserVariable $found.Old)".Trim()
+        if ($DryRun) { Write-Host "WhatIf: $($found.Old) would be moved; nothing is changed."; continue }
+        if (Test-MapKey $found.Name) {
+            Write-Host "$($found.Name) is already in the locked file, and that one is kept. The variable is removed."
+        } else {
+            Write-MapKey $found.Name $value
+            # The variable goes only once the file reads back the same.
+            if ((Read-MapKey $found.Name) -cne $value) { throw "$($found.Name) did not read back from the locked file; the variable is left as it was." }
+            Write-Host "$($found.Name) is in the locked file."
+        }
+        Set-UserVariable $found.Old $null
+        Write-Host "The user variable $($found.Old) is gone. Programs already running keep their copy until they end."
+    }
+}
+
+function New-LaunchSecret {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+}
+
+function Start-Server($Resolved, [string]$Secret) {
+    # The map keys go down the server's standard input, so they are in no environment
+    # and on no command line, not even the venv shim's.
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $Python
+    $info.Arguments = '-m sda.api'
+    $info.WorkingDirectory = $RepoRoot
+    $info.UseShellExecute = $false
+    foreach ($name in 'CESIUM_ION_TOKEN', 'GOOGLE_MAPS_API_KEY', 'SDA_STORED_GOOGLE_MAPS_API_KEY') {
+        $info.EnvironmentVariables.Remove($name)
+    }
+    $info.EnvironmentVariables.Remove('SDA_KEYS_STDIN')
+    if ($Secret) {
+        $info.EnvironmentVariables['SDA_KEYS_STDIN'] = '1'
+        $info.RedirectStandardInput = $true
+    }
+    $started = [Diagnostics.Process]::Start($info)
+    if ($Secret) {
+        $line = @{ launch = $Secret }
+        foreach ($item in $Resolved | Where-Object { $_.Handed }) { $line[$item.Name] = Read-MapKey $item.Name }
+        $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $line -Compress) + "`n")
+        $started.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $started.StandardInput.BaseStream.Flush()
+        $started.StandardInput.Close()
+    }
+    return $started
+}
+
+function Get-PageAddress([string]$Url, [string]$Secret) {
+    # After the #: a browser does not send it, so it is in no request and no log.
+    if ($Secret) { return "$Url/worldview#launch=$Secret" }
+    return "$Url/worldview"
 }
 
 function Get-StoreName($Key) {
@@ -147,8 +319,15 @@ function Resolve-Keys {
         $item = [pscustomobject]@{
             Name = $key.Name; Cost = $key.Cost; Unlocks = $key.Unlocks
             Stored = $false; Ambient = $false; Present = $false; Withheld = $false; Value = $null
+            Map = [bool]$key.Map; Handed = $false
         }
-        if ($key.Cost -eq 'PAID') {
+        if ($key.Map) {
+            # Presence only: the file is opened when the server starts, and not before.
+            $item.Stored = Test-MapKey $key.Name
+            $item.Present = $item.Stored
+            $item.Handed = $item.Stored -and $UseMapKeys -and ($key.Cost -ne 'PAID' -or $AllowPaid)
+            $item.Withheld = $item.Stored -and -not $item.Handed
+        } elseif ($key.Cost -eq 'PAID') {
             $stored = Get-StoredValue (Get-StoreName $key)
             $ambient = Get-StoredValue $key.Name
             $item.Stored = [bool]$stored
@@ -173,7 +352,8 @@ function Test-Key([string]$Name, [string]$Value) {
     # check: every endpoint that accepts it is a billable request.
     $request = $null
     switch ($Name) {
-        'CESIUM_ION_TOKEN'    { $request = @{ Uri = "https://api.cesium.com/v1/assets/1/endpoint?access_token=$Value" } }
+        # A token restricted to the page's URL answers only a request that names that page.
+        'CESIUM_ION_TOKEN'    { $request = @{ Uri = "https://api.cesium.com/v1/assets/1/endpoint?access_token=$Value"; Headers = @{ 'Referer' = "http://127.0.0.1:$(if ($Port) { $Port } else { 8010 })/" } } }
         'ANTHROPIC_API_KEY'   { $request = @{ Uri = 'https://api.anthropic.com/v1/models'; Headers = @{ 'x-api-key' = $Value; 'anthropic-version' = '2023-06-01' } } }
     }
     if (-not $request) { return 'unchecked' }
@@ -217,7 +397,9 @@ function Show-Status($Resolved) {
     foreach ($item in $Resolved) {
         $state = if ($item.Present) { 'set' } else { '-' }
         $note = ''
-        if ($item.Cost -eq 'PAID') {
+        if ($item.Map) {
+            $note = if (-not $item.Present) { '' } elseif ($item.Handed) { '  [locked file; handed over]' } else { '  [locked file; withheld]' }
+        } elseif ($item.Cost -eq 'PAID') {
             $where = if ($item.Stored) { 'stored' } elseif ($item.Ambient) { 'own name only' } else { 'not stored' }
             $fate = if (-not $item.Present) { '' } elseif ($item.Withheld) { '; withheld' } else { '; handed over' }
             $note = "  [$where$fate]"
@@ -227,16 +409,25 @@ function Show-Status($Resolved) {
     $model = Get-AgentModel
     $ollama = if ($model) { "running, agent will use $model" } else { 'not running, or no tool-calling model pulled' }
     Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'local Ollama', '', 'free', $ollama)
+    # Presence of the CLI only: nothing about sign-in or credentials is read or shown.
+    $claudeCli = Get-Command claude -ErrorAction SilentlyContinue
+    $claudeNote = if ($claudeCli) { 'installed; the owner-only assistant answers on your Claude plan' } else { 'not installed, so the owner-only assistant is off' }
+    Write-Host ('{0,-22} {1,-4} {2,-5} {3}' -f 'claude CLI', '', 'plan', $claudeNote)
 
     $paidAgent = @($Resolved | Where-Object { $_.Value -and ($_.Name -eq 'ANTHROPIC_API_KEY' -or $_.Name -eq 'OPENAI_API_KEY') })
     if (-not $model -and -not $paidAgent) {
         Write-Host 'Agent chat is off. Turn it on with: ollama pull llama3.1  (or save a paid key with -SetKeys and pass -AllowPaid)'
     }
-    $withheld = @($Resolved | Where-Object { $_.Withheld } | ForEach-Object { $_.Name })
+    $mapKept = @($Resolved | Where-Object { $_.Map -and $_.Withheld } | ForEach-Object { $_.Name })
+    if ($mapKept) {
+        Write-Host "Map keys stored but withheld from the server: $($mapKept -join ', '). -UseMapKeys hands them over (Google's needs -AllowPaid too)."
+    }
+    Show-OldMapKeys
+    $withheld = @($Resolved | Where-Object { $_.Withheld -and -not $_.Map } | ForEach-Object { $_.Name })
     if ($withheld) {
         Write-Host "Paid keys stored or present but withheld from the server: $($withheld -join ', '). -AllowPaid turns them on."
     }
-    $canBill = @($Resolved | Where-Object { $_.Cost -eq 'PAID' -and $_.Value } | ForEach-Object { $_.Name })
+    $canBill = @($Resolved | Where-Object { $_.Cost -eq 'PAID' -and ($_.Value -or $_.Handed) } | ForEach-Object { $_.Name })
     if ($canBill) {
         Write-Host "Can bill on this run: $($canBill -join ', ')"
     } else {
@@ -250,7 +441,9 @@ function Read-Keys {
     Write-Host 'Enter each key, or press Enter to keep what is stored. Secret values are not echoed.'
     foreach ($key in $Keys) {
         $store = Get-StoreName $key
-        $current = if ($key.Cost -eq 'PAID') {
+        $current = if ($key.Map) {
+            if (Test-MapKey $key.Name) { 'in the locked file' } else { 'not stored' }
+        } elseif ($key.Cost -eq 'PAID') {
             if (Get-StoredValue $store) { 'stored' }
             elseif (Get-StoredValue $key.Name) { 'not stored, but present under its own name' }
             else { 'not stored' }
@@ -260,7 +453,8 @@ function Read-Keys {
         Write-Host ''
         Write-Host "$($key.Name) ($current, $($key.Cost)): $($key.Unlocks)"
         Write-Host "  from: $($key.From)"
-        if ($key.Cost -eq 'PAID') { Write-Host "  saved as $store, and handed to the server only with -AllowPaid" }
+        if ($key.Map) { Write-Host "  saved in $KeyStore, which only your Windows account can open, and handed to the server only with -UseMapKeys$(if ($key.Cost -eq 'PAID') { ' -AllowPaid' })" }
+        elseif ($key.Cost -eq 'PAID') { Write-Host "  saved as $store, and handed to the server only with -AllowPaid" }
         if ($key.Secret) {
             $secure = Read-Host '  value' -AsSecureString
             $value = (New-Object System.Net.NetworkCredential('', $secure)).Password
@@ -274,7 +468,7 @@ function Read-Keys {
             Write-Host '  not saved'
             continue
         }
-        [Environment]::SetEnvironmentVariable($store, $value, 'User')
+        if ($key.Map) { Write-MapKey $key.Name $value } else { Set-UserVariable $store $value }
         switch ($result) {
             'ok'        { Write-Host '  saved, accepted by the provider' }
             'unchecked' { Write-Host '  saved (no free check exists for this one)' }
@@ -321,6 +515,7 @@ function Find-Port {
     throw "No free port among: $($candidates -join ', ')"
 }
 
+if ($MoveKeys) { Move-MapKeys; return }
 $resolved = @(Resolve-Keys)
 if ($Status) { Show-Status $resolved; return }
 if (-not (Test-Path $Python)) { throw "No virtualenv at $Python. Create it and run: pip install -e ." }
@@ -337,6 +532,12 @@ try {
     Show-Status $resolved
 
     foreach ($item in $resolved) {
+        if ($item.Map) {
+            # Out of this shell for the run: the camera import and the browser start from here.
+            Set-ProcessEnv $item.Name $null
+            Set-ProcessEnv "SDA_STORED_$($item.Name)" $null
+            continue
+        }
         if ($item.Cost -eq 'PAID') {
             # The server never reads the private copy, so it does not get one.
             Set-ProcessEnv "SDA_STORED_$($item.Name)" $null
@@ -397,7 +598,9 @@ try {
         Write-Host "  Variables handed to the server: $($script:EnvHanded -join ', ')"
         $removed = if ($script:EnvRemoved.Count) { $script:EnvRemoved -join ', ' } else { 'none' }
         Write-Host "  Variables removed from its environment: $removed"
-        $withheld = @($resolved | Where-Object { $_.Withheld } | ForEach-Object { $_.Name })
+        $mapText = @($resolved | Where-Object { $_.Handed } | ForEach-Object { $_.Name })
+        Write-Host "  Map keys handed over on standard input: $(if ($mapText) { $mapText -join ', ' } else { 'none' })"
+        $withheld = @($resolved | Where-Object { $_.Withheld -and -not $_.Map } | ForEach-Object { $_.Name })
         $withheldText = if ($withheld) { "$($withheld -join ', ') (-AllowPaid turns them on)" } else { 'none' }
         Write-Host "  Paid keys withheld: $withheldText"
         return
@@ -409,7 +612,19 @@ try {
         for ($i = 0; $i -lt 40 -and (Get-Listener $boundPort); $i++) { Start-Sleep -Milliseconds 250 }
     }
 
-    $server = Start-Process -FilePath $Python -ArgumentList '-m', 'sda.api' -WorkingDirectory $RepoRoot -NoNewWindow -PassThru
+    if (-not $NoCameraImport) {
+        $camDir = [Environment]::GetEnvironmentVariable('SDA_CAMERA_DIR', 'Process')
+        if (-not $camDir) { $camDir = [Environment]::GetEnvironmentVariable('SDA_CAMERA_DIR', 'User') }
+        if (-not $camDir) { $camDir = Join-Path $env:LOCALAPPDATA 'sda\cameras' }
+        if (-not (Test-Path (Join-Path $camDir 'cameras.sqlite'))) {
+            Write-Host "No camera catalog in $camDir yet: importing it once (about 100 MB, -NoCameraImport skips this)"
+            & $Python -m sda.cameras import
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'Camera import failed; the CCTV layer will say so. The server starts anyway.' }
+        }
+    }
+
+    $secret = if ($UseMapKeys) { New-LaunchSecret } else { '' }
+    $server = Start-Server $resolved $secret
     try {
         $ready = $false
         for ($i = 0; $i -lt 60 -and -not $server.HasExited; $i++) {
@@ -423,7 +638,8 @@ try {
         }
         if (-not $ready) { throw "The server did not answer on $url/health" }
         Write-Host "Globe: $url/worldview   (Ctrl+C here stops the server)"
-        if (-not $NoBrowser) { Start-Process "$url/worldview" }
+        if (-not $NoBrowser) { Start-Process (Get-PageAddress $url $secret) }
+        elseif ($secret) { Write-Host 'The map keys need the page this script opens, so they stay unused with -NoBrowser.' }
         $server.WaitForExit()
     } finally {
         if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }

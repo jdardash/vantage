@@ -358,22 +358,22 @@
 
   var CSS = [
     '.ca-root { margin-top: 10px; font-size: 10px; }',
-    '.ca-block { padding: 8px 0; border-top: 1px solid rgba(255,176,0,0.12); }',
+    '.ca-block { padding: 8px 0; border-top: 1px solid rgba(138,180,248,0.12); }',
     '.ca-head { display: flex; gap: 6px; }',
-    '.ca-btn { flex: 1; background: rgba(255,176,0,0.08); color: var(--hud-color, #ffb000);',
-    '  border: 1px solid rgba(255,176,0,0.3); border-radius: 2px; padding: 5px 8px;',
+    '.ca-btn { flex: 1; background: rgba(138,180,248,0.08); color: var(--hud-color, #8ab4f8);',
+    '  border: 1px solid rgba(138,180,248,0.3); border-radius: 2px; padding: 5px 8px;',
     '  font-size: 10px; font-family: inherit; letter-spacing: 1px; cursor: pointer; }',
-    '.ca-btn:hover { background: rgba(255,176,0,0.18); }',
+    '.ca-btn:hover { background: rgba(138,180,248,0.18); }',
     '.ca-btn:disabled { opacity: 0.45; cursor: default; }',
     '.ca-clear { flex: 0 0 auto; }',
     '.ca-status, .ca-assume, .ca-note, .ca-cloudline, .ca-warn { margin-top: 6px;',
     '  line-height: 1.4; }',
     '.ca-status:empty { display: none; }',
     '.ca-error { color: #ff8800; }',
-    '.ca-assume, .ca-cloudline { color: var(--hud-dim, #7a5500); }',
+    '.ca-assume, .ca-cloudline { color: var(--hud-dim, #a5abb3); }',
     '.ca-warn { color: #ffc800; }',
     '.ca-row, .ca-opt { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }',
-    '.ca-k { flex: 0 0 74px; letter-spacing: 1px; color: var(--hud-dim, #7a5500); }',
+    '.ca-k { flex: 0 0 74px; letter-spacing: 1px; color: var(--hud-dim, #a5abb3); }',
     '.ca-v { flex: 1; font-weight: 600; }',
     '.ca-band { flex: 0 0 34px; font-size: 9px; text-align: right; }',
     '.ca-band-high { color: #ff8800; }',
@@ -381,10 +381,10 @@
     '.ca-band-low { color: #00cc44; }',
     '.ca-opt-dir { flex: 0 0 74px; }',
     '.ca-opt-dv { flex: 0 0 76px; font-weight: 600; }',
-    '.ca-opt-lead { flex: 1; color: var(--hud-dim, #7a5500); }',
+    '.ca-opt-lead { flex: 1; color: var(--hud-dim, #a5abb3); }',
     '.ca-opt-miss { flex: 0 0 52px; text-align: right; }',
     '.ca-best .ca-opt-dv { color: #00cc44; }',
-    '.ca-static { color: var(--hud-dim, #7a5500); }'
+    '.ca-static { color: var(--hud-dim, #a5abb3); }'
   ].join('\n');
 
   function el(tag, className, content) {

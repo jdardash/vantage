@@ -1,0 +1,44 @@
+{
+ "version": 0.6,
+ "generator": "Overpass API 0.7.62.11 87bfad18",
+ "osm3s": {
+  "timestamp_osm_base": "2026-11-24T02:58:30Z",
+  "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+ },
+ "elements": [
+  {
+   "type": "node",
+   "id": 2882629539,
+   "lat": 12.0075651,
+   "lon": 8.5394529,
+   "tags": {
+    "amenity": "fast_food",
+    "name": "Mr. Bigg's",
+    "opening_hours": "Mo-Sa 08:00-22:00; Su 09:00-22:00",
+    "source": "survey"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5779265353,
+   "lat": 12.0002659,
+   "lon": 8.5354044,
+   "tags": {
+    "amenity": "restaurant",
+    "cuisine": "barbecue;african;lebanese",
+    "name": "Halal Meat Restaurant"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5781914253,
+   "lat": 12.0009278,
+   "lon": 8.5363267,
+   "tags": {
+    "amenity": "restaurant",
+    "cuisine": "african",
+    "name": "Hajiya Balangu Traditional Restaurant"
+   }
+  }
+ ]
+}

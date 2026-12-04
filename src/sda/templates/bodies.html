@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vantage | {{TITLE}}</title>
+<meta name="description" content="{{TITLE}} as a 3D globe: NASA Trek imagery, every landing site and the major named features, free and open source.">
+<meta name="theme-color" content="#1c1e22">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%23999' stroke='%238ab4f8' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://trek.nasa.gov">
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js" integrity="sha384-N4idLd6+vStyaOmPvzdeBLB/s3TY1Q17pMYKWRj+L5WuTq/2xY8namucn3yOVswy" crossorigin="anonymous"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body {
+    font-family: Roboto, "Segoe UI", system-ui, sans-serif; color: #e8eaed; font-size: 13px; line-height: 1.45;
+    --hud-color: #e8eaed; --hud-dim: #a5abb3; --hud-glow: transparent;
+  }
+  #cesiumContainer { position: absolute; inset: 0; }
+  #cesiumContainer canvas { display: block; }
+  .cesium-viewer-bottom, .cesium-widget-credits { display: none !important; }
+  .hud { position: fixed; z-index: 10; }
+  .panel {
+    background: rgba(28, 30, 34, 0.94); border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px);
+  }
+  .panel h3 { font-size: 13px; font-weight: 500; color: var(--hud-dim); margin: 14px 0 4px; }
+  #side { top: 16px; left: 16px; width: 300px; max-height: calc(100% - 96px);
+    display: flex; flex-direction: column; }
+  #side .panel { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; }
+  .brand { font-size: 12px; color: var(--hud-dim); }
+  #body-title { font-size: 22px; font-weight: 400; margin: 0 0 10px; color: #fff; }
+  .switcher { display: flex; gap: 6px; }
+  .switcher a {
+    flex: 1; text-align: center; text-decoration: none; color: var(--hud-color); background: rgba(255,255,255,0.07);
+    border-radius: 18px; padding: 8px 0; font-weight: 500;
+  }
+  .switcher a:hover { background: rgba(255,255,255,0.14); }
+  .switcher a.active { color: #101418; background: #8ab4f8; }
+  .site-btn {
+    display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; align-items: center;
+    background: none; border: 0; border-radius: 8px; color: var(--hud-color); font: inherit; text-align: left;
+    padding: 4px 8px; margin: 0 -8px; width: calc(100% + 16px); cursor: pointer;
+  }
+  .site-btn:hover { background: rgba(255,255,255,0.09); }
+  .site-btn .sub { color: var(--hud-dim); white-space: nowrap; }
+  #card { top: 16px; right: 16px; width: 340px; max-width: calc(100vw - 32px); max-height: calc(100% - 96px); overflow-y: auto; }
+  #card.hidden { display: none; }
+  #card-name { font-size: 20px; font-weight: 400; color: #fff; }
+  #card-type { color: var(--hud-dim); margin: 2px 0 8px; }
+  .info-row { display: flex; gap: 12px; padding: 4px 0; }
+  .info-label { color: var(--hud-dim); flex: none; width: 70px; }
+  .info-value { overflow-wrap: anywhere; }
+  .btn-dismiss {
+    margin-top: 12px; min-height: 34px; padding: 0 16px; background: transparent; border: 1px solid #5f6368; border-radius: 17px;
+    color: #8ab4f8; font: inherit; font-weight: 500; cursor: pointer;
+  }
+  .btn-dismiss:hover { background: rgba(138,180,248,0.1); }
+  a:focus-visible, button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+  #readout { bottom: 44px; right: 16px; padding: 6px 12px; font-size: 12px; }
+  #status { bottom: 44px; left: 50%; transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px)); text-align: center; }
+  #status:empty, #readout:empty { display: none; }
+  #credits {
+    bottom: 0; left: 0; right: 0; padding: 6px 16px; font-size: 11px; line-height: 1.4;
+    color: #d4d8de; background: rgba(0,0,0,0.55);
+  }
+  #credits a { color: inherit; }
+  @media (max-width: 700px) {
+    #side { left: 8px; right: 8px; top: 8px; width: auto; max-height: 38vh; }
+    #card { left: 8px; right: 8px; top: auto; bottom: 84px; width: auto; max-width: none; max-height: 42vh; }
+    .site-btn, .btn-dismiss, .switcher a { min-height: 44px; box-sizing: border-box; }
+    #readout { display: none; }
+    #credits { font-size: 10px; }
+  }
+</style>
+</head>
+<body data-body="{{BODY}}" data-imagery="{{IMAGERY}}">
+<div id="cesiumContainer"></div>
+
+<aside id="side" class="hud">
+  <div class="panel">
+    <div class="brand">Vantage</div>
+    <div id="body-title">{{TITLE}}</div>
+    <nav class="switcher" aria-label="Choose a body">
+      <a id="sw-earth" href="/worldview" title="Back to the Earth globe">Earth</a>
+      <a id="sw-moon" href="/bodies?b=moon">Moon</a>
+      <a id="sw-mars" href="/bodies?b=mars">Mars</a>
+    </nav>
+    <div id="site-list"></div>
+  </div>
+</aside>
+
+<aside id="card" class="hud panel hidden" aria-live="polite">
+  <div id="card-name"></div>
+  <div id="card-type"></div>
+  <div id="card-rows"></div>
+  <button id="card-close" class="btn-dismiss" type="button">Close</button>
+</aside>
+
+<div id="readout" class="hud panel"></div>
+<div id="status" class="hud panel"></div>
+
+<footer id="credits" class="hud">
+  {{CREDIT}} (<a href="{{PORTAL}}" target="_blank" rel="noopener">trek.nasa.gov</a>).
+  Landing sites: NASA NSSDCA, NASA JPL, HiRISE (University of Arizona), CNSA, ISRO, JAXA.
+  Named features: IAU Gazetteer of Planetary Nomenclature (USGS Astrogeology).
+  Globe: CesiumJS (Apache 2.0).
+</footer>
+
+<script src="/static/js/bodies.js"></script>
+<script>
+(function () {
+  var name = document.body.getAttribute('data-body');
+  if (!window.Cesium) {
+    document.getElementById('status').textContent = 'The 3D engine (CesiumJS from '
+      + 'cdn.jsdelivr.net) did not load, so the globe cannot be drawn. Check the connection '
+      + 'and reload.';
+    return;
+  }
+  if (!window.SDABodies) {
+    document.getElementById('status').textContent = 'The Moon and Mars module did not load. '
+      + 'Reload the page.';
+    return;
+  }
+  SDABodies.start(name);
+})();
+</script>
+</body>
+</html>

@@ -17,7 +17,7 @@
 //   { type: 'ready',     count, failed }     // count = records that built, failed = the rest
 //   { type: 'positions', t, count, buffer }  // Float32Array, STRIDE floats per object
 //   { type: 'track',     id, orbit, ground } // Float32Array(m*3), Float32Array(m*2)
-//   { type: 'error',     message }
+//   { type: 'error',     message }           // fatal: true when the worker can do nothing at all
 //
 // Alignment: slot i of every positions buffer belongs to sats[i] of the catalog
 // message, and count is the catalog length, not the number of records that built.
@@ -53,7 +53,8 @@ try {
 }
 
 if (!libraryReady) {
-  postMessage({ type: 'error', message: 'satellite.js could not be loaded in the worker' });
+  postMessage({ type: 'error', fatal: true,
+    message: 'satellite.js could not be loaded in the worker' });
 }
 
 function buildCatalog(list) {
@@ -184,7 +185,7 @@ function propagateTrack(id, tMs, points, revs) {
 self.onmessage = function (event) {
   var msg = event.data || {};
   if (!libraryReady) {
-    postMessage({ type: 'error', message: 'worker has no SGP4 library' });
+    postMessage({ type: 'error', fatal: true, message: 'worker has no SGP4 library' });
     return;
   }
   try {

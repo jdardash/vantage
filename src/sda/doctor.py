@@ -73,11 +73,16 @@ ENV_KEYS: tuple[tuple[str, bool], ...] = (
     ("SDA_SPACETRACK_USER", True),
     ("SDA_SPACETRACK_PASS", True),
     ("SDA_WEBHOOK_URLS", True),
+    ("SDA_OPENSKY", False),
+    ("SDA_OVERPASS_MIRRORS", False),
+    ("SDA_TRACK_DIR", False),
+    ("SDA_TRACK_DAYS", False),
+    ("SDA_TRACK_SHIP_DAYS", False),
+    ("SDA_TRACK_MAX_MB", False),
 )
 
 NETWORK_TARGETS: tuple[tuple[str, str], ...] = (
-    ("CelesTrak", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"),
-    ("OpenSky", "https://opensky-network.org/api/states/all"),
+    ("CelesTrak", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json"),
     ("USGS", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_day.geojson"),
     ("Space-Track", "https://www.space-track.org"),
 )
@@ -233,6 +238,40 @@ def check_catalog() -> CheckResult:
     )
 
 
+def _mb(n: float) -> str:
+    return f"{n / (1024 * 1024):.1f} MB"
+
+
+def check_track_archive() -> CheckResult:
+    """The opt-in track archive: size against its cap, span, retention, privacy list."""
+    from sda import trackstore
+
+    if not trackstore.enabled():
+        return CheckResult(section="archive", name="track archive", status=STATUS_SKIP,
+                           detail="off; set SDA_TRACK_DIR to record aircraft and ship tracks")
+    try:
+        s = trackstore.summary(fresh=True)
+    except Exception as exc:
+        return CheckResult(section="archive", name="track archive", status=STATUS_FAIL,
+                           detail=f"cannot open: {exc}")
+    spans = []
+    for kind, label in (("ac", "aircraft"), ("ship", "ships")):
+        span = s["span_utc"].get(kind)
+        spans.append(f"{label} {span[0]} to {span[1]}" if span else f"{label} none yet")
+    detail = (f"{_mb(s['bytes'])} of {_mb(s['max_bytes'])} cap; keeps aircraft "
+              f"{s['ac_days']:g} d, ships {s['ship_days']:g} d; " + ", ".join(spans))
+    if s.get("error"):
+        return CheckResult(section="archive", name="track archive", status=STATUS_FAIL,
+                           detail=f"{detail}; {s['error']}")
+    if not s.get("private_list_imported"):
+        return CheckResult(
+            section="archive", name="track archive", status=STATUS_WARN,
+            detail=(f"{detail}; PIA and LADD list not imported (python -m sda.trackstore "
+                    "import-private), only aircraft adsb.lol has flagged are excluded"))
+    return CheckResult(section="archive", name="track archive", status=STATUS_OK,
+                       detail=detail)
+
+
 def check_network(timeout: float = 6.0) -> list[CheckResult]:
     """Short reachability probes. Never called from the HTTP route."""
     import httpx
@@ -362,6 +401,7 @@ def run_checks(network: bool = False, timeout: float | None = None) -> DoctorRep
             ("packages", "imports", check_packages),
             ("env", "variables", check_environment),
             ("catalog", "demo TLEs", check_catalog),
+            ("archive", "track archive", check_track_archive),
         ],
         budget,
     )
@@ -403,7 +443,7 @@ def format_table(report: DoctorReport, width: int = 58) -> str:
         )
 
     out = [
-        "space-collision-predictor doctor",
+        "vantage doctor",
         border,
         line("SECTION", "CHECK", "STATUS", "DETAIL"),
         border,
@@ -424,12 +464,12 @@ def format_table(report: DoctorReport, width: int = 58) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m sda.doctor",
-        description="Diagnose the space-collision-predictor install and configuration.",
+        description="Diagnose the Vantage install and configuration.",
     )
     parser.add_argument(
         "--network",
         action="store_true",
-        help="also probe CelesTrak, OpenSky, USGS and Space-Track (off by default)",
+        help="also probe CelesTrak, USGS and Space-Track (off by default)",
     )
     parser.add_argument("--json", action="store_true", help="emit JSON instead of the table")
     args = parser.parse_args(argv)

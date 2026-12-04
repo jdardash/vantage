@@ -1,0 +1,2 @@
+# Vendored third-party files are hashed (SRI) by tests: never convert their line endings.
+tests/data/astronomy-engine/** -text

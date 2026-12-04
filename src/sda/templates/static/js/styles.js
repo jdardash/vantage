@@ -195,6 +195,89 @@
     '}'
   ].join('\n');
 
+  // ---- Cel: five-band posterize, saturation boost, ink outlines -----------
+  // The banding, the rgb2hsv / hsv2rgb pair, the saturation boost, the warm
+  // shift and the colour-difference outline come from gods-eye-view's Anime
+  // style (src/styles/anime.js at fca2c81, MIT). The depth outline is ours: a
+  // Sobel pass over log2 of the distance, so a building against the street
+  // behind it and the limb of the Earth against space both ink at any scale.
+  // Under a logarithmic depth buffer the raw depth already is that log, read
+  // directly for precision; otherwise czm_readDepth gives perspective depth,
+  // where 1 - depth falls as one over distance.
+  var CEL_SHADER = [
+    'uniform sampler2D colorTexture;',
+    'uniform sampler2D depthTexture;',
+    'uniform vec2 colorTextureDimensions;',
+    'uniform float intensity;',
+    'uniform float saturation;',
+    'uniform float edgeThick;',
+    'in vec2 v_textureCoordinates;',
+    'vec3 celRgb2hsv(vec3 c) {',
+    '  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);',
+    '  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));',
+    '  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));',
+    '  float d = q.x - min(q.w, q.y);',
+    '  float e = 1.0e-10;',
+    '  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);',
+    '}',
+    'vec3 celHsv2rgb(vec3 c) {',
+    '  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);',
+    '  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);',
+    '  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);',
+    '}',
+    'float celLogDistance(vec2 uv) {',
+    '#ifdef LOG_DEPTH',
+    '  return texture(depthTexture, uv).r * czm_log2FarDepthFromNearPlusOne;',
+    '#else',
+    '  return -log2(max(1.0 - czm_readDepth(depthTexture, uv), 1.0e-7));',
+    '#endif',
+    '}',
+    'void main() {',
+    '  vec2 uv = v_textureCoordinates;',
+    '  vec4 color = texture(colorTexture, uv);',
+    '  float k = clamp(intensity, 0.0, 1.0);',
+    '  float thick = clamp(edgeThick, 0.0, 1.0);',
+    // Five luma levels at full strength (bands = 4 gives 0, 1/4 .. 1). The
+    // scale is capped so a near-black pixel is not blown up into noise.
+    '  float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));',
+    '  float bands = mix(256.0, 4.0, k);',
+    '  float celLuma = floor(luma * bands + 0.5) / bands;',
+    '  float lumaScale = (luma > 0.001) ? min(celLuma / luma, 3.0) : 1.0;',
+    '  vec3 hsv = celRgb2hsv(color.rgb * lumaScale);',
+    // The boost fades out in the shadows, where it only turns grey to mud.
+    '  float lift = smoothstep(0.12, 0.45, hsv.z);',
+    '  hsv.y = min(hsv.y * (1.0 + 0.6 * k * saturation * lift), 1.0);',
+    '  hsv.z = min(hsv.z * (1.0 + 0.1 * k), 1.0);',
+    '  vec3 warm = celHsv2rgb(hsv) * vec3(1.02, 1.0, 0.95);',
+    '  vec2 px = (1.0 + thick) / colorTextureDimensions;',
+    '  float tl = celLogDistance(uv + vec2(-px.x, px.y));',
+    '  float tc = celLogDistance(uv + vec2(0.0, px.y));',
+    '  float tr = celLogDistance(uv + vec2(px.x, px.y));',
+    '  float ml = celLogDistance(uv + vec2(-px.x, 0.0));',
+    '  float mr = celLogDistance(uv + vec2(px.x, 0.0));',
+    '  float bl = celLogDistance(uv + vec2(-px.x, -px.y));',
+    '  float bc = celLogDistance(uv + vec2(0.0, -px.y));',
+    '  float br = celLogDistance(uv + vec2(px.x, -px.y));',
+    '  float gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);',
+    '  float gy = (tl + 2.0 * tc + tr) - (bl + 2.0 * bc + br);',
+    '  float depthEdge = sqrt(gx * gx + gy * gy);',
+    '  float t0 = mix(0.45, 0.12, thick);',
+    '  float depthLine = smoothstep(t0, t0 * 2.0, depthEdge);',
+    // The donor's colour-difference outline, kept softer: it is what inks
+    // coastlines and roads on flat imagery where the depth carries no edge.
+    '  vec3 cl = texture(colorTexture, uv + vec2(-px.x, 0.0)).rgb;',
+    '  vec3 cr = texture(colorTexture, uv + vec2(px.x, 0.0)).rgb;',
+    '  vec3 cu = texture(colorTexture, uv + vec2(0.0, px.y)).rgb;',
+    '  vec3 cd = texture(colorTexture, uv + vec2(0.0, -px.y)).rgb;',
+    '  float eh = length(cr - cl);',
+    '  float ev = length(cu - cd);',
+    '  float colourLine = smoothstep(0.05, mix(0.35, 0.1, thick), sqrt(eh * eh + ev * ev));',
+    '  float line = max(depthLine * 0.85, colourLine * 0.45);',
+    '  vec3 result = warm * (1.0 - line);',
+    '  out_FragColor = vec4(mix(color.rgb, clamp(result, 0.0, 1.0), k), color.a);',
+    '}'
+  ].join('\n');
+
   // The registry. `key` is the keyboard shortcut the page binds, `cssFilter`
   // is the pre-GLSL fallback that runs when post-processing is unavailable,
   // and `uniforms` is both the default set and the live mirror of the values
@@ -228,10 +311,16 @@
       id: 'snow', label: 'SNOW', key: '6', shader: SNOW_SHADER,
       uniforms: { intensity: 0.85, snow: 0.45, rolling: 0.8, time: 0.0 },
       cssFilter: 'grayscale(60%) contrast(1.2) brightness(0.95)'
+    },
+    // Key '-': 7 to 0 already drive the camera modes on the page.
+    cel: {
+      id: 'cel', label: 'CEL', key: '-', shader: CEL_SHADER,
+      uniforms: { intensity: 0.95, saturation: 1.0, edgeThick: 0.5 },
+      cssFilter: 'saturate(170%) contrast(1.35) brightness(1.05)'
     }
   };
 
-  var ORDER = ['normal', 'crt', 'nvg', 'flir', 'noir', 'snow'];
+  var ORDER = ['normal', 'crt', 'nvg', 'flir', 'noir', 'snow', 'cel'];
 
   function has(id) { return Object.prototype.hasOwnProperty.call(STYLES, id); }
 

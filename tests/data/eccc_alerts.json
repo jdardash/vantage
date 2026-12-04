@@ -1,0 +1,437 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "1443275271845970586202611230503_fea1-1161",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -81.81447642,
+       43.19258476
+      ],
+      [
+       -81.38790652,
+       42.95763609
+      ],
+      [
+       -81.29790699,
+       42.88864478
+      ],
+      [
+       -81.20158249,
+       42.84911977
+      ],
+      [
+       -81.15455369,
+       42.86060236
+      ],
+      [
+       -81.08986991,
+       42.89079669
+      ],
+      [
+       -81.04371787,
+       42.89086126
+      ],
+      [
+       -80.99916886,
+       42.89728338
+      ],
+      [
+       -80.93299676,
+       42.90754464
+      ],
+      [
+       -80.92577271,
+       43.019722
+      ],
+      [
+       -80.95769886,
+       43.00476095
+      ],
+      [
+       -80.97309158,
+       42.99495707
+      ],
+      [
+       -81.13646555,
+       43.22959423
+      ],
+      [
+       -81.18180111,
+       43.21623506
+      ],
+      [
+       -81.20781068,
+       43.2084416
+      ],
+      [
+       -81.21710363,
+       43.20557294
+      ],
+      [
+       -81.31349742,
+       43.24202225
+      ],
+      [
+       -81.41716216,
+       43.28677642
+      ],
+      [
+       -81.51505643,
+       43.26501417
+      ],
+      [
+       -81.62818933,
+       43.25278754
+      ],
+      [
+       -81.76937761,
+       43.2372712
+      ],
+      [
+       -81.77514018,
+       43.23277467
+      ],
+      [
+       -81.78135245,
+       43.22086114
+      ],
+      [
+       -81.7867629,
+       43.21265307
+      ],
+      [
+       -81.7948305,
+       43.22130404
+      ],
+      [
+       -81.80737696,
+       43.21877911
+      ],
+      [
+       -81.816396,
+       43.21094891
+      ],
+      [
+       -81.8137994,
+       43.20232413
+      ],
+      [
+       -81.81381723,
+       43.19332242
+      ],
+      [
+       -81.81447642,
+       43.19258476
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "SPS",
+    "alert_type": "statement",
+    "alert_name_en": "special weather statement",
+    "alert_short_name_en": "Special weather",
+    "publication_datetime": "2026-11-24T06:54:25.868Z",
+    "expiration_datetime": "2026-11-24T18:03:25.868Z",
+    "validity_datetime": "2026-11-24T06:49:00.000Z",
+    "event_end_datetime": "2026-11-24T16:00:00.000Z",
+    "alert_text_en": "Winter weather travel statement in effect.\n\nWhat:\nReduced visibility in areas of snow.\nAdditional local snowfall amounts of 2 to 4 cm.\n\nWhen:\nThis morning.\n\nAdditional Information:\nLake effect flurries are expected to continue this morning for areas near the shores of Lake Huron . Flurries will ease",
+    "risk_colour_en": null,
+    "confidence_en": null,
+    "impact_en": null,
+    "feature_name_en": "London - Parkhill - Eastern Middlesex County",
+    "province": "ON",
+    "status_en": "ended",
+    "feature_id": "fea1-1161"
+   }
+  },
+  {
+   "id": "1903593921633300669202611230502_fea1-2448",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -137.83113098,
+       64.34171295
+      ],
+      [
+       -135.25124411,
+       67.0000001
+      ],
+      [
+       -136.0120898,
+       67.00000263
+      ],
+      [
+       -136.16809774,
+       67.00602903
+      ],
+      [
+       -136.17735615,
+       67.02237013
+      ],
+      [
+       -136.19517415,
+       67.04528637
+      ],
+      [
+       -136.2158625,
+       67.06976586
+      ],
+      [
+       -136.21244571,
+       67.0863627
+      ],
+      [
+       -136.22508231,
+       67.09499124
+      ],
+      [
+       -136.22782187,
+       67.11029845
+      ],
+      [
+       -136.21080513,
+       67.1198352
+      ],
+      [
+       -136.19714673,
+       67.13432868
+      ],
+      [
+       -136.20077568,
+       67.15168405
+      ],
+      [
+       -136.22598767,
+       67.164735
+      ],
+      [
+       -136.23815138,
+       67.18166964
+      ],
+      [
+       -136.18313314,
+       67.19295473
+      ],
+      [
+       -136.15903142,
+       67.21643442
+      ],
+      [
+       -136.13175586,
+       67.23030176
+      ],
+      [
+       -136.12547807,
+       67.2413314
+      ],
+      [
+       -136.11696742,
+       67.26379684
+      ],
+      [
+       -136.38478747,
+       67.12774888
+      ],
+      [
+       -138.98919678,
+       64.51984406
+      ],
+      [
+       -138.59277344,
+       64.45153046
+      ],
+      [
+       -138.19856262,
+       64.38359833
+      ],
+      [
+       -137.83113098,
+       64.34171295
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "WDW",
+    "alert_type": "warning",
+    "alert_name_en": "wind warning",
+    "alert_short_name_en": "Wind",
+    "publication_datetime": "2026-11-23T22:53:06.231Z",
+    "expiration_datetime": "2026-11-24T14:53:06.231Z",
+    "validity_datetime": "2026-11-24T18:00:00.000Z",
+    "event_end_datetime": "2026-11-26T00:00:00.000Z",
+    "alert_text_en": "Damaging winds are expected.\n\nWhat:\n- Sustained winds of 70-80 km/h.\n- Wind gusts up to or exceeding 90 km/h.\n- Local blowing snow causing reduced visibility.\n\nWhen:\nBeginning midday Tuesday and lasting potentially till Thursday evening.\n\nWhere:\n- Dempster Highway near the Richardson Mountains.\n\nAdd",
+    "risk_colour_en": "yellow",
+    "confidence_en": "High",
+    "impact_en": "Moderate",
+    "feature_name_en": "Dempster",
+    "province": "YT",
+    "status_en": "issued",
+    "feature_id": "fea1-2448"
+   }
+  },
+  {
+   "id": "1855039401845970586202611230503_fea1-1250",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -80.90898836,
+       44.98144079
+      ],
+      [
+       -81.26638205,
+       45.16133065
+      ],
+      [
+       -81.49629116,
+       45.32648901
+      ],
+      [
+       -81.52202664,
+       45.01195321
+      ],
+      [
+       -81.35576901,
+       44.59152366
+      ],
+      [
+       -81.12739325,
+       44.54982339
+      ],
+      [
+       -81.12919559,
+       44.5783294
+      ],
+      [
+       -81.1326098,
+       44.62446951
+      ],
+      [
+       -81.12757788,
+       44.62918699
+      ],
+      [
+       -81.12765665,
+       44.62995272
+      ],
+      [
+       -81.12772556,
+       44.63062273
+      ],
+      [
+       -81.1277846,
+       44.63119701
+      ],
+      [
+       -81.12785355,
+       44.63186702
+      ],
+      [
+       -81.12791259,
+       44.63244133
+      ],
+      [
+       -81.12798155,
+       44.63311132
+      ],
+      [
+       -81.12795652,
+       44.63358849
+      ],
+      [
+       -81.12853179,
+       44.63385903
+      ],
+      [
+       -81.12251321,
+       44.64134891
+      ],
+      [
+       -81.13543231,
+       44.6638217
+      ],
+      [
+       -81.13658249,
+       44.6802516
+      ],
+      [
+       -81.13899248,
+       44.71445439
+      ],
+      [
+       -81.13676371,
+       44.7356747
+      ],
+      [
+       -81.12729032,
+       44.7360632
+      ],
+      [
+       -81.12239439,
+       44.74420932
+      ],
+      [
+       -81.12499744,
+       44.75006627
+      ],
+      [
+       -81.11473139,
+       44.77011825
+      ],
+      [
+       -81.08031331,
+       44.79542195
+      ],
+      [
+       -81.04914489,
+       44.81231618
+      ],
+      [
+       -81.01537189,
+       44.83653154
+      ],
+      [
+       -80.97647017,
+       44.92316961
+      ],
+      [
+       -80.90898836,
+       44.98144079
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "alert_code": "SPS",
+    "alert_type": "statement",
+    "alert_name_en": "special weather statement",
+    "alert_short_name_en": "Special weather",
+    "publication_datetime": "2026-11-23T22:18:59.628Z",
+    "expiration_datetime": "2026-11-24T14:18:59.628Z",
+    "validity_datetime": "2026-11-24T00:00:00.000Z",
+    "event_end_datetime": "2026-11-24T14:00:00.000Z",
+    "alert_text_en": "Winter weather travel statement in effect.\n\nWhat:\nReduced visibility in areas of heavier snow and local blowing snow.\nLocal snowfall amounts of 5 cm.\n\nWhen:\nTonight into early Tuesday morning.\n\nAdditional Information:\nLake effect showers and flurries off Lake Huron are expected to intensify and full",
+    "risk_colour_en": null,
+    "confidence_en": null,
+    "impact_en": null,
+    "feature_name_en": "Bruce Peninsula - Sauble Beach - Tobermory",
+    "province": "ON",
+    "status_en": "continued",
+    "feature_id": "fea1-1250"
+   }
+  }
+ ],
+ "numberReturned": 3
+}
