@@ -68,6 +68,8 @@ SENSITIVE_VARS = (
     "MAPILLARY_TOKEN",
     "TOMTOM_API_KEY",
     "LINZ_API_KEY",
+    # An email or URL that reaches Josh; personal, so the agent never sees it.
+    "SDA_CONTACT_URL",
 )
 
 #: Variables that would move the CLI's billing to a cloud account or another

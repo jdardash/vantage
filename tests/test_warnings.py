@@ -38,8 +38,17 @@ def load(name: str) -> Any:
     return json.loads((DATA / name).read_text(encoding="utf-8"))
 
 
+class _FrozenDatetime(datetime):
+    """The module's clock pinned to NOW: the fixtures' warnings expired on 2026-11-25."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz is None else NOW.astimezone(tz)
+
+
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(W, "datetime", _FrozenDatetime)
     W.clear_state()
     wv.clear_proxy_caches()
     monkeypatch.setattr(W, "METEOALARM_GAP_S", 0.0)
