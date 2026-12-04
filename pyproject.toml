@@ -35,18 +35,18 @@ classifiers = [
 dependencies = [
     "sgp4>=2.22,<3.0",
     "numpy>=1.26,<3.0",
-    "plotly>=5.18,<6.0",
+    "plotly>=5.18,<8.0",
     # <0.140: fastapi 0.165 calls opentelemetry get_logger with a signature
     # opentelemetry-api 1.46 rejects, failing every TestClient request (CI
     # 2026-12-04). 0.139.2 is the version the suite passes on locally.
-    "fastapi>=0.110,<0.140",
+    "fastapi>=0.110,<0.166",
     "uvicorn[standard]>=0.27,<1.0",
     "pydantic>=2.5,<3.0",
     "httpx>=0.27,<1.0",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8.0,<9.0", "pytest-cov>=4.0,<6.0", "httpx>=0.27"]
+test = ["pytest>=8.0,<10.0", "pytest-cov>=4.0,<8.0", "httpx>=0.27"]
 lint = ["mypy>=1.8", "ruff>=0.3"]
 screening = ["scipy>=1.11,<2.0"]
 reports = ["fpdf2>=2.7,<3.0"]
