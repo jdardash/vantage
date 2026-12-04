@@ -430,7 +430,9 @@ def _to_gltf(p: Vec) -> Vec:
 
 def _r(v: float) -> float:
     # Rounded so the output does not depend on float noise across platforms.
-    return float(struct.unpack("<f", struct.pack("<f", round(v, 4)))[0])
+    # "+ 0.0" turns -0.0 into 0.0: Linux libm gave -0.0 where Windows gave 0.0
+    # in 16 hubble.glb normals, and the bytes differed (CI, 2026-12-04).
+    return float(struct.unpack("<f", struct.pack("<f", round(v, 4) + 0.0))[0])
 
 
 def mesh_arrays(parts: list[Part]):
