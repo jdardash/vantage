@@ -36,3 +36,10 @@ dist/
 # Third-party reference checkouts (see reference/README.md). The clones are
 # local-only; reference/README.md and the comparison notes stay tracked.
 reference/*/
+
+# Secrets, dependency dirs, OS junk
+.env.*
+!.env.example
+node_modules/
+.DS_Store
+Thumbs.db
