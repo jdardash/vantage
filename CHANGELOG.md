@@ -15,6 +15,7 @@ AGPL and unlicensed projects were re-implemented from their public design only.
 
 ### Added
 
+- California peak snow depth (`sda.snowdepth`, `GET /api/snow/california`, `static/js/casnow.js`): NOAA SNODAS 1 km snow depth and SWE sampled at the 5,640 named California summits from GeoNames (`src/sda/data/ca_peaks.tsv.gz`, built by `scripts/build_ca_peaks.py`), with the 7-day change, the season maximum since 1 October from a per-day sample cache (`SDA_SNOW_DIR`, `python -m sda.snowdepth backfill`), a sortable table panel and a coloured globe layer
 - Full-catalog screening (`sda.screening`): apogee/perigee shell prefilter, per-step spatial index (scipy `cKDTree` when installed, numpy grid hash otherwise), vectorized `SatrecArray` propagation over one `(jd, fr)` grid; `method="auto" | "allpairs" | "spatial"` on `find_conjunctions`; 5,000 objects screened in 2.9 s with the same candidate set as all-pairs (`scripts/bench_screening.py`)
 - Orbit-regime survey (`POST /conjunctions/survey`) with per-regime default thresholds, `regime` on satellite summaries and details, formation-flying exclusion table (`GET /conjunctions/exclusions`, `include_formations`), and a composite 0-100 risk score with a per-component breakdown
 - Alfano 2005 erf-strip Pc series with adaptive Simpson intervals and convergence metadata; `pc_by_method` and `POST /pc/compare` report Foster, Chan, Alfano and Monte Carlo side by side

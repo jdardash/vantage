@@ -151,6 +151,15 @@ def _no_real_intel_cache(
 
 
 @pytest.fixture(autouse=True)
+def _no_real_snow_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """California snow keeps per-day SNODAS samples under SDA_SNOW_DIR (default the
+    user cache dir). Tests see an empty scratch directory instead."""
+    monkeypatch.setenv("SDA_SNOW_DIR", str(tmp_path_factory.getbasetemp() / "snow-empty"))
+
+
+@pytest.fixture(autouse=True)
 def _no_real_infra_catalog(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:

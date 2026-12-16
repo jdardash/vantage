@@ -46,7 +46,7 @@
     { id: 'layers', title: 'Map layers', icon: 'layers', items: ['basemap', 'data-layers', 'ext-datalayers',
       'ext-mapsoverlays', 'ext-weather', 'ext-clouds', 'ext-forecast', 'ext-pointforecast', 'ext-feeds'] },
     { id: 'places', title: 'Places and directions', icon: 'places', items: ['ext-omnisearch', 'locations', 'ext-directions',
-      'ext-places', 'ext-knowledge', 'ext-streetlevel', 'ext-mylocation', 'ext-peaks', 'ext-summit', 'ext-peakfinder',
+      'ext-places', 'ext-knowledge', 'ext-streetlevel', 'ext-mylocation', 'ext-peaks', 'ext-summit', 'ext-peakfinder', 'ext-casnow',
       'ext-areasearch'] },
     { id: 'measure', title: 'Measure and analyse', icon: 'measure', items: ['ext-maptools', 'ext-terrainviz', 'ext-viewshed',
       'ext-sunshadow', 'ext-solar', 'ext-landclassify', 'ext-cadastre'] },

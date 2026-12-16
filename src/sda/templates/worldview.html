@@ -985,6 +985,8 @@
   <div id="ext-peaks"></div>
   <!-- Peaks in view: every summit seen from a point, line of sight on the terrain, horizon strip and photo labels (static/js/peakfinder.js) -->
   <div id="ext-peakfinder"></div>
+  <!-- California snow depth: every named California peak with its SNODAS snow depth (static/js/casnow.js) -->
+  <div id="ext-casnow"></div>
 
   <!-- Conjunction Analysis -->
   <div class="panel collapsed" data-eu="conjunctions">
@@ -1356,6 +1358,7 @@
 <script src="static/js/placelabels.js"></script>
 <script src="static/js/peaks.js"></script>
 <script src="static/js/peakfinder.js"></script>
+<script src="static/js/casnow.js"></script>
 <script src="static/js/maritime.js"></script>
 <script src="static/js/vesselcard.js"></script>
 <script src="static/js/marine.js"></script>
@@ -1864,6 +1867,7 @@ var EXTENSIONS = [
   { global: 'SDAPlaceLabels', mount: 'ext-placelabels' },
   { global: 'SDAPeaks', mount: 'ext-peaks' },
   { global: 'SDAPeakFinder', mount: 'ext-peakfinder' },
+  { global: 'SDACaSnow', mount: 'ext-casnow' },
   { global: 'SDAMaritime', mount: 'ext-maritime' },
   { global: 'SDAIntel', mount: 'ext-intel' },
   { global: 'SDAAviation', mount: 'ext-aviation' },
