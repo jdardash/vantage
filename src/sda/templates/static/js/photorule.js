@@ -27,7 +27,7 @@
   var SOURCES = {
     aircraftcard: 'own', airportboard: 'own', areasearch: 'map', aurora: 'own', aviation: 'mixed', avwx: 'own',
     backcountry: 'map', bodies: 'own', buildings3d: 'city', cadastre: 'map', cameras: 'own', camview: 'map',
-    camwall: 'own', clouds: 'own', conflict: 'mixed', conjactions: 'own', conjheat: 'own', datalayers: 'mixed',
+    camwall: 'own', casnow: 'own', clouds: 'own', conflict: 'mixed', conjactions: 'own', conjheat: 'own', datalayers: 'mixed',
     digest: 'own', directions: 'map', exporter: 'own', flightsim: 'mixed', forecast: 'own', imagehistory: 'map',
     importer: 'map', infra: 'map', intel: 'own', knowledge: 'own', landclassify: 'map', layers: 'mixed',
     loops: 'own', mapsoverlays: 'map', maptools: 'mixed', marine: 'mixed', maritime: 'own', models: 'own',

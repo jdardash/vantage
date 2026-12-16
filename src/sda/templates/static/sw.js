@@ -125,6 +125,7 @@ var SHELL = [
   './static/js/weather.js',
   './static/js/maptools.js',
   './static/js/peaks.js',
+  './static/js/casnow.js',
   './static/js/maritime.js',
   './static/js/intel.js',
   './static/js/aviation.js',

@@ -89,6 +89,7 @@ from sda.routes.satellites import router as satellites_router
 from sda.routes.search import router as search_router
 from sda.routes.sitewatch import router as sitewatch_router
 from sda.routes.smallbodies import router as smallbodies_router
+from sda.routes.snowdepth import router as snowdepth_router
 from sda.routes.solar import router as solar_router
 from sda.routes.space import router as space_router
 from sda.routes.streetlevel import router as streetlevel_router
@@ -1169,6 +1170,7 @@ app.include_router(assistant_router)
 app.include_router(solar_router)
 app.include_router(forecast_router)
 app.include_router(pointforecast_router)
+app.include_router(snowdepth_router)
 app.include_router(radiosat_router)
 app.include_router(relmotion_router)
 app.include_router(trafficcounts_router)
